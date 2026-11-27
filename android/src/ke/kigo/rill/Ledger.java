@@ -170,6 +170,39 @@ final class Ledger extends SQLiteOpenHelper {
         return getWritableDatabase().insertWithOnConflict("entries", null, row, SQLiteDatabase.CONFLICT_IGNORE) != -1;
     }
 
+    /** Puts back an entry that was deleted, for Undo. */
+    void restore(Entry entry, boolean reviewed) {
+        ContentValues row = new ContentValues();
+        row.put("source", entry.source());
+        row.put("reference", entry.reference());
+        row.put("time", entry.time());
+        row.put("merchant", entry.merchant());
+        row.put("merchant_key", Categories.key(entry.merchant()));
+        row.put("cents", entry.cents());
+        row.put("fee", entry.feeCents());
+        row.put("kind", entry.kind());
+        row.put("category", entry.category());
+        row.put("reviewed", reviewed ? 1 : 0);
+        getWritableDatabase().insertWithOnConflict("entries", null, row, SQLiteDatabase.CONFLICT_IGNORE);
+    }
+
+    /** Sets an entry's type, category and reviewed state back to what they were, for Undo. */
+    void restoreTag(Entry original, boolean reviewed) {
+        ContentValues row = new ContentValues();
+        row.put("kind", original.kind());
+        row.put("category", original.category());
+        row.put("reviewed", reviewed ? 1 : 0);
+        getWritableDatabase().update("entries", row, "source = ? AND reference = ?",
+                new String[]{original.source(), original.reference()});
+    }
+
+    void addRule(String merchantKey, String category) {
+        ContentValues rule = new ContentValues();
+        rule.put("merchant_key", merchantKey);
+        rule.put("category", category);
+        getWritableDatabase().insertWithOnConflict("category_rules", null, rule, SQLiteDatabase.CONFLICT_REPLACE);
+    }
+
     void remove(Entry entry) {
         getWritableDatabase().delete("entries", "source = ? AND reference = ?",
             new String[]{entry.source(), entry.reference()});

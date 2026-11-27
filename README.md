@@ -8,6 +8,7 @@ Pay for a KSh 100 matatu ride as usual. A moment later a small card pops up over
 <img src="docs/home.png" width="240" alt="Home screen: money spent this month, Etica savings cards and recent transactions">
 <img src="docs/analytics.png" width="240" alt="Analytics screen with a donut chart of spending by category">
 <img src="docs/savings.png" width="240" alt="Savings screen with the amount ready to invest and the saving rule">
+<img src="docs/tag.png" width="240" alt="Tagging a payment to John Otieno: category chips save in one tap">
 </p>
 <p>
 <img src="docs/check-in.png" width="540" alt="A popup over the home screen asking what a KSh 650 payment to Grace Wambui was for, with category chips">
@@ -28,8 +29,9 @@ Requires Android 13 or newer. From 0.4.0 Rill updates itself. It checks GitHub t
 ## What it does
 
 - **Captures M-PESA receipts automatically** from your default SMS app's notifications. Paybill, Buy Goods, Send Money, airtime, withdrawals, deposits, reversals and M-Shwari/bank transfers are recognized. Known merchants are categorized on their own.
-- **Asks only when it has to.** Payments to a person or an unknown till get a popup over the app you’re in, with your most-used categories as one-tap chips. Mark one as **Transfer** when it was just money to someone, or swipe it away to tag it later. If popups are off or the phone is locked, it comes as a notification instead.
-- **Shows where your money went**: a spending donut by category and an income donut by payer, with fees and what went to Etica. Tap a slice to filter. Pick any month, filter by account, and search payees.
+- **Asks only when it has to.** Payments to a person or an unknown till get a popup over the app you’re in, with your most-used categories as one-tap chips. Mark one as **Transfer** when it was just money to someone, or swipe it away to tag it later. In the app, **Tag now** walks through untagged payments one by one: tap a category and the next one opens, with **Undo** for the last. If popups are off or the phone is locked, it comes as a notification instead.
+- **Shows where your money went**: a spending donut by category and an income donut by payer, with fees and what went to Etica. Tap a slice to filter. Tap the month to pick another, filter by account, and search payees. Each day in the list shows its total.
+- **Forgiving.** Tagging, deleting and forgetting a payee all have **Undo**.
 - **Sets money aside for Etica** by percentage, fixed amount or round-up, with a per-payment cap. When the batch is ready it shows the PayBill (4096483), your member number and the amount, each with a copy button, and opens M-PESA.
 - **Recognizes your Etica deposit** when M-PESA's receipt arrives and offers to count it toward your plan. You can also record a deposit by hand and mark it confirmed once it shows in Etica.
 - **Bank statements and cash.** Import Equity, I&M, SBM or KCB statements as CSV, and add cash spending by hand.

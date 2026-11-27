@@ -94,7 +94,7 @@ final class CheckInPopup {
         copy.setOrientation(LinearLayout.VERTICAL);
         copy.setPadding(px(density, 12), 0, px(density, 4), 0);
         boolean transfer = ReceiptParser.isAmbiguousTransfer(entry);
-        TextView title = label(context, Money.format(entry.cents()) + (transfer ? " to " : " at ") + entry.merchant(), 16, Color.WHITE, strong);
+        TextView title = label(context, Money.format(entry.cents()) + (transfer ? " to " : " at ") + Names.pretty(entry.merchant()), 16, Color.WHITE, strong);
         title.setSingleLine();
         title.setEllipsize(TextUtils.TruncateAt.END);
         copy.addView(title);
@@ -165,7 +165,7 @@ final class CheckInPopup {
         title.setSingleLine(false);
         title.setMaxLines(2);
         title.setText("✓  " + ReviewActions.message(context, saved));
-        question.setText(Money.format(saved.cents()) + " · " + saved.merchant());
+        question.setText(Money.format(saved.cents()) + " · " + Names.pretty(saved.merchant()));
         card.animate().scaleX(1.03f).scaleY(1.03f).setDuration(140).withEndAction(() ->
                 card.animate().scaleX(1f).scaleY(1f).setDuration(220).start()).start();
         if (timeout != null) MAIN.removeCallbacks(timeout);

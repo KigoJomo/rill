@@ -64,7 +64,7 @@ final class ReviewAlerts {
         Entry asExpense = new Entry(entry.source(), entry.reference(), entry.time(), entry.merchant(),
                 entry.cents(), entry.feeCents(), "expense", entry.category());
         long saving = SavingPlan.load(context).contribution(asExpense);
-        String title = Money.format(entry.cents()) + (transfer ? " to " : " at ") + entry.merchant();
+        String title = Money.format(entry.cents()) + (transfer ? " to " : " at ") + Names.pretty(entry.merchant());
         String question = saving > 0
                 ? "What was it for? Tag it to put " + Money.format(saving) + " toward Etica."
                 : "What was it for?";
@@ -104,7 +104,7 @@ final class ReviewAlerts {
                 .setSmallIcon(R.drawable.ic_stat_rill)
                 .setColor(0xff2f7cf6)
                 .setContentTitle(message)
-                .setContentText(Money.format(entry.cents()) + " · " + entry.merchant())
+                .setContentText(Money.format(entry.cents()) + " · " + Names.pretty(entry.merchant()))
                 .setVisibility(Notification.VISIBILITY_PRIVATE)
                 .setOnlyAlertOnce(true)
                 .setAutoCancel(true)
