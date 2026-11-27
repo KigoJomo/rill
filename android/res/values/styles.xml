@@ -1,12 +1,32 @@
 <resources>
-    <style name="AppTheme" parent="android:style/Theme.Material.Light.NoActionBar">
-        <item name="android:colorAccent">#163D30</item>
-        <item name="android:colorPrimary">#163D30</item>
-        <item name="android:colorControlActivated">#163D30</item>
-        <item name="android:windowBackground">#F4F6F1</item>
+    <style name="AppTheme" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:colorAccent">#FFFFFF</item>
+        <item name="android:colorPrimary">#000000</item>
+        <item name="android:colorControlActivated">#2F7CF6</item>
+        <item name="android:colorControlHighlight">#33FFFFFF</item>
+        <item name="android:windowBackground">#000000</item>
+        <item name="android:windowSplashScreenBackground">#000000</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
-        <item name="android:windowLightStatusBar">true</item>
-        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:alertDialogTheme">@style/RillDialog</item>
+        <item name="android:datePickerDialogTheme">@style/RillDatePicker</item>
+        <item name="android:textCursorDrawable">@drawable/cursor</item>
+    </style>
+
+    <style name="RillDialog" parent="android:style/Theme.Material.Dialog.Alert">
+        <item name="android:windowBackground">@drawable/dialog_bg</item>
+        <item name="android:colorAccent">#FFFFFF</item>
+        <item name="android:colorBackground">#1C1C1E</item>
+        <item name="android:textColorPrimary">#FFFFFF</item>
+        <item name="android:textColorSecondary">#A1A1A6</item>
+        <item name="android:colorControlHighlight">#22FFFFFF</item>
+    </style>
+
+    <style name="RillDatePicker" parent="android:style/Theme.Material.Dialog">
+        <item name="android:windowBackground">@drawable/dialog_bg</item>
+        <item name="android:colorAccent">#2F7CF6</item>
+        <item name="android:colorBackground">#1C1C1E</item>
     </style>
 </resources>

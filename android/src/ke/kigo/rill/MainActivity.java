@@ -29,6 +29,10 @@ import android.os.PersistableBundle;
 import android.provider.Settings;
 import android.text.Editable;
 import android.text.InputType;
+import android.text.SpannableString;
+import android.text.Spanned;
+import android.text.style.RelativeSizeSpan;
+import android.util.TypedValue;
 import android.text.TextUtils;
 import android.text.TextWatcher;
 import android.view.Gravity;
@@ -72,6 +76,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.IntConsumer;
 import java.util.stream.Collectors;
 
 public final class MainActivity extends Activity {
@@ -96,6 +101,11 @@ public final class MainActivity extends Activity {
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("h:mm a", Locale.ENGLISH).withZone(NAIROBI);
     private static final DateTimeFormatter FULL = DateTimeFormatter.ofPattern("EEE d MMM yyyy, h:mm a", Locale.ENGLISH).withZone(NAIROBI);
     private static final DateTimeFormatter MONTH = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.ENGLISH);
+    private static final DateTimeFormatter MONTH_NAME = DateTimeFormatter.ofPattern("MMMM", Locale.ENGLISH);
+    private static final String OTHERS = "Others";
+    /** Card gradients, from the bottom-left corner to the top-right. */
+    private static final int[] OCEAN = {0xff071a4e, 0xff1a4cb4, 0xff4a8ade, 0xff9c84d8};
+    private static final int[] EMBER = {0xff1a0303, 0xff6e0d0d, 0xffcf4f1a, 0xfff7a71f};
 
     private Ledger ledger;
     private SharedPreferences prefs;
@@ -109,7 +119,9 @@ public final class MainActivity extends Activity {
     private String source = ALL;
     private String category;
     private boolean onlyReview;
-    private boolean allCategories;
+    private boolean incomeMode;
+    private boolean searchOpen;
+    private String animatedKey;
     private String query = "";
     private int limit = 60;
     private String bankImport;
@@ -132,12 +144,14 @@ public final class MainActivity extends Activity {
             category = state.getString("category");
             onlyReview = state.getBoolean("onlyReview");
             query = state.getString("query", "");
+            incomeMode = state.getBoolean("incomeMode");
+            searchOpen = state.getBoolean("searchOpen");
             bankImport = state.getString("bankImport");
         }
         Window window = getWindow();
         window.setDecorFitsSystemWindows(false);
         window.setStatusBarColor(Color.TRANSPARENT);
-        window.setNavigationBarColor(Color.TRANSPARENT);
+        window.setNavigationBarColor(Color.BLACK);
         window.setNavigationBarContrastEnforced(false);
         applySecure(window);
         render(false);
@@ -151,6 +165,8 @@ public final class MainActivity extends Activity {
         state.putString("category", category);
         state.putBoolean("onlyReview", onlyReview);
         state.putString("query", query);
+        state.putBoolean("incomeMode", incomeMode);
+        state.putBoolean("searchOpen", searchOpen);
         state.putString("bankImport", bankImport);
         super.onSaveInstanceState(state);
     }
@@ -179,8 +195,11 @@ public final class MainActivity extends Activity {
 
     @SuppressWarnings("deprecation")
     @Override public void onBackPressed() {
-        if (onlyReview || category != null || !query.isEmpty() || !ALL.equals(source) || monthOffset != 0) {
-            onlyReview = false; category = null; query = ""; source = ALL; monthOffset = 0;
+        if (onlyReview) {
+            onlyReview = false;
+            render(false);
+        } else if (tab == 1 && (category != null || !query.isEmpty() || searchOpen || !ALL.equals(source) || monthOffset != 0)) {
+            category = null; query = ""; searchOpen = false; source = ALL; monthOffset = 0;
             render(false);
         } else if (tab != 0) {
             tab = 0;
@@ -204,7 +223,7 @@ public final class MainActivity extends Activity {
             if (entry != null) { tab = 0; render(false); edit(entry); }
         } else if (PlanAlerts.ACTION_PLAN.equals(action)) {
             intent.setAction(null);
-            tab = 1;
+            tab = 2;
             render(false);
         }
     }
@@ -218,96 +237,78 @@ public final class MainActivity extends Activity {
 
     private void render(boolean preserveScroll) {
         int position = preserveScroll && scroll != null ? scroll.getScrollY() : 0;
-        LinearLayout root = column();
+        FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(p.bg());
-        root.setOnApplyWindowInsetsListener((view, insets) -> {
-            var bars = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
-            var ime = insets.getInsets(WindowInsets.Type.ime());
-            view.setPadding(bars.left, bars.top, bars.right, Math.max(bars.bottom, ime.bottom));
-            return WindowInsets.CONSUMED;
-        });
-
-        LinearLayout header = new LinearLayout(this);
-        header.setGravity(Gravity.CENTER_VERTICAL);
-        header.setPadding(dp(20), dp(8), dp(8), dp(4));
-        TextView title = new TextView(this);
-        title.setText(tab == 0 ? "Rill" : tab == 1 ? "Savings" : "Settings");
-        title.setTextSize(30);
-        title.setTextColor(p.ink());
-        title.setTypeface(Typeface.create("serif", Typeface.NORMAL));
-        header.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
-        if (tab == 0) header.addView(iconButton(R.drawable.ic_add, "Add transactions", this::addMenu));
-        root.addView(header);
-
         scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         scroll.setClipToPadding(false);
+        scroll.setVerticalScrollBarEnabled(false);
         content = column();
-        content.setPadding(dp(16), dp(8), dp(16), dp(24));
+        content.setClipToPadding(false);
+        content.setClipChildren(false);
         scroll.addView(content);
-        root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
-        View divider = new View(this);
-        divider.setBackgroundColor(p.border());
-        root.addView(divider, new LinearLayout.LayoutParams(-1, 1));
-        root.addView(bottomNav());
+        root.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
+        View nav = bottomNav();
+        FrameLayout.LayoutParams navParams = new FrameLayout.LayoutParams(-2, dp(62), Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        root.addView(nav, navParams);
+        root.setOnApplyWindowInsetsListener((view, insets) -> {
+            var bars = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+            int ime = insets.getInsets(WindowInsets.Type.ime()).bottom;
+            view.setPadding(bars.left, bars.top, bars.right, 0);
+            content.setPadding(dp(20), dp(6), dp(20), ime > 0 ? ime + dp(16) : bars.bottom + dp(100));
+            navParams.bottomMargin = bars.bottom + dp(12);
+            nav.setLayoutParams(navParams);
+            nav.setVisibility(ime > 0 ? View.GONE : View.VISIBLE);
+            return WindowInsets.CONSUMED;
+        });
         setContentView(root);
         root.requestApplyInsets();
 
         List<Entry> entries = ledger.entries();
         SavingPlan plan = SavingPlan.load(this);
         switch (tab) {
-            case 1 -> savingsView(entries, plan);
-            case 2 -> settingsView();
-            default -> activityView(entries, plan);
+            case 1 -> analyticsView(entries, plan);
+            case 2 -> savingsView(entries, plan);
+            case 3 -> settingsView();
+            default -> homeView(entries, plan);
         }
         if (position > 0) scroll.post(() -> scroll.scrollTo(0, position));
     }
 
     private View bottomNav() {
         LinearLayout nav = new LinearLayout(this);
-        nav.setBackgroundColor(p.surface());
-        nav.setPadding(0, dp(6), 0, dp(6));
-        nav.setElevation(dp(3));
-        String[] labels = {"Activity", "Savings", "Settings"};
-        int[] icons = {R.drawable.ic_list, R.drawable.ic_stat_rill, R.drawable.ic_settings};
+        nav.setGravity(Gravity.CENTER_VERTICAL);
+        nav.setPadding(dp(8), 0, dp(8), 0);
+        nav.setBackground(rounded(0xf2232325, 0, 31));
+        nav.setElevation(dp(12));
+        String[] labels = {"Home", "Analytics", "Savings", "Settings"};
+        int[] idle = {R.drawable.nav_home, R.drawable.nav_chart, R.drawable.nav_save, R.drawable.nav_gear};
+        int[] active = {R.drawable.nav_home_on, R.drawable.nav_chart_on, R.drawable.nav_save_on, R.drawable.nav_gear_on};
         for (int i = 0; i < labels.length; i++) {
             int index = i;
             boolean selected = tab == i;
-            LinearLayout item = column();
-            item.setGravity(Gravity.CENTER_HORIZONTAL);
-            item.setPadding(0, dp(4), 0, dp(4));
-            item.setBackground(new RippleDrawable(ColorStateList.valueOf(p.ripple()), null, new ColorDrawable(Color.WHITE)));
-            FrameLayout pill = new FrameLayout(this);
-            pill.setBackground(selected ? rounded(p.dark() ? 0xff2c4a3b : 0xffdcefc0, 0, 16) : null);
             ImageView icon = new ImageView(this);
-            icon.setImageResource(icons[i]);
-            icon.setImageTintList(ColorStateList.valueOf(selected ? (p.dark() ? p.primary() : p.hero()) : p.muted()));
-            FrameLayout.LayoutParams iconParams = new FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER);
-            pill.addView(icon, iconParams);
-            item.addView(pill, new LinearLayout.LayoutParams(dp(60), dp(30)));
-            TextView label = new TextView(this);
-            label.setText(labels[i]);
-            label.setTextSize(12);
-            label.setTextColor(selected ? p.ink() : p.muted());
-            if (selected) label.setTypeface(medium());
-            label.setPadding(0, dp(3), 0, 0);
-            label.setGravity(Gravity.CENTER_HORIZONTAL);
-            item.addView(label, new LinearLayout.LayoutParams(-2, -2));
-            item.setContentDescription(labels[i]);
-            item.setOnClickListener(view -> {
-                if (tab == index) { scroll.smoothScrollTo(0, 0); return; }
+            icon.setImageResource(selected ? active[i] : idle[i]);
+            icon.setAlpha(selected ? 1f : 0.72f);
+            icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            icon.setPadding(dp(18), dp(17), dp(18), dp(17));
+            icon.setContentDescription(labels[i]);
+            icon.setSelected(selected);
+            icon.setBackground(new RippleDrawable(ColorStateList.valueOf(p.ripple()), null, oval(Color.WHITE)));
+            icon.setOnClickListener(view -> {
+                if (tab == index && !onlyReview) { scroll.smoothScrollTo(0, 0); return; }
                 tab = index;
+                onlyReview = false;
                 render(false);
             });
-            nav.addView(item, new LinearLayout.LayoutParams(0, -2, 1));
+            nav.addView(icon, new LinearLayout.LayoutParams(dp(62), dp(62)));
         }
         return nav;
     }
 
-    // ---------------------------------------------------------------- activity tab
+    // ---------------------------------------------------------------- home tab
 
-    private void activityView(List<Entry> entries, SavingPlan plan) {
-        setupCard(plan);
+    private void homeView(List<Entry> entries, SavingPlan plan) {
         Set<String> reviewed = ledger.reviewed();
         List<Entry> review = entries.stream().filter(entry -> needsReview(entry, reviewed)).collect(Collectors.toList());
         if (onlyReview && review.isEmpty()) onlyReview = false;
@@ -315,67 +316,231 @@ public final class MainActivity extends Activity {
             reviewView(review, plan);
             return;
         }
+
+        YearMonth now = YearMonth.now(NAIROBI);
+        LinearLayout header = new LinearLayout(this);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setPadding(0, dp(10), 0, dp(22));
+        header.addView(logo(52), new LinearLayout.LayoutParams(dp(52), dp(52)));
+        LinearLayout hello = column();
+        hello.setPadding(dp(14), 0, dp(4), 0);
+        text(hello, greeting() + ",", 17, p.ink(), false);
+        text(hello, "here’s your " + now.format(MONTH_NAME), 17, p.ink(), false);
+        header.addView(hello, new LinearLayout.LayoutParams(0, -2, 1));
+        header.addView(iconButton(R.drawable.ic_search, "Search transactions", () -> {
+            tab = 1; searchOpen = true; render(false);
+        }));
+        FrameLayout bell = new FrameLayout(this);
+        bell.addView(iconButton(R.drawable.ic_bell, review.isEmpty() ? "Nothing to review"
+                : review.size() + " payments to review", () -> {
+            if (review.isEmpty()) toast("You’re all caught up");
+            else { onlyReview = true; render(false); }
+        }));
         if (!review.isEmpty()) {
-            LinearLayout banner = card(content, p.warnBg(), 0);
+            View dot = new View(this);
+            dot.setBackground(oval(p.warn()));
+            FrameLayout.LayoutParams dotParams = new FrameLayout.LayoutParams(dp(9), dp(9), Gravity.TOP | Gravity.END);
+            dotParams.setMargins(0, dp(11), dp(12), 0);
+            bell.addView(dot, dotParams);
+        }
+        header.addView(bell, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        content.addView(header);
+
+        long spent = 0, income = 0, fees = 0;
+        for (Entry entry : inMonth(entries, now, ALL)) {
+            fees += entry.feeCents();
+            if (entry.kind().equals("expense")) spent += entry.cents();
+            else if (entry.kind().equals("income")) income += entry.cents();
+        }
+        LinearLayout hero = card(content, p.surface(), 0);
+        hero.setOrientation(LinearLayout.HORIZONTAL);
+        hero.setGravity(Gravity.CENTER_VERTICAL);
+        hero.setPadding(dp(22), dp(22), dp(16), dp(22));
+        LinearLayout left = column();
+        text(left, "Spent this month", 16, p.ink(), false);
+        TextView big = text(left, "", 40, p.ink(), true);
+        big.setText(amount(spent - spent % 100, ""));
+        fit(big, 40);
+        TextView sub = text(left, (income > 0 ? Money.format(income) + " in" : "Nothing in yet")
+                + (fees > 0 ? " · " + Money.format(fees) + " fees" : ""), 14, p.muted(), false);
+        sub.setSingleLine();
+        sub.setEllipsize(TextUtils.TruncateAt.END);
+        hero.addView(left, new LinearLayout.LayoutParams(0, -2, 1));
+        LinearLayout add = column();
+        add.setGravity(Gravity.CENTER_HORIZONTAL);
+        add.setPadding(dp(8), dp(4), dp(8), dp(4));
+        ImageView plus = new ImageView(this);
+        plus.setImageResource(R.drawable.ic_add);
+        plus.setImageTintList(ColorStateList.valueOf(p.onPrimary()));
+        plus.setScaleType(ImageView.ScaleType.CENTER);
+        plus.setBackground(oval(p.primary()));
+        add.addView(plus, new LinearLayout.LayoutParams(dp(54), dp(54)));
+        TextView addLabel = text(add, "Add", 15, p.ink(), false);
+        addLabel.setGravity(Gravity.CENTER);
+        addLabel.setPadding(0, dp(6), 0, 0);
+        add.setContentDescription("Add transactions");
+        clickable(add, this::addMenu, 20);
+        hero.addView(add, new LinearLayout.LayoutParams(-2, -2));
+
+        setupCard(plan);
+
+        if (!review.isEmpty()) {
+            LinearLayout banner = card(content, p.surface(), 0);
             banner.setOrientation(LinearLayout.HORIZONTAL);
             banner.setGravity(Gravity.CENTER_VERTICAL);
-            TextView message = text(null, review.size() == 1 ? "1 payment needs a category"
-                    : review.size() + " payments need a category", 15, p.warn(), true);
-            banner.addView(message, new LinearLayout.LayoutParams(0, -2, 1));
-            TextView go = text(null, "Review", 15, p.warn(), true);
+            View dot = new View(this);
+            dot.setBackground(oval(p.warn()));
+            LinearLayout.LayoutParams dotParams = new LinearLayout.LayoutParams(dp(10), dp(10));
+            dotParams.setMarginEnd(dp(14));
+            banner.addView(dot, dotParams);
+            LinearLayout copy = column();
+            text(copy, review.size() == 1 ? "1 payment to tag" : review.size() + " payments to tag", 16, p.ink(), true);
+            text(copy, "Tagging keeps your plan accurate", 14, p.muted(), false);
+            banner.addView(copy, new LinearLayout.LayoutParams(0, -2, 1));
+            TextView go = smallPill("Review", true);
             banner.addView(go);
-            clickable(banner, () -> { onlyReview = true; render(false); });
+            go.setOnClickListener(view -> { onlyReview = true; render(false); });
+            clickable(banner, () -> { onlyReview = true; render(false); }, 24);
         }
 
+        sectionTitle("Etica savings", plan.active() ? "Details" : null, () -> { tab = 2; render(false); });
+        eticaStrip(entries, plan);
+
+        sectionTitle("Recent transactions", entries.isEmpty() ? null : "See all", () -> { tab = 1; render(false); });
+        if (entries.isEmpty()) {
+            emptyCard(content, "No transactions yet",
+                    "Pay with M-PESA as usual and Rill picks up the receipt. Tap Add for cash or older messages.");
+        }
+        for (Entry entry : entries.subList(0, Math.min(5, entries.size()))) {
+            content.addView(txRow(entry, plan, needsReview(entry, reviewed)));
+        }
+    }
+
+    /** The two cards under "Etica savings": what's ready to invest and what's invested so far. */
+    private void eticaStrip(List<Entry> entries, SavingPlan plan) {
+        List<Ledger.Funding> funding = ledger.funding();
+        long pending = plan.pending(entries, funding);
+        long target = plan.batch() * 100L;
+        if (!plan.active()) {
+            View intro = introCard();
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, dp(184));
+            params.bottomMargin = dp(14);
+            content.addView(intro, params);
+            centeredPill("Choose a saving rule", () -> editPlan(plan));
+            return;
+        }
+        long confirmed = 0, settling = 0;
+        for (Ledger.Funding deposit : funding) {
+            if (deposit.confirmed()) confirmed += deposit.cents(); else settling += deposit.cents();
+        }
+        HorizontalScrollView strip = new HorizontalScrollView(this);
+        strip.setHorizontalScrollBarEnabled(false);
+        strip.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        LinearLayout row = new LinearLayout(this);
+        row.setPadding(dp(20), 0, dp(20), 0);
+        strip.addView(row);
+        int width = getResources().getDisplayMetrics().widthPixels - dp(40) - dp(36);
+        float progress = target > 0 ? Math.min(1f, pending / (float) target) : 0f;
+        View ready = moneyCard(OCEAN, pending, "ready to invest", memberLabel(),
+                Math.round(progress * 100) + "%", progress);
+        ready.setContentDescription(Money.format(pending) + " ready to invest");
+        clickable(ready, () -> { tab = 2; render(false); }, 26);
+        row.addView(ready, new LinearLayout.LayoutParams(width, dp(184)));
+        View invested = moneyCard(EMBER, confirmed, "invested in Etica",
+                funding.size() == 1 ? "1 deposit" : funding.size() + " deposits",
+                settling > 0 ? Money.format(settling) + " settling" : "", -1);
+        clickable(invested, () -> { tab = 2; render(false); }, 26);
+        LinearLayout.LayoutParams second = new LinearLayout.LayoutParams(width, dp(184));
+        second.setMarginStart(dp(10));
+        row.addView(invested, second);
+        LinearLayout.LayoutParams stripParams = new LinearLayout.LayoutParams(-1, -2);
+        stripParams.setMargins(-dp(20), 0, -dp(20), dp(14));
+        content.addView(strip, stripParams);
+
+        long minimum = SavingPlan.ETICA_MINIMUM * 100L;
+        if (pending >= minimum) {
+            long amount = Math.min(PAYBILL_MAX_CENTS, pending - pending % 100L);
+            centeredPill("Invest " + Money.format(amount), () -> invest(amount));
+        } else {
+            centeredPill(Money.format(Math.max(0, target - pending)) + " to your next batch", () -> { tab = 2; render(false); });
+        }
+    }
+
+    private View introCard() {
+        LinearLayout card = column();
+        card.setBackground(new Grain(OCEAN, dp(26)));
+        card.setPadding(dp(22), dp(20), dp(22), dp(20));
+        LinearLayout top = new LinearLayout(this);
+        top.addView(text(null, "Save as you spend", 26, Color.WHITE, true), new LinearLayout.LayoutParams(0, -2, 1));
+        top.addView(dropIcon(), new LinearLayout.LayoutParams(dp(28), dp(28)));
+        card.addView(top);
+        gap(card, 8);
+        text(card, "Put a little toward Etica every time you pay, like 10% of a matatu fare. Rill adds it up and tells you when to invest.", 15, 0xddffffff, false);
+        return card;
+    }
+
+    private View moneyCard(int[] colors, long cents, String label, String footLeft, String footRight, float progress) {
+        LinearLayout card = column();
+        card.setBackground(new Grain(colors, dp(26)));
+        card.setPadding(dp(22), dp(20), dp(22), dp(18));
+        LinearLayout top = new LinearLayout(this);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        TextView value = text(null, "", 30, Color.WHITE, true);
+        value.setText(amount(cents, ""));
+        value.setMaxLines(1);
+        top.addView(value, new LinearLayout.LayoutParams(0, -2, 1));
+        top.addView(dropIcon(), new LinearLayout.LayoutParams(dp(28), dp(28)));
+        card.addView(top);
+        text(card, label, 15, 0xccffffff, false);
+        card.addView(new View(this), new LinearLayout.LayoutParams(1, 0, 1));
+        if (progress >= 0) {
+            LinearLayout.LayoutParams barParams = new LinearLayout.LayoutParams(-1, dp(5));
+            barParams.bottomMargin = dp(12);
+            card.addView(bar(progress, Color.WHITE, 0x40ffffff), barParams);
+        }
+        LinearLayout foot = new LinearLayout(this);
+        TextView leftText = text(null, footLeft, 15, Color.WHITE, false);
+        leftText.setLetterSpacing(0.04f);
+        leftText.setSingleLine();
+        foot.addView(leftText, new LinearLayout.LayoutParams(0, -2, 1));
+        foot.addView(text(null, footRight, 15, Color.WHITE, false));
+        card.addView(foot);
+        return card;
+    }
+
+    private String memberLabel() {
+        String member = prefs.getString("member", "");
+        return member.isEmpty() ? "Etica MMF" : member;
+    }
+
+    private void reviewView(List<Entry> review, SavingPlan plan) {
+        titleBar("Tag payments", review.size() == 1 ? "1 payment" : review.size() + " payments",
+                iconButton(R.drawable.ic_arrow_left, "Back", () -> { onlyReview = false; render(false); }), null);
+        text(content, "Tap a payment and pick what it was for.", 15, p.muted(), false).setPadding(dp(4), 0, 0, dp(12));
+        for (Entry entry : review) content.addView(txRow(entry, plan, true));
+    }
+
+    private static String greeting() {
+        int hour = LocalTime.now(NAIROBI).getHour();
+        return hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
+    }
+
+    // ---------------------------------------------------------------- analytics tab
+
+    private void analyticsView(List<Entry> entries, SavingPlan plan) {
         YearMonth month = YearMonth.now(NAIROBI).minusMonths(monthOffset);
-        long from = month.atDay(1).atStartOfDay(NAIROBI).toInstant().toEpochMilli();
-        long to = month.plusMonths(1).atDay(1).atStartOfDay(NAIROBI).toInstant().toEpochMilli();
-        List<Entry> inMonth = entries.stream()
-                .filter(entry -> entry.time() >= from && entry.time() < to)
-                .filter(entry -> ALL.equals(source) || entry.source().equals(source))
-                .collect(Collectors.toList());
+        titleBar("Analytics", month.format(MONTH) + (ALL.equals(source) ? "" : " · " + source),
+                iconButton(R.drawable.ic_search, searchOpen ? "Close search" : "Search", () -> {
+                    searchOpen = !searchOpen;
+                    if (!searchOpen) query = "";
+                    render(true);
+                }),
+                iconButton(R.drawable.ic_calendar, "Choose month", () -> pickMonth(entries)));
+        if (searchOpen || !query.isEmpty()) content.addView(searchField());
 
-        long spent = 0, income = 0, fees = 0, saved = 0;
-        Map<String, Long> byCategory = new LinkedHashMap<>();
-        for (Entry entry : inMonth) {
-            fees += entry.feeCents();
-            saved += plan.contribution(entry);
-            if (entry.kind().equals("expense")) {
-                spent += entry.cents();
-                byCategory.merge(entry.category(), entry.cents(), Long::sum);
-            } else if (entry.kind().equals("income")) {
-                income += entry.cents();
-            }
-        }
-
-        LinearLayout hero = card(content, p.hero(), 0);
-        LinearLayout monthRow = new LinearLayout(this);
-        monthRow.setGravity(Gravity.CENTER_VERTICAL);
-        hero.addView(monthRow);
-        monthRow.addView(iconButton(R.drawable.ic_chevron_left, "Previous month", p.heroMuted(), () -> {
-            monthOffset++; category = null; limit = 60; render(false);
+        content.addView(segmented(new String[]{"Spending", "Income"}, incomeMode ? 1 : 0, index -> {
+            incomeMode = index == 1; category = null; limit = 60; render(true);
         }));
-        TextView monthLabel = text(null, month.format(MONTH) + (ALL.equals(source) ? "" : " · " + source), 15, p.heroMuted(), true);
-        monthLabel.setGravity(Gravity.CENTER);
-        monthRow.addView(monthLabel, new LinearLayout.LayoutParams(0, -2, 1));
-        View next = iconButton(R.drawable.ic_chevron_right, "Next month", p.heroMuted(), () -> {
-            monthOffset--; category = null; limit = 60; render(false);
-        });
-        next.setEnabled(monthOffset > 0);
-        next.setAlpha(monthOffset > 0 ? 1f : 0.3f);
-        monthRow.addView(next);
-        TextView spentLabel = text(hero, "Spent", 14, p.heroMuted(), false);
-        spentLabel.setGravity(Gravity.CENTER);
-        TextView spentValue = text(hero, Money.format(spent), 36, p.onHero(), true);
-        spentValue.setGravity(Gravity.CENTER);
-        gap(hero, 12);
-        LinearLayout stats = new LinearLayout(this);
-        hero.addView(stats);
-        heroStat(stats, "In", Money.format(income));
-        heroStat(stats, "Fees", Money.format(fees));
-        heroStat(stats, "To Etica", Money.format(saved));
-
-        if (spent > 0) categoryBreakdown(byCategory, spent);
 
         Set<String> sources = entries.stream().map(Entry::source).collect(Collectors.toCollection(LinkedHashSet::new));
         if (sources.size() > 1 || !ALL.equals(source)) {
@@ -394,97 +559,172 @@ public final class MainActivity extends Activity {
                 chips.addView(chip, params);
             }
             LinearLayout.LayoutParams stripParams = new LinearLayout.LayoutParams(-1, -2);
-            stripParams.topMargin = dp(4);
-            stripParams.bottomMargin = dp(8);
+            stripParams.topMargin = dp(10);
             content.addView(strip, stripParams);
         }
 
+        List<Entry> inMonth = inMonth(entries, month, source);
+        long income = 0, fees = 0, saved = 0, total = 0;
+        Map<String, Long> groups = new LinkedHashMap<>();
+        for (Entry entry : inMonth) {
+            fees += entry.feeCents();
+            saved += plan.contribution(entry);
+            if (inflow(entry)) income += entry.cents();
+            if (incomeMode && inflow(entry)) {
+                groups.merge(entry.merchant(), entry.cents(), Long::sum);
+                total += entry.cents();
+            } else if (!incomeMode && entry.kind().equals("expense")) {
+                groups.merge(entry.category(), entry.cents(), Long::sum);
+                total += entry.cents();
+            }
+        }
+        List<Map.Entry<String, Long>> sorted = new ArrayList<>(groups.entrySet());
+        sorted.sort((a, b) -> Long.compare(b.getValue(), a.getValue()));
+        List<Donut.Slice> slices = new ArrayList<>();
+        long others = 0;
+        for (int i = 0; i < sorted.size(); i++) {
+            Map.Entry<String, Long> item = sorted.get(i);
+            if (incomeMode && i >= 5) { others += item.getValue(); continue; }
+            int color = incomeMode ? Palette.SERIES[i % Palette.SERIES.length] : p.tint(item.getKey());
+            slices.add(new Donut.Slice(item.getKey(), item.getValue(), color));
+        }
+        if (others > 0) slices.add(new Donut.Slice(OTHERS, others, 0xff6e6e73));
+        int selectedSlice = -1;
+        for (int i = 0; i < slices.size(); i++) if (slices.get(i).name().equals(category)) selectedSlice = i;
+
+        String key = month + "|" + source + "|" + incomeMode;
+        boolean animate = !key.equals(animatedKey);
+        animatedKey = key;
+        int size = Math.min(dp(264), getResources().getDisplayMetrics().widthPixels - dp(96));
+        FrameLayout chart = new FrameLayout(this);
+        Donut donut = new Donut(this, slices, selectedSlice, dp(30), animate);
+        donut.setContentDescription((incomeMode ? "Income" : "Spending") + " by "
+                + (incomeMode ? "payer" : "category") + ". Tap a segment to filter.");
+        donut.setOnSliceTap(index -> toggleFilter(slices.get(index).name()));
+        chart.addView(donut, new FrameLayout.LayoutParams(size, size, Gravity.CENTER));
+        LinearLayout center = column();
+        center.setGravity(Gravity.CENTER);
+        TextView totalText = text(center, "", 30, p.ink(), false);
+        totalText.setText(amount(selectedSlice >= 0 ? slices.get(selectedSlice).value() : total, ""));
+        totalText.setGravity(Gravity.CENTER);
+        totalText.setMaxLines(1);
+        TextView caption = text(center, selectedSlice >= 0 ? category
+                : (incomeMode ? "received in " : "spent in ") + month.format(MONTH_NAME), 14, p.muted(), false);
+        caption.setGravity(Gravity.CENTER);
+        caption.setMaxLines(1);
+        caption.setEllipsize(TextUtils.TruncateAt.END);
+        chart.addView(center, new FrameLayout.LayoutParams(size - dp(84), -2, Gravity.CENTER));
+        LinearLayout.LayoutParams chartParams = new LinearLayout.LayoutParams(-1, size);
+        chartParams.topMargin = dp(26);
+        chartParams.bottomMargin = dp(20);
+        content.addView(chart, chartParams);
+
+        if (!slices.isEmpty()) {
+            FlowLayout legend = new FlowLayout(this, dp(4));
+            for (Donut.Slice slice : slices) {
+                LinearLayout item = new LinearLayout(this);
+                item.setGravity(Gravity.CENTER_VERTICAL);
+                item.setPadding(dp(6), dp(6), dp(10), dp(6));
+                View dot = new View(this);
+                dot.setBackground(oval(slice.color()));
+                LinearLayout.LayoutParams dotParams = new LinearLayout.LayoutParams(dp(10), dp(10));
+                dotParams.setMarginEnd(dp(7));
+                item.addView(dot, dotParams);
+                boolean dim = category != null && !slice.name().equals(category);
+                item.addView(text(null, slice.name(), 15, dim ? p.muted() : p.ink(), false));
+                if (!slice.name().equals(OTHERS)) {
+                    item.setContentDescription(slice.name() + ", " + Money.format(slice.value()) + ". Tap to filter.");
+                    clickable(item, () -> toggleFilter(slice.name()), 16);
+                }
+                legend.addView(item);
+            }
+            content.addView(legend);
+        } else {
+            TextView none = text(content, incomeMode ? "No money in for this month." : "No spending for this month.", 15, p.muted(), false);
+            none.setGravity(Gravity.CENTER);
+        }
+
+        LinearLayout stats = new LinearLayout(this);
+        LinearLayout.LayoutParams statsParams = new LinearLayout.LayoutParams(-1, -2);
+        statsParams.topMargin = dp(18);
+        content.addView(stats, statsParams);
+        statTile(stats, incomeMode ? "Fees" : "Money in", Money.format(incomeMode ? fees : income));
+        statTile(stats, incomeMode ? "Payers" : "Fees", incomeMode ? Integer.toString(sorted.size()) : Money.format(fees));
+        statTile(stats, "To Etica", Money.format(saved));
+
         LinearLayout heading = new LinearLayout(this);
         heading.setGravity(Gravity.CENTER_VERTICAL);
-        heading.setPadding(dp(4), dp(10), 0, dp(6));
-        TextView headingText = text(null, category == null ? "Transactions" : category, 20, p.ink(), true);
+        heading.setPadding(0, dp(26), 0, dp(12));
+        TextView headingText = text(null, category == null ? "Transactions" : category, 24, p.ink(), false);
+        headingText.setSingleLine();
+        headingText.setEllipsize(TextUtils.TruncateAt.END);
         heading.addView(headingText, new LinearLayout.LayoutParams(0, -2, 1));
         if (category != null) {
-            TextView clear = chip("Clear filter", false);
+            TextView clear = smallPill("Show all", false);
             clear.setOnClickListener(view -> { category = null; render(true); });
             heading.addView(clear);
         }
         content.addView(heading);
-
-        if (inMonth.size() > 6 || !query.isEmpty()) content.addView(searchField(), new LinearLayout.LayoutParams(-1, -2));
-
         listHost = column();
         content.addView(listHost);
-        renderList(inMonth, plan, reviewed, month);
+        renderList(inMonth, plan, ledger.reviewed(), month);
     }
 
-    private void heroStat(LinearLayout parent, String label, String value) {
-        LinearLayout column = column();
-        column.setGravity(Gravity.CENTER_HORIZONTAL);
-        text(column, label, 12, p.heroMuted(), false).setGravity(Gravity.CENTER);
-        TextView amount = text(column, value, 15, p.onHero(), true);
-        amount.setGravity(Gravity.CENTER);
-        amount.setMaxLines(1);
-        parent.addView(column, new LinearLayout.LayoutParams(0, -2, 1));
+    private void toggleFilter(String name) {
+        if (OTHERS.equals(name)) return;
+        category = name.equals(category) ? null : name;
+        limit = 60;
+        render(true);
     }
 
-    private void categoryBreakdown(Map<String, Long> byCategory, long spent) {
-        List<Map.Entry<String, Long>> sorted = new ArrayList<>(byCategory.entrySet());
-        sorted.sort((a, b) -> Long.compare(b.getValue(), a.getValue()));
-        LinearLayout card = card(content, p.surface(), p.border());
-        text(card, "Where it went", 17, p.ink(), true);
-        gap(card, 6);
-        int shown = allCategories ? sorted.size() : Math.min(4, sorted.size());
-        for (Map.Entry<String, Long> item : sorted.subList(0, shown)) {
-            String name = item.getKey();
-            boolean selected = name.equals(category);
-            LinearLayout row = column();
-            row.setPadding(dp(8), dp(8), dp(8), dp(8));
-            if (selected) row.setBackground(rounded(p.surfaceAlt(), 0, 10));
-            LinearLayout line = new LinearLayout(this);
-            line.setGravity(Gravity.CENTER_VERTICAL);
-            View dot = new View(this);
-            dot.setBackground(oval(p.tint(name)));
-            LinearLayout.LayoutParams dotParams = new LinearLayout.LayoutParams(dp(10), dp(10));
-            dotParams.setMarginEnd(dp(10));
-            line.addView(dot, dotParams);
-            line.addView(text(null, name, 15, p.ink(), selected), new LinearLayout.LayoutParams(0, -2, 1));
-            int percent = (int) Math.round(item.getValue() * 100.0 / spent);
-            line.addView(text(null, percent + "%  ", 13, p.muted(), false));
-            line.addView(text(null, Money.format(item.getValue()), 15, p.ink(), true));
-            row.addView(line);
-            gap(row, 6);
-            row.addView(bar(item.getValue() / (float) spent, p.tint(name)), new LinearLayout.LayoutParams(-1, dp(6)));
-            clickable(row, () -> { category = selected ? null : name; render(true); });
-            row.setContentDescription(name + ", " + Money.format(item.getValue()) + ", " + percent + " percent. Tap to filter.");
-            card.addView(row);
-        }
-        if (sorted.size() > 4) {
-            TextView more = text(card, allCategories ? "Show less" : "Show all " + sorted.size() + " categories", 14, p.dark() ? p.primary() : p.hero(), true);
-            more.setPadding(dp(8), dp(10), dp(8), dp(4));
-            clickable(more, () -> { allCategories = !allCategories; render(true); });
-        }
+    private void pickMonth(List<Entry> entries) {
+        YearMonth now = YearMonth.now(NAIROBI);
+        YearMonth first = entries.isEmpty() ? now
+                : YearMonth.from(Instant.ofEpochMilli(entries.get(entries.size() - 1).time()).atZone(NAIROBI));
+        if (first.isAfter(now)) first = now;
+        List<String> labels = new ArrayList<>();
+        for (YearMonth m = now; !m.isBefore(first) && labels.size() < 120; m = m.minusMonths(1)) labels.add(m.format(MONTH));
+        if (labels.size() == 1) labels.add(now.minusMonths(1).format(MONTH));
+        new AlertDialog.Builder(this).setTitle("Show month")
+                .setSingleChoiceItems(labels.toArray(new String[0]), Math.min(monthOffset, labels.size() - 1), (dialog, index) -> {
+                    dialog.dismiss();
+                    monthOffset = index; category = null; limit = 60;
+                    render(false);
+                }).show();
+    }
+
+    private List<Entry> inMonth(List<Entry> entries, YearMonth month, String account) {
+        long from = month.atDay(1).atStartOfDay(NAIROBI).toInstant().toEpochMilli();
+        long to = month.plusMonths(1).atDay(1).atStartOfDay(NAIROBI).toInstant().toEpochMilli();
+        return entries.stream()
+                .filter(entry -> entry.time() >= from && entry.time() < to)
+                .filter(entry -> ALL.equals(account) || entry.source().equals(account))
+                .collect(Collectors.toList());
+    }
+
+    private static boolean inflow(Entry entry) {
+        return entry.kind().equals("income") || entry.kind().equals("reversal");
     }
 
     private View searchField() {
         LinearLayout box = new LinearLayout(this);
         box.setGravity(Gravity.CENTER_VERTICAL);
-        box.setBackground(rounded(p.surface(), p.border(), 24));
-        box.setPadding(dp(14), 0, dp(4), 0);
+        box.setBackground(rounded(p.surface(), 0, 24));
+        box.setPadding(dp(16), 0, dp(4), 0);
         ImageView icon = new ImageView(this);
         icon.setImageResource(R.drawable.ic_search);
         icon.setImageTintList(ColorStateList.valueOf(p.muted()));
         box.addView(icon, new LinearLayout.LayoutParams(dp(20), dp(20)));
         EditText input = new EditText(this);
-        input.setHint("Search payees");
+        input.setHint("Search payees, categories, codes");
         input.setHintTextColor(p.muted());
         input.setTextColor(p.ink());
-        input.setTextSize(15);
+        input.setTextSize(16);
         input.setBackground(null);
         input.setSingleLine();
         input.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
         input.setText(query);
-        input.setPadding(dp(10), dp(12), dp(10), dp(12));
+        input.setPadding(dp(10), dp(14), dp(10), dp(14));
         box.addView(input, new LinearLayout.LayoutParams(0, -2, 1));
         View clear = iconButton(R.drawable.ic_close, "Clear search", p.muted(), () -> input.setText(""));
         clear.setVisibility(query.isEmpty() ? View.GONE : View.VISIBLE);
@@ -500,124 +740,79 @@ public final class MainActivity extends Activity {
             }
         });
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
-        params.bottomMargin = dp(10);
+        params.bottomMargin = dp(12);
         box.setLayoutParams(params);
+        if (searchOpen && query.isEmpty()) input.post(() -> {
+            input.requestFocus();
+            getSystemService(android.view.inputmethod.InputMethodManager.class).showSoftInput(input, 0);
+        });
         return box;
     }
 
     private void refreshList() {
         if (listHost == null) return;
         YearMonth month = YearMonth.now(NAIROBI).minusMonths(monthOffset);
-        long from = month.atDay(1).atStartOfDay(NAIROBI).toInstant().toEpochMilli();
-        long to = month.plusMonths(1).atDay(1).atStartOfDay(NAIROBI).toInstant().toEpochMilli();
-        List<Entry> inMonth = ledger.entries().stream()
-                .filter(entry -> entry.time() >= from && entry.time() < to)
-                .filter(entry -> ALL.equals(source) || entry.source().equals(source))
-                .collect(Collectors.toList());
-        renderList(inMonth, SavingPlan.load(this), ledger.reviewed(), month);
+        renderList(inMonth(ledger.entries(), month, source), SavingPlan.load(this), ledger.reviewed(), month);
     }
 
     private void renderList(List<Entry> inMonth, SavingPlan plan, Set<String> reviewed, YearMonth month) {
         listHost.removeAllViews();
         String needle = query.toLowerCase(Locale.ROOT);
         List<Entry> visible = inMonth.stream()
-                .filter(entry -> category == null || (entry.kind().equals("expense") && entry.category().equals(category)))
+                .filter(entry -> incomeMode == inflow(entry))
+                .filter(entry -> category == null || (incomeMode ? entry.merchant().equals(category)
+                        : entry.kind().equals("expense") && entry.category().equals(category)))
                 .filter(entry -> needle.isEmpty() || entry.merchant().toLowerCase(Locale.ROOT).contains(needle)
                         || entry.category().toLowerCase(Locale.ROOT).contains(needle)
                         || entry.reference().toLowerCase(Locale.ROOT).contains(needle))
                 .collect(Collectors.toList());
         if (visible.isEmpty()) {
-            LinearLayout empty = card(listHost, p.surface(), p.border());
-            empty.setGravity(Gravity.CENTER_HORIZONTAL);
-            empty.setPadding(dp(20), dp(28), dp(20), dp(28));
             boolean anything = !ledger.entries().isEmpty();
-            text(empty, !needle.isEmpty() ? "No matches for “" + query + "”"
-                    : anything ? "Nothing in " + month.format(MONTH) : "No transactions yet", 17, p.ink(), true).setGravity(Gravity.CENTER);
-            gap(empty, 6);
-            text(empty, anything ? "Try another month or account."
-                    : "Pay with M-PESA as usual and Rill picks up the receipt. You can also tap + to add one.", 14, p.muted(), false)
-                    .setGravity(Gravity.CENTER);
+            emptyCard(listHost, !needle.isEmpty() ? "No matches for “" + query + "”"
+                            : anything ? "Nothing here for " + month.format(MONTH) : "No transactions yet",
+                    anything ? "Try another month, account or search." : "Pay with M-PESA as usual and Rill picks up the receipt.");
             return;
         }
         LocalDate today = LocalDate.now(NAIROBI);
         LocalDate currentDay = null;
-        LinearLayout group = null;
         for (Entry entry : visible.subList(0, Math.min(visible.size(), limit))) {
             LocalDate day = Instant.ofEpochMilli(entry.time()).atZone(NAIROBI).toLocalDate();
             if (!day.equals(currentDay)) {
                 currentDay = day;
                 String label = day.equals(today) ? "Today" : day.equals(today.minusDays(1)) ? "Yesterday"
                         : day.getYear() == today.getYear() ? day.format(DAY) : day.format(DAY_YEAR);
-                TextView dayLabel = text(listHost, label, 13, p.muted(), true);
-                dayLabel.setPadding(dp(6), dp(10), 0, dp(6));
-                group = card(listHost, p.surface(), p.border());
-                group.setPadding(0, dp(4), 0, dp(4));
-            } else {
-                View divider = new View(this);
-                divider.setBackgroundColor(p.border());
-                LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, 1);
-                params.setMarginStart(dp(68));
-                group.addView(divider, params);
+                TextView dayLabel = text(listHost, label, 14, p.muted(), false);
+                dayLabel.setPadding(dp(6), listHost.getChildCount() == 1 ? 0 : dp(10), 0, dp(8));
             }
-            group.addView(row(entry, plan, needsReview(entry, reviewed)));
+            listHost.addView(txRow(entry, plan, needsReview(entry, reviewed)));
         }
         if (visible.size() > limit) {
-            TextView more = chip("Show " + Math.min(60, visible.size() - limit) + " more", false);
-            more.setGravity(Gravity.CENTER);
-            more.setOnClickListener(view -> { limit += 60; refreshList(); });
-            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+            TextView more = pillButton("Show " + Math.min(60, visible.size() - limit) + " more", false, () -> { limit += 60; refreshList(); });
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, dp(52));
             params.topMargin = dp(6);
             listHost.addView(more, params);
         }
     }
 
-    private void reviewView(List<Entry> review, SavingPlan plan) {
-        LinearLayout heading = new LinearLayout(this);
-        heading.setGravity(Gravity.CENTER_VERTICAL);
-        heading.setPadding(dp(4), 0, 0, dp(8));
-        heading.addView(text(null, "Needs a category", 20, p.ink(), true), new LinearLayout.LayoutParams(0, -2, 1));
-        TextView done = chip("Done", true);
-        done.setOnClickListener(view -> { onlyReview = false; render(false); });
-        heading.addView(done);
-        content.addView(heading);
-        if (review.isEmpty()) {
-            LinearLayout empty = card(content, p.surface(), p.border());
-            empty.setGravity(Gravity.CENTER_HORIZONTAL);
-            empty.setPadding(dp(20), dp(28), dp(20), dp(28));
-            text(empty, "You’re all caught up", 17, p.ink(), true);
-            return;
-        }
-        text(content, "Tap a payment and pick what it was for.", 14, p.muted(), false).setPadding(dp(4), 0, 0, dp(8));
-        LinearLayout group = card(content, p.surface(), p.border());
-        group.setPadding(0, dp(4), 0, dp(4));
-        for (int i = 0; i < review.size(); i++) {
-            if (i > 0) {
-                View divider = new View(this);
-                divider.setBackgroundColor(p.border());
-                LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, 1);
-                params.setMarginStart(dp(68));
-                group.addView(divider, params);
-            }
-            group.addView(row(review.get(i), plan, true));
-        }
-    }
-
-    private View row(Entry entry, SavingPlan plan, boolean review) {
+    private View txRow(Entry entry, SavingPlan plan, boolean review) {
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setMinimumHeight(dp(64));
-        row.setPadding(dp(14), dp(10), dp(14), dp(10));
+        row.setMinimumHeight(dp(78));
+        row.setPadding(dp(16), dp(12), dp(18), dp(12));
+        row.setBackground(rounded(p.surface(), 0, 24));
 
-        TextView avatar = new TextView(this);
         String kind = entry.kind();
-        int tint = kind.equals("expense") ? p.tint(entry.category()) : kind.equals("income") || kind.equals("reversal") ? p.positive() : p.muted();
-        avatar.setText(glyph(entry));
-        avatar.setTextColor(tint);
-        avatar.setTextSize(16);
+        boolean inflow = inflow(entry);
+        int tint = kind.equals("expense") ? p.tint(entry.category()) : inflow ? p.positive() : 0xff48484a;
+        TextView avatar = new TextView(this);
+        avatar.setText(initials(entry));
+        avatar.setTextColor(luminance(tint) > 0.34 ? 0xff000000 : 0xffffffff);
+        avatar.setTextSize(Character.isLetterOrDigit(avatar.getText().charAt(0)) ? 15 : 24);
         avatar.setTypeface(medium());
         avatar.setGravity(Gravity.CENTER);
-        avatar.setBackground(oval((tint & 0x00ffffff) | (p.dark() ? 0x33000000 : 0x1f000000)));
-        LinearLayout.LayoutParams avatarParams = new LinearLayout.LayoutParams(dp(40), dp(40));
+        avatar.setBackground(oval(tint));
+        avatar.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        LinearLayout.LayoutParams avatarParams = new LinearLayout.LayoutParams(dp(46), dp(46));
         avatarParams.setMarginEnd(dp(14));
         row.addView(avatar, avatarParams);
 
@@ -626,48 +821,62 @@ public final class MainActivity extends Activity {
         merchant.setSingleLine();
         merchant.setEllipsize(TextUtils.TruncateAt.END);
         String label = kind.equals("expense") ? entry.category() : typeName(kind);
-        TextView sub = text(middle, label + " · " + entry.source() + " · " + TIME.format(Instant.ofEpochMilli(entry.time())), 13, p.muted(), false);
+        String where = entry.source().equals("M-PESA") ? "" : " · " + entry.source();
+        TextView sub = text(middle, label + where + " · " + TIME.format(Instant.ofEpochMilli(entry.time())), 14, p.muted(), false);
         sub.setSingleLine();
         sub.setEllipsize(TextUtils.TruncateAt.END);
         row.addView(middle, new LinearLayout.LayoutParams(0, -2, 1));
 
         LinearLayout right = column();
         right.setGravity(Gravity.END);
-        boolean inflow = kind.equals("income") || kind.equals("reversal");
-        TextView amount = text(right, (inflow ? "+" : "") + Money.format(entry.cents()), 15,
-                inflow ? p.positive() : kind.equals("transfer") ? p.muted() : p.ink(), true);
+        String sign = inflow ? "+" : kind.equals("expense") || kind.equals("cash") ? "−" : "";
+        TextView amount = text(right, sign + Money.format(entry.cents()), 16,
+                inflow ? p.positive() : kind.equals("transfer") || kind.equals("investment") ? p.muted() : p.ink(), true);
         amount.setLayoutParams(new LinearLayout.LayoutParams(-2, -2));
         amount.setMaxLines(1);
         long contribution = plan.contribution(entry);
         if (review) {
-            TextView badge = text(right, "Review", 12, p.warn(), true);
-            badge.setBackground(rounded(p.warnBg(), 0, 8));
-            badge.setPadding(dp(7), dp(1), dp(7), dp(1));
-            LinearLayout.LayoutParams badgeParams = (LinearLayout.LayoutParams) badge.getLayoutParams();
-            badgeParams.width = -2;
-            badgeParams.topMargin = dp(3);
+            TextView badge = text(right, "Tag it", 12, p.warn(), true);
+            badge.setBackground(rounded(p.warnBg(), 0, 10));
+            badge.setPadding(dp(8), dp(2), dp(8), dp(2));
+            LinearLayout.LayoutParams badgeParams = new LinearLayout.LayoutParams(-2, -2);
+            badgeParams.topMargin = dp(4);
+            badge.setLayoutParams(badgeParams);
         } else if (contribution > 0) {
-            text(right, "+" + Money.plain(contribution) + " saved", 12, p.positive(), false)
+            text(right, "+" + Money.format(contribution) + " saved", 13, p.positive(), false)
                     .setLayoutParams(new LinearLayout.LayoutParams(-2, -2));
         }
         LinearLayout.LayoutParams rightParams = new LinearLayout.LayoutParams(-2, -2);
-        rightParams.setMarginStart(dp(8));
+        rightParams.setMarginStart(dp(10));
         row.addView(right, rightParams);
         row.setContentDescription(entry.merchant() + ", " + Money.format(entry.cents()) + ", " + label
-                + (review ? ", needs review" : ""));
-        clickable(row, () -> edit(entry));
+                + (review ? ", needs a category" : ""));
+        clickable(row, () -> edit(entry), 24);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.bottomMargin = dp(8);
+        row.setLayoutParams(params);
         return row;
     }
 
-    private static String glyph(Entry entry) {
-        return switch (entry.kind()) {
-            case "income" -> "↓";
-            case "transfer" -> "⇄";
-            case "cash" -> "¤";
-            case "reversal" -> "↺";
-            case "investment" -> "↗";
-            default -> entry.category().equals("Uncategorized") ? "?" : entry.category().substring(0, 1);
-        };
+    private static String initials(Entry entry) {
+        switch (entry.kind()) {
+            case "income": return "↓";
+            case "transfer": return "⇄";
+            case "reversal": return "↺";
+            case "investment": return "↗";
+            default: break;
+        }
+        StringBuilder letters = new StringBuilder();
+        for (String word : entry.merchant().split("[^\\p{L}\\p{N}]+")) {
+            if (word.isEmpty()) continue;
+            letters.appendCodePoint(Character.toUpperCase(word.codePointAt(0)));
+            if (letters.length() >= 2) break;
+        }
+        return letters.length() == 0 ? "?" : letters.toString();
+    }
+
+    private static double luminance(int color) {
+        return (0.2126 * Color.red(color) + 0.7152 * Color.green(color) + 0.0722 * Color.blue(color)) / 255.0;
     }
 
     private static String typeName(String kind) {
@@ -693,45 +902,47 @@ public final class MainActivity extends Activity {
         boolean capture = captureOn();
         boolean alerts = alertsOn();
         if (capture && alerts && (plan.active() || prefs.getBoolean("skipPlanSetup", false))) return;
-        LinearLayout card = card(content, p.surface(), p.border());
-        text(card, "Set up Rill", 18, p.ink(), true);
+        LinearLayout card = card(content, p.surface(), 0);
+        card.setPadding(dp(20), dp(20), dp(18), dp(14));
+        text(card, "Get started", 22, p.ink(), false);
         text(card, "Three steps and your M-PESA payments log themselves.", 14, p.muted(), false);
         gap(card, 8);
         step(card, 1, capture, "Read M-PESA receipts",
                 "Rill reads M-PESA SMS notifications. Nothing leaves your phone.", "Allow", this::captureSettings);
         step(card, 2, alerts, "Ask me after each payment",
-                "A quick prompt lets you tag a payment in one tap.", "Allow", this::askAlerts);
+                "Tag a payment in one tap from the notification.", "Allow", this::askAlerts);
         step(card, 3, plan.active(), "Choose a saving rule",
                 "For example, put 10% of each payment toward Etica.", "Set up", () -> editPlan(plan));
         if (capture && alerts && !plan.active()) {
-            TextView skip = text(card, "Not now", 14, p.muted(), true);
-            skip.setPadding(dp(8), dp(10), dp(8), dp(2));
-            clickable(skip, () -> { prefs.edit().putBoolean("skipPlanSetup", true).apply(); render(true); });
+            TextView skip = text(card, "Not now", 15, p.muted(), false);
+            skip.setPadding(dp(4), dp(10), dp(8), dp(4));
+            clickable(skip, () -> { prefs.edit().putBoolean("skipPlanSetup", true).apply(); render(true); }, 12);
         }
     }
 
     private void step(LinearLayout parent, int number, boolean done, String title, String detail, String action, Runnable onClick) {
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(0, dp(8), 0, dp(8));
+        row.setPadding(0, dp(10), 0, dp(10));
         TextView badge = new TextView(this);
         badge.setText(done ? "✓" : Integer.toString(number));
         badge.setGravity(Gravity.CENTER);
         badge.setTextSize(14);
         badge.setTypeface(medium());
         badge.setTextColor(done ? p.onPrimary() : p.ink());
-        badge.setBackground(done ? oval(p.primary()) : rounded(p.surface(), p.border(), 14));
-        LinearLayout.LayoutParams badgeParams = new LinearLayout.LayoutParams(dp(28), dp(28));
-        badgeParams.setMarginEnd(dp(12));
+        badge.setBackground(done ? oval(p.primary()) : rounded(0, 0xff48484a, 15));
+        LinearLayout.LayoutParams badgeParams = new LinearLayout.LayoutParams(dp(30), dp(30));
+        badgeParams.setMarginEnd(dp(14));
         row.addView(badge, badgeParams);
         LinearLayout copy = column();
-        text(copy, title, 15, done ? p.muted() : p.ink(), true);
+        text(copy, title, 16, done ? p.muted() : p.ink(), !done);
         if (!done) text(copy, detail, 13, p.muted(), false);
         row.addView(copy, new LinearLayout.LayoutParams(0, -2, 1));
         if (!done) {
-            TextView button = pillButton(action, true, onClick);
-            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, dp(40));
-            params.setMarginStart(dp(8));
+            TextView button = smallPill(action, true);
+            button.setOnClickListener(view -> onClick.run());
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, -2);
+            params.setMarginStart(dp(10));
             row.addView(button, params);
         }
         parent.addView(row);
@@ -744,31 +955,34 @@ public final class MainActivity extends Activity {
         long pending = plan.pending(entries, funding);
         long target = plan.batch() * 100L;
         long minimum = SavingPlan.ETICA_MINIMUM * 100L;
+        String member = prefs.getString("member", "");
+        titleBar("Savings", "Etica KES Money Market Fund", null,
+                iconButton(R.drawable.ic_add, "Record a deposit", () -> recordFunding(pending)));
 
-        LinearLayout hero = card(content, p.hero(), 0);
-        text(hero, "Etica KES Money Market Fund", 14, p.heroMuted(), true);
         if (!plan.active()) {
-            gap(hero, 6);
-            text(hero, "Save a little every time you pay", 24, p.onHero(), true);
-            gap(hero, 6);
-            text(hero, "Pick a rule, such as 10% of each payment or rounding up to the next KSh 50. Rill adds it up and tells you when it’s time to invest.", 15, p.onHero(), false);
-            gap(hero, 14);
-            hero.addView(pillButton("Choose a saving rule", false, () -> editPlan(plan)), new LinearLayout.LayoutParams(-1, dp(48)));
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, dp(200));
+            params.bottomMargin = dp(14);
+            content.addView(introCard(), params);
+            content.addView(pillButton("Choose a saving rule", true, () -> editPlan(plan)), new LinearLayout.LayoutParams(-1, dp(54)));
         } else {
-            gap(hero, 4);
-            text(hero, Money.format(pending), 36, p.onHero(), true);
-            text(hero, "ready to invest", 14, p.heroMuted(), false);
-            gap(hero, 14);
-            hero.addView(bar(Math.min(1f, pending / (float) target), p.heroMuted(), 0x33ffffff), new LinearLayout.LayoutParams(-1, dp(8)));
-            gap(hero, 8);
-            text(hero, pending >= target ? "Batch target of " + Money.format(target) + " reached"
-                    : Money.format(target - pending) + " to go until your " + Money.format(target) + " batch", 14, p.onHero(), false);
+            float progress = target > 0 ? Math.min(1f, pending / (float) target) : 0f;
+            View hero = moneyCard(OCEAN, pending, "ready to invest", memberLabel(), Math.round(progress * 100) + "% of " + Money.format(target), progress);
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, dp(204));
+            content.addView(hero, params);
+            TextView status = text(content, pending >= target ? "Batch target reached. Time to invest."
+                    : Money.format(target - pending) + " to go until your next batch", 15, p.muted(), false);
+            status.setGravity(Gravity.CENTER);
+            status.setPadding(0, dp(14), 0, dp(14));
+            LinearLayout buttons = new LinearLayout(this);
             if (pending >= minimum) {
                 long amount = Math.min(PAYBILL_MAX_CENTS, pending - pending % 100L);
-                gap(hero, 14);
-                hero.addView(pillButton((pending >= target ? "Invest " : "Invest early · ") + Money.format(amount), false,
-                        () -> invest(amount)), new LinearLayout.LayoutParams(-1, dp(48)));
+                buttons.addView(pillButton((pending >= target ? "Invest " : "Invest early · ") + Money.format(amount), true,
+                        () -> invest(amount)), new LinearLayout.LayoutParams(0, dp(54), 1.4f));
+                View spacer = new View(this);
+                buttons.addView(spacer, new LinearLayout.LayoutParams(dp(10), 1));
             }
+            buttons.addView(pillButton("Record deposit", false, () -> recordFunding(pending)), new LinearLayout.LayoutParams(0, dp(54), 1f));
+            content.addView(buttons);
         }
 
         if (plan.active()) {
@@ -776,11 +990,13 @@ public final class MainActivity extends Activity {
             for (Entry receipt : entries) {
                 if (receipt.time() < plan.start() || !isEticaReceipt(receipt) || applied.contains(receipt.reference())) continue;
                 LinearLayout card = card(content, p.warnBg(), 0);
-                text(card, "Etica payment found", 16, p.warn(), true);
+                LinearLayout.LayoutParams params = (LinearLayout.LayoutParams) card.getLayoutParams();
+                params.topMargin = dp(12);
+                text(card, "Etica payment found", 17, p.warn(), true);
                 text(card, Money.format(receipt.cents()) + " on " + SHORT.format(Instant.ofEpochMilli(receipt.time()))
                         + " · " + receipt.reference(), 14, p.warn(), false);
-                gap(card, 8);
-                card.addView(pillButton("Count it toward my plan", true, () -> applyCapturedPayment(receipt)), new LinearLayout.LayoutParams(-1, dp(44)));
+                gap(card, 12);
+                card.addView(pillButton("Count it toward my plan", true, () -> applyCapturedPayment(receipt)), new LinearLayout.LayoutParams(-1, dp(48)));
             }
         }
 
@@ -789,65 +1005,48 @@ public final class MainActivity extends Activity {
             if (deposit.confirmed()) confirmed += deposit.cents(); else settling += deposit.cents();
         }
         if (!funding.isEmpty()) {
-            LinearLayout stats = card(content, p.surface(), p.border());
-            stats.setOrientation(LinearLayout.HORIZONTAL);
-            stat(stats, "Invested", Money.format(confirmed));
-            stat(stats, "Settling", Money.format(settling));
-            stat(stats, "Deposits", Integer.toString(funding.size()));
+            LinearLayout stats = new LinearLayout(this);
+            LinearLayout.LayoutParams statsParams = new LinearLayout.LayoutParams(-1, -2);
+            statsParams.topMargin = dp(16);
+            content.addView(stats, statsParams);
+            statTile(stats, "Invested", Money.format(confirmed));
+            statTile(stats, "Settling", Money.format(settling));
+            statTile(stats, "Deposits", Integer.toString(funding.size()));
         }
 
         if (plan.active()) {
-            LinearLayout rule = card(content, p.surface(), p.border());
-            sectionHeader(rule, "Saving rule", "Edit", () -> editPlan(plan));
-            text(rule, describe(plan), 15, p.ink(), false);
-            text(rule, "Cap " + Money.format(plan.cap() * 100L) + " per payment · batch " + Money.format(target), 14, p.muted(), false);
-            text(rule, (plan.ziidi() ? "M-PESA payments skipped (covered by Ziidi or JiPay) · " : "")
-                    + "Counting since " + SHORT.format(Instant.ofEpochMilli(plan.start())), 14, p.muted(), false);
+            groupLabel("Saving rule");
+            rowCard("Rule", null, valueChevron(describeShort(plan)), () -> editPlan(plan));
+            rowCard("Most from one payment", null, valueChevron(Money.format(plan.cap() * 100L)), () -> editPlan(plan));
+            rowCard("Invest when it reaches", null, valueChevron(Money.format(target)), () -> editPlan(plan));
+            rowCard("Counting since", plan.ziidi() ? "M-PESA payments skipped (Ziidi or JiPay)" : null,
+                    value(SHORT.format(Instant.ofEpochMilli(plan.start()))), null);
         }
 
-        LinearLayout account = card(content, p.surface(), p.border());
-        String member = prefs.getString("member", "");
-        sectionHeader(account, "Your Etica account", member.isEmpty() ? "Add" : "Edit", this::editMember);
-        keyValue(account, "PayBill", PAYBILL);
-        keyValue(account, "Account number", member.isEmpty() ? "Add your member number" : member);
-        text(account, "Your member number is on your Etica statement or app, including its suffix.", 13, p.muted(), false);
+        groupLabel("Your Etica account");
+        rowCard("PayBill", null, valueIcon(PAYBILL, R.drawable.ic_copy), () -> { copy("PayBill", PAYBILL); toast("PayBill copied"); });
+        rowCard("Member number", member.isEmpty() ? "On your Etica statement, with its suffix" : null,
+                valueChevron(member.isEmpty() ? "Add" : member), this::editMember);
 
-        LinearLayout deposits = card(content, p.surface(), p.border());
-        sectionHeader(deposits, "Deposits", "Record", () -> recordFunding(pending));
+        groupLabel("Deposits");
         if (funding.isEmpty()) {
-            text(deposits, "Deposits you make appear here. If M-PESA’s receipt is captured, Rill finds it for you.", 14, p.muted(), false);
+            emptyCard(content, "No deposits yet", "When M-PESA’s receipt for an Etica payment arrives, Rill offers to count it here.");
         }
         for (Ledger.Funding deposit : funding) {
-            LinearLayout row = new LinearLayout(this);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(0, dp(10), 0, dp(10));
-            LinearLayout left = column();
-            text(left, Money.format(deposit.cents()), 15, p.ink(), true);
-            text(left, SHORT.format(Instant.ofEpochMilli(deposit.time())) + (deposit.reference() == null ? "" : " · " + deposit.reference()), 13, p.muted(), false);
-            row.addView(left, new LinearLayout.LayoutParams(0, -2, 1));
-            TextView status = text(null, deposit.confirmed() ? "Confirmed" : "Settling", 12,
-                    deposit.confirmed() ? p.positive() : p.warn(), true);
-            status.setBackground(rounded(deposit.confirmed() ? (p.positive() & 0x00ffffff) | 0x22000000 : p.warnBg(), 0, 8));
-            status.setPadding(dp(8), dp(2), dp(8), dp(2));
-            row.addView(status);
-            clickable(row, () -> showDeposit(deposit));
-            deposits.addView(row);
+            TextView status = smallPill(deposit.confirmed() ? "Confirmed" : "Settling", false);
+            status.setTextColor(deposit.confirmed() ? p.positive() : p.warn());
+            status.setBackground(rounded(deposit.confirmed() ? 0xff16301f : p.warnBg(), 0, 16));
+            status.setClickable(false);
+            rowCard(Money.format(deposit.cents()), SHORT.format(Instant.ofEpochMilli(deposit.time()))
+                    + (deposit.reference() == null ? "" : " · " + deposit.reference()), status, () -> showDeposit(deposit));
         }
     }
 
-    private void stat(LinearLayout parent, String label, String value) {
-        LinearLayout column = column();
-        text(column, label, 13, p.muted(), false);
-        TextView amount = text(column, value, 16, p.ink(), true);
-        amount.setMaxLines(1);
-        parent.addView(column, new LinearLayout.LayoutParams(0, -2, 1));
-    }
-
-    private static String describe(SavingPlan plan) {
+    private static String describeShort(SavingPlan plan) {
         return switch (plan.mode()) {
-            case "Fixed amount" -> Money.format(plan.value() * 100L) + " from every payment";
-            case "Round-up" -> "Round each payment up to the next " + Money.format(plan.value() * 100L);
-            default -> plan.value() + "% of every payment";
+            case "Fixed amount" -> Money.format(plan.value() * 100L) + " a payment";
+            case "Round-up" -> "Round up to " + Money.format(plan.value() * 100L);
+            default -> plan.value() + "% of each payment";
         };
     }
 
@@ -856,77 +1055,52 @@ public final class MainActivity extends Activity {
     private void settingsView() {
         boolean capture = captureOn();
         boolean alerts = alertsOn();
+        titleBar("Settings", null, null, null);
 
-        LinearLayout permissions = card(content, p.surface(), p.border());
-        text(permissions, "Permissions", 17, p.ink(), true);
-        settingRow(permissions, "M-PESA receipt capture", capture ? "On" : "Off · Rill can’t see new payments",
-                capture, capture ? "Manage" : "Allow", this::captureSettings);
-        settingRow(permissions, "Payment check-ins", alerts ? "On" : "Off · You won’t be asked to tag payments",
-                alerts, alerts ? "Manage" : "Allow", this::askAlerts);
+        LinearLayout profile = column();
+        profile.setGravity(Gravity.CENTER_HORIZONTAL);
+        profile.setPadding(0, dp(6), 0, dp(10));
+        profile.addView(logo(96), new LinearLayout.LayoutParams(dp(96), dp(96)));
+        TextView name = text(profile, "Rill", 20, p.ink(), false);
+        name.setGravity(Gravity.CENTER);
+        name.setPadding(0, dp(12), 0, dp(2));
+        text(profile, "Version " + version() + " · your data stays on this phone", 14, p.muted(), false).setGravity(Gravity.CENTER);
+        content.addView(profile);
+
+        groupLabel("Permissions");
+        rowCard("Read M-PESA receipts", capture ? null : "Off. Rill can’t see new payments.",
+                new Toggle(this, capture, p.accent(), 0xff39393d), this::captureSettings);
+        rowCard("Payment check-ins", alerts ? null : "Off. You won’t be asked to tag payments.",
+                new Toggle(this, alerts, p.accent(), 0xff39393d), this::askAlerts);
         if (!capture) {
-            gap(permissions, 4);
-            text(permissions, "Seeing “Restricted setting”? Android blocks this for apps installed from a file. Open App info, tap ⋮ › Allow restricted settings, then try again.", 13, p.muted(), false);
-            TextView info = text(permissions, "Open App info", 14, p.dark() ? p.primary() : p.hero(), true);
-            info.setPadding(0, dp(10), 0, dp(4));
-            clickable(info, this::appInfo);
+            rowCard("Seeing “Restricted setting”?", "Open App info, tap ⋮ › Allow restricted settings, then try again.",
+                    chevron(), this::appInfo);
         }
 
-        LinearLayout privacy = card(content, p.surface(), p.border());
-        text(privacy, "Privacy", 17, p.ink(), true);
-        Switch secure = new Switch(this);
-        secure.setText("Hide Rill in recent apps and block screenshots");
-        secure.setTextColor(p.ink());
-        secure.setTextSize(15);
-        secure.setChecked(prefs.getBoolean("secure", true));
-        secure.setMinHeight(dp(48));
-        secure.setOnCheckedChangeListener((view, checked) -> {
-            prefs.edit().putBoolean("secure", checked).apply();
+        groupLabel("Privacy");
+        Toggle secure = new Toggle(this, prefs.getBoolean("secure", true), p.accent(), 0xff39393d);
+        LinearLayout secureRow = rowCard("Block screenshots", "Also hides Rill in recent apps", secure, () -> {
+            boolean next = !secure.isChecked();
+            secure.setChecked(next);
+            prefs.edit().putBoolean("secure", next).apply();
             applySecure(getWindow());
         });
-        privacy.addView(secure);
-        text(privacy, "Rill has no internet access. Your ledger stays on this phone, and uninstalling Rill deletes it. Export a copy below before you switch phones.", 13, p.muted(), false);
+        secureRow.setStateDescription(secure.isChecked() ? "On" : "Off");
 
-        LinearLayout data = card(content, p.surface(), p.border());
-        text(data, "Your data", 17, p.ink(), true);
-        linkRow(data, "Add a transaction", "Cash or anything Rill didn’t catch", () -> addManual(null));
-        linkRow(data, "Paste M-PESA messages", "Import older receipts from your SMS inbox", () -> paste(""));
-        linkRow(data, "Import a bank statement", "Equity, I&M, SBM or KCB, as CSV", this::chooseBank);
-        linkRow(data, "Export transactions", "Save everything as a CSV file", this::exportCsv);
+        groupLabel("Your data");
+        rowCard("Add a transaction", null, chevron(), () -> addManual(null));
+        rowCard("Paste M-PESA messages", null, chevron(), () -> paste(""));
+        rowCard("Import a bank statement", null, valueChevron("CSV"), this::chooseBank);
+        rowCard("Export transactions", null, valueChevron("CSV"), this::exportCsv);
         int rules = ledger.rules().size();
-        linkRow(data, "Remembered categories", rules == 0 ? "None yet" : rules + (rules == 1 ? " payee" : " payees"), this::manageRules);
+        rowCard("Remembered categories", null, valueChevron(rules == 0 ? "None" : Integer.toString(rules)), this::manageRules);
+        TextView note = text(content, "Rill has no internet access. Uninstalling it deletes your ledger, so export a copy before you switch phones.", 13, p.muted(), false);
+        note.setPadding(dp(6), dp(6), dp(6), 0);
 
-        LinearLayout about = card(content, p.surface(), p.border());
-        text(about, "About", 17, p.ink(), true);
-        linkRow(about, "Rill " + version(), "Check GitHub for a newer version", () -> openUrl(RELEASES));
-        linkRow(about, "Source code", "github.com/KigoJomo/rill", () -> openUrl(SOURCE));
-    }
-
-    private void settingRow(LinearLayout parent, String title, String detail, boolean on, String action, Runnable onClick) {
-        LinearLayout row = new LinearLayout(this);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(0, dp(10), 0, dp(10));
-        View dot = new View(this);
-        dot.setBackground(oval(on ? p.positive() : p.warn()));
-        LinearLayout.LayoutParams dotParams = new LinearLayout.LayoutParams(dp(10), dp(10));
-        dotParams.setMarginEnd(dp(12));
-        row.addView(dot, dotParams);
-        LinearLayout copy = column();
-        text(copy, title, 15, p.ink(), true);
-        text(copy, detail, 13, p.muted(), false);
-        row.addView(copy, new LinearLayout.LayoutParams(0, -2, 1));
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, dp(40));
-        params.setMarginStart(dp(8));
-        row.addView(pillButton(action, !on, onClick), params);
-        parent.addView(row);
-    }
-
-    private void linkRow(LinearLayout parent, String title, String detail, Runnable onClick) {
-        LinearLayout row = column();
-        row.setPadding(dp(4), dp(12), dp(4), dp(12));
-        text(row, title, 15, p.ink(), true);
-        text(row, detail, 13, p.muted(), false);
-        clickable(row, onClick);
-        parent.addView(row);
+        groupLabel("About");
+        rowCard("Check for updates", null, valueChevron("v" + version()), () -> openUrl(RELEASES));
+        rowCard("Source code", null, valueChevron("GitHub"), () -> openUrl(SOURCE));
+        rowCard("License", null, valueChevron("MIT"), () -> openUrl(SOURCE + "/blob/main/LICENSE"));
     }
 
     private String version() {
@@ -962,7 +1136,7 @@ public final class MainActivity extends Activity {
         boolean ambiguous = ReceiptParser.isAmbiguousTransfer(entry);
         Sheet sheet = new Sheet(entry.merchant());
         boolean inflow = entry.kind().equals("income") || entry.kind().equals("reversal");
-        text(sheet.body, (inflow ? "+" : "") + Money.format(entry.cents()), 30, p.ink(), true);
+        text(sheet.body, "", 34, p.ink(), true).setText(amount(entry.cents(), inflow ? "+" : ""));
         text(sheet.body, FULL.format(Instant.ofEpochMilli(entry.time())), 14, p.muted(), false);
         text(sheet.body, entry.source() + " · " + entry.reference()
                 + (entry.feeCents() > 0 ? " · fee " + Money.format(entry.feeCents()) : ""), 14, p.muted(), false);
@@ -1115,7 +1289,7 @@ public final class MainActivity extends Activity {
             sheet.dialog.dismiss();
             YearMonth chosenMonth = YearMonth.from(date[0]);
             monthOffset = (int) Math.max(0, java.time.temporal.ChronoUnit.MONTHS.between(chosenMonth, YearMonth.now(NAIROBI)));
-            tab = 0; category = null; source = ALL; onlyReview = false; query = "";
+            tab = 1; incomeMode = kind[0].equals("income"); category = null; source = ALL; onlyReview = false; query = "";
             refreshAfterChange();
         }), new LinearLayout.LayoutParams(-1, dp(50)));
         sheet.show();
@@ -1278,20 +1452,20 @@ public final class MainActivity extends Activity {
     private void copyRow(LinearLayout parent, String label, String shown, String value) {
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setBackground(rounded(p.surfaceAlt(), 0, 12));
-        row.setPadding(dp(14), dp(10), dp(8), dp(10));
+        row.setBackground(rounded(p.surfaceAlt(), 0, 20));
+        row.setPadding(dp(18), dp(12), dp(10), dp(12));
         LinearLayout copy = column();
         text(copy, label, 13, p.muted(), false);
         TextView number = text(copy, shown, 18, p.ink(), true);
         number.setTextIsSelectable(true);
         row.addView(copy, new LinearLayout.LayoutParams(0, -2, 1));
-        TextView button = pillButton("Copy", false, null);
+        TextView button = smallPill("Copy", true);
         button.setOnClickListener(view -> {
             copy(label, value);
             button.setText("Copied");
             button.postDelayed(() -> button.setText("Copy"), 1800);
         });
-        row.addView(button, new LinearLayout.LayoutParams(-2, dp(40)));
+        row.addView(button, new LinearLayout.LayoutParams(-2, -2));
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
         params.bottomMargin = dp(8);
         parent.addView(row, params);
@@ -1590,26 +1764,26 @@ public final class MainActivity extends Activity {
         final LinearLayout body;
 
         Sheet(String title) {
-            dialog = new Dialog(MainActivity.this, p.dark() ? android.R.style.Theme_Material_Dialog_NoActionBar
-                    : android.R.style.Theme_Material_Light_Dialog_NoActionBar);
+            dialog = new Dialog(MainActivity.this, android.R.style.Theme_Material_Dialog_NoActionBar);
             LinearLayout frame = column();
             GradientDrawable background = new GradientDrawable();
             background.setColor(p.surface());
-            float r = dp(24);
+            float r = dp(30);
             background.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0});
             frame.setBackground(background);
             View handle = new View(MainActivity.this);
-            handle.setBackground(rounded(p.border(), 0, 2));
-            LinearLayout.LayoutParams handleParams = new LinearLayout.LayoutParams(dp(36), dp(4));
+            handle.setBackground(rounded(0xff48484a, 0, 3));
+            LinearLayout.LayoutParams handleParams = new LinearLayout.LayoutParams(dp(40), dp(5));
             handleParams.gravity = Gravity.CENTER_HORIZONTAL;
             handleParams.topMargin = dp(10);
             frame.addView(handle, handleParams);
             ScrollView holder = new ScrollView(MainActivity.this);
+            holder.setVerticalScrollBarEnabled(false);
             body = column();
-            body.setPadding(dp(22), dp(14), dp(22), dp(20));
-            TextView heading = text(body, title, 22, p.ink(), true);
+            body.setPadding(dp(22), dp(16), dp(22), dp(22));
+            TextView heading = text(body, title, 24, p.ink(), false);
             heading.setMaxLines(3);
-            gap(body, 6);
+            gap(body, 8);
             holder.addView(body);
             frame.addView(holder, new LinearLayout.LayoutParams(-1, -2));
             frame.setOnApplyWindowInsetsListener((view, insets) -> {
@@ -1624,17 +1798,239 @@ public final class MainActivity extends Activity {
             window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             window.setWindowAnimations(android.R.style.Animation_InputMethod);
             window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+            window.setDimAmount(0.6f);
             applySecure(window);
         }
 
         void show() { dialog.show(); }
     }
 
+    /** A centred screen title, an optional subtitle, and icon buttons either side, like a native nav bar. */
+    private void titleBar(String title, String subtitle, View left, View right) {
+        FrameLayout bar = new FrameLayout(this);
+        LinearLayout middle = column();
+        middle.setGravity(Gravity.CENTER_HORIZONTAL);
+        middle.setPadding(dp(52), 0, dp(52), 0);
+        TextView heading = text(middle, title, 24, p.ink(), false);
+        heading.setGravity(Gravity.CENTER);
+        heading.setSingleLine();
+        if (subtitle != null) {
+            TextView sub = text(middle, subtitle, 14, p.muted(), false);
+            sub.setGravity(Gravity.CENTER);
+            sub.setSingleLine();
+            sub.setEllipsize(TextUtils.TruncateAt.END);
+        }
+        bar.addView(middle, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER));
+        if (left != null) {
+            FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(dp(48), dp(48), Gravity.START | Gravity.CENTER_VERTICAL);
+            params.setMarginStart(-dp(12));
+            bar.addView(left, params);
+        }
+        if (right != null) {
+            FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(dp(48), dp(48), Gravity.END | Gravity.CENTER_VERTICAL);
+            params.setMarginEnd(-dp(12));
+            bar.addView(right, params);
+        }
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, dp(66));
+        params.bottomMargin = dp(14);
+        content.addView(bar, params);
+    }
+
+    private void sectionTitle(String title, String action, Runnable onClick) {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(0, dp(22), 0, dp(12));
+        row.addView(text(null, title, 24, p.ink(), false), new LinearLayout.LayoutParams(0, -2, 1));
+        if (action != null) {
+            LinearLayout link = new LinearLayout(this);
+            link.setGravity(Gravity.CENTER_VERTICAL);
+            link.setPadding(dp(10), dp(8), 0, dp(8));
+            link.addView(text(null, action, 16, p.ink(), false));
+            ImageView arrow = new ImageView(this);
+            arrow.setImageResource(R.drawable.ic_chevron_right);
+            arrow.setImageTintList(ColorStateList.valueOf(p.ink()));
+            link.addView(arrow, new LinearLayout.LayoutParams(dp(18), dp(18)));
+            clickable(link, onClick, 12);
+            row.addView(link);
+        }
+        content.addView(row);
+    }
+
+    private void groupLabel(String title) {
+        TextView label = text(content, title, 15, p.muted(), false);
+        label.setPadding(dp(6), dp(22), 0, dp(10));
+    }
+
+    /** A rounded row like an iOS settings cell: title, optional detail, and something on the right. */
+    private LinearLayout rowCard(String title, String detail, View trailing, Runnable onClick) {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setMinimumHeight(dp(62));
+        row.setPadding(dp(20), dp(12), dp(16), dp(12));
+        row.setBackground(rounded(p.surface(), 0, 22));
+        LinearLayout copy = column();
+        text(copy, title, 16, p.ink(), false);
+        if (detail != null) text(copy, detail, 13, p.muted(), false);
+        row.addView(copy, new LinearLayout.LayoutParams(0, -2, 1));
+        if (trailing != null) {
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, -2);
+            params.setMarginStart(dp(12));
+            row.addView(trailing, params);
+        }
+        if (onClick != null) clickable(row, onClick, 22);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.bottomMargin = dp(6);
+        content.addView(row, params);
+        return row;
+    }
+
+    private View chevron() {
+        ImageView arrow = new ImageView(this);
+        arrow.setImageResource(R.drawable.ic_chevron_right);
+        arrow.setImageTintList(ColorStateList.valueOf(p.muted()));
+        arrow.setLayoutParams(new LinearLayout.LayoutParams(dp(20), dp(20)));
+        return arrow;
+    }
+
+    private View value(String shown) {
+        TextView value = text(null, shown, 16, p.muted(), false);
+        value.setSingleLine();
+        return value;
+    }
+
+    private View valueChevron(String shown) {
+        return valueIcon(shown, R.drawable.ic_chevron_right);
+    }
+
+    private View valueIcon(String shown, int icon) {
+        LinearLayout box = new LinearLayout(this);
+        box.setGravity(Gravity.CENTER_VERTICAL);
+        TextView value = text(null, shown, 16, p.muted(), false);
+        value.setSingleLine();
+        value.setEllipsize(TextUtils.TruncateAt.END);
+        value.setMaxWidth(getResources().getDisplayMetrics().widthPixels / 2);
+        box.addView(value);
+        ImageView arrow = new ImageView(this);
+        arrow.setImageResource(icon);
+        arrow.setImageTintList(ColorStateList.valueOf(p.muted()));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(dp(20), dp(20));
+        params.setMarginStart(dp(6));
+        box.addView(arrow, params);
+        return box;
+    }
+
+    private void statTile(LinearLayout parent, String label, String value) {
+        LinearLayout tile = column();
+        tile.setBackground(rounded(p.surface(), 0, 20));
+        tile.setPadding(dp(14), dp(12), dp(10), dp(12));
+        text(tile, label, 13, p.muted(), false);
+        TextView amount = text(tile, value, 16, p.ink(), true);
+        amount.setMaxLines(1);
+        amount.setEllipsize(TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -2, 1);
+        if (parent.getChildCount() > 0) params.setMarginStart(dp(8));
+        parent.addView(tile, params);
+    }
+
+    private void emptyCard(LinearLayout parent, String title, String detail) {
+        LinearLayout empty = card(parent, p.surface(), 0);
+        empty.setGravity(Gravity.CENTER_HORIZONTAL);
+        empty.setPadding(dp(22), dp(28), dp(22), dp(28));
+        text(empty, title, 17, p.ink(), true).setGravity(Gravity.CENTER);
+        gap(empty, 6);
+        text(empty, detail, 14, p.muted(), false).setGravity(Gravity.CENTER);
+    }
+
+    private LinearLayout segmented(String[] options, int selected, IntConsumer onPick) {
+        LinearLayout row = new LinearLayout(this);
+        for (int i = 0; i < options.length; i++) {
+            int index = i;
+            boolean on = i == selected;
+            TextView pill = text(null, options[i], 16, on ? p.onPrimary() : p.ink(), false);
+            pill.setGravity(Gravity.CENTER);
+            pill.setBackground(new RippleDrawable(ColorStateList.valueOf(p.ripple()),
+                    rounded(on ? p.primary() : p.surface(), 0, 24), null));
+            pill.setSelected(on);
+            pill.setOnClickListener(view -> { if (!on) onPick.accept(index); });
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, dp(48), 1);
+            if (i > 0) params.setMarginStart(dp(8));
+            row.addView(pill, params);
+        }
+        row.setLayoutParams(new LinearLayout.LayoutParams(-1, -2));
+        return row;
+    }
+
+    private void centeredPill(String label, Runnable onClick) {
+        TextView pill = pillButton(label, false, onClick);
+        pill.setPadding(dp(24), 0, dp(24), 0);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, dp(48));
+        params.gravity = Gravity.CENTER_HORIZONTAL;
+        content.addView(pill, params);
+    }
+
+    private TextView smallPill(String label, boolean primary) {
+        TextView pill = new TextView(this);
+        pill.setText(label);
+        pill.setTextSize(14);
+        pill.setTypeface(medium());
+        pill.setGravity(Gravity.CENTER);
+        pill.setMinHeight(dp(36));
+        pill.setPadding(dp(16), 0, dp(16), 0);
+        pill.setTextColor(primary ? p.onPrimary() : p.ink());
+        pill.setBackground(new RippleDrawable(ColorStateList.valueOf(p.ripple()),
+                rounded(primary ? p.primary() : p.surfaceAlt(), 0, 18), null));
+        return pill;
+    }
+
+    /** Rill's mark: the drop on the card gradient, in a circle. */
+    private View logo(int size) {
+        FrameLayout circle = new FrameLayout(this);
+        circle.setBackground(new Grain(OCEAN, dp(size) / 2f));
+        ImageView drop = new ImageView(this);
+        drop.setImageResource(R.drawable.ic_stat_rill);
+        drop.setImageTintList(ColorStateList.valueOf(Color.WHITE));
+        circle.addView(drop, new FrameLayout.LayoutParams(dp(size) / 2, dp(size) / 2, Gravity.CENTER));
+        circle.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        return circle;
+    }
+
+    private View dropIcon() {
+        ImageView drop = new ImageView(this);
+        drop.setImageResource(R.drawable.ic_stat_rill);
+        drop.setImageTintList(ColorStateList.valueOf(0xe6ffffff));
+        return drop;
+    }
+
+    /** An amount with a smaller "KSh", so the number carries the weight. */
+    private CharSequence amount(long cents, String sign) {
+        String formatted = sign + Money.format(cents);
+        SpannableString styled = new SpannableString(formatted);
+        int at = formatted.indexOf("KSh");
+        if (at >= 0) styled.setSpan(new RelativeSizeSpan(0.5f), at, at + 4, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        return styled;
+    }
+
+    /** Shrinks a one-line headline number to fit rather than wrapping it. */
+    private void fit(TextView view, int maxSp) {
+        view.setMaxLines(1);
+        view.setAutoSizeTextTypeUniformWithConfiguration(18, maxSp, 1, TypedValue.COMPLEX_UNIT_SP);
+        LinearLayout.LayoutParams params = (LinearLayout.LayoutParams) view.getLayoutParams();
+        params.height = dp(Math.round(maxSp * 1.3f));
+        view.setLayoutParams(params);
+    }
+
     private FlowLayout chips(String[] labels, String selected, Consumer<String> onPick) {
         FlowLayout flow = new FlowLayout(this, dp(8));
         List<TextView> views = new ArrayList<>();
+        List<String> categories = Arrays.asList(Categories.NAMES);
         for (String label : labels) {
             TextView chip = chip(label, label.equals(selected));
+            if (categories.contains(label)) {
+                GradientDrawable dot = oval(p.tint(label));
+                dot.setSize(dp(9), dp(9));
+                chip.setCompoundDrawablesRelativeWithIntrinsicBounds(dot, null, null, null);
+                chip.setCompoundDrawablePadding(dp(8));
+            }
             views.add(chip);
             chip.setOnClickListener(view -> {
                 for (TextView other : views) styleChip(other, other == chip);
@@ -1648,10 +2044,10 @@ public final class MainActivity extends Activity {
     private TextView chip(String label, boolean selected) {
         TextView chip = new TextView(this);
         chip.setText(label);
-        chip.setTextSize(14);
+        chip.setTextSize(15);
         chip.setGravity(Gravity.CENTER);
-        chip.setMinHeight(dp(40));
-        chip.setPadding(dp(14), dp(8), dp(14), dp(8));
+        chip.setMinHeight(dp(42));
+        chip.setPadding(dp(16), dp(8), dp(16), dp(8));
         styleChip(chip, selected);
         return chip;
     }
@@ -1659,24 +2055,23 @@ public final class MainActivity extends Activity {
     private void styleChip(TextView chip, boolean selected) {
         chip.setSelected(selected);
         chip.setTextColor(selected ? p.onPrimary() : p.ink());
-        chip.setTypeface(selected ? medium() : Typeface.DEFAULT);
         chip.setBackground(new RippleDrawable(ColorStateList.valueOf(p.ripple()),
-                rounded(selected ? p.primary() : p.surface(), selected ? p.primary() : p.border(), 20), null));
+                rounded(selected ? p.primary() : p.surfaceAlt(), 0, 21), null));
     }
 
     private TextView pillButton(String label, boolean primary, Runnable onClick) {
         TextView button = new TextView(this);
         button.setText(label);
-        button.setTextSize(15);
+        button.setTextSize(16);
         button.setTypeface(medium());
         button.setGravity(Gravity.CENTER);
         button.setPadding(dp(18), 0, dp(18), 0);
-        button.setMinHeight(dp(40));
-        int fill = primary ? p.primary() : p.dark() ? p.surfaceAlt() : p.surface();
-        int textColor = primary ? p.onPrimary() : (p.dark() ? p.ink() : p.hero());
-        button.setTextColor(textColor);
-        button.setBackground(new RippleDrawable(ColorStateList.valueOf(p.ripple()),
-                rounded(fill, primary ? fill : p.border(), 24), null));
+        button.setMinHeight(dp(44));
+        button.setSingleLine();
+        button.setEllipsize(TextUtils.TruncateAt.END);
+        button.setTextColor(primary ? p.onPrimary() : p.ink());
+        button.setBackground(new RippleDrawable(ColorStateList.valueOf(primary ? 0x33000000 : p.ripple()),
+                rounded(primary ? p.primary() : p.surfaceAlt(), 0, 28), null));
         if (onClick != null) button.setOnClickListener(view -> onClick.run());
         return button;
     }
@@ -1689,7 +2084,8 @@ public final class MainActivity extends Activity {
         ImageView button = new ImageView(this);
         button.setImageResource(icon);
         button.setImageTintList(ColorStateList.valueOf(tint));
-        button.setScaleType(ImageView.ScaleType.CENTER);
+        button.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        button.setPadding(dp(11), dp(11), dp(11), dp(11));
         button.setContentDescription(description);
         button.setBackground(new RippleDrawable(ColorStateList.valueOf(p.ripple()), null, oval(Color.WHITE)));
         button.setOnClickListener(view -> onClick.run());
@@ -1703,12 +2099,12 @@ public final class MainActivity extends Activity {
         input.setInputType(inputType);
         input.setText(value);
         input.setTextColor(p.ink());
-        input.setHintTextColor(p.muted());
-        input.setTextSize(16);
-        input.setBackground(rounded(p.surfaceAlt(), 0, 12));
-        input.setPadding(dp(14), dp(12), dp(14), dp(12));
+        input.setHintTextColor(0xff6e6e73);
+        input.setTextSize(17);
+        input.setBackground(rounded(p.surfaceAlt(), 0, 18));
+        input.setPadding(dp(18), dp(14), dp(18), dp(14));
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
-        params.bottomMargin = dp(10);
+        params.bottomMargin = dp(12);
         input.setLayoutParams(params);
         if (parent != null) parent.addView(input);
         return input;
@@ -1717,35 +2113,11 @@ public final class MainActivity extends Activity {
     private TextView label(LinearLayout parent, String value) {
         TextView label = new TextView(this);
         label.setText(value);
-        label.setTextSize(13);
+        label.setTextSize(14);
         label.setTextColor(p.muted());
-        label.setTypeface(medium());
-        label.setPadding(dp(2), 0, 0, dp(6));
+        label.setPadding(dp(4), 0, 0, dp(8));
         if (parent != null) parent.addView(label);
         return label;
-    }
-
-    private void sectionHeader(LinearLayout parent, String title, String action, Runnable onClick) {
-        LinearLayout row = new LinearLayout(this);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.addView(text(null, title, 17, p.ink(), true), new LinearLayout.LayoutParams(0, -2, 1));
-        TextView link = text(null, action, 15, p.dark() ? p.primary() : p.hero(), true);
-        link.setPadding(dp(12), dp(10), dp(4), dp(10));
-        clickable(link, onClick);
-        row.addView(link);
-        parent.addView(row);
-    }
-
-    private void keyValue(LinearLayout parent, String key, String value) {
-        LinearLayout row = new LinearLayout(this);
-        row.setPadding(0, dp(4), 0, dp(4));
-        row.addView(text(null, key, 14, p.muted(), false), new LinearLayout.LayoutParams(0, -2, 1));
-        row.addView(text(null, value, 15, p.ink(), true));
-        parent.addView(row);
-    }
-
-    private View bar(float fraction, int color) {
-        return bar(fraction, color, p.surfaceAlt());
     }
 
     private View bar(float fraction, int color, int track) {
@@ -1760,7 +2132,11 @@ public final class MainActivity extends Activity {
     }
 
     private void clickable(View view, Runnable onClick) {
-        view.setForeground(new RippleDrawable(ColorStateList.valueOf(p.ripple()), null, rounded(Color.WHITE, 0, 12)));
+        clickable(view, onClick, 16);
+    }
+
+    private void clickable(View view, Runnable onClick, int radius) {
+        view.setForeground(new RippleDrawable(ColorStateList.valueOf(p.ripple()), null, rounded(Color.WHITE, 0, radius)));
         view.setFocusable(true);
         view.setClickable(true);
         view.setOnClickListener(v -> onClick.run());
@@ -1774,8 +2150,8 @@ public final class MainActivity extends Activity {
 
     private LinearLayout card(LinearLayout parent, int color, int stroke) {
         LinearLayout card = column();
-        card.setBackground(rounded(color, stroke, 20));
-        card.setPadding(dp(16), dp(14), dp(16), dp(14));
+        card.setBackground(rounded(color, stroke, 26));
+        card.setPadding(dp(20), dp(18), dp(20), dp(18));
         card.setClipToOutline(true);
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
         params.bottomMargin = dp(10);
@@ -1803,8 +2179,9 @@ public final class MainActivity extends Activity {
         label.setText(value);
         label.setTextSize(sp);
         label.setTextColor(color);
-        if (bold) label.setTypeface(medium());
-        label.setLineSpacing(dp(2), 1);
+        label.setTypeface(bold ? medium() : Typeface.DEFAULT);
+        if (sp < 20) label.setLineSpacing(dp(2), 1);
+        if (sp >= 24) label.setLetterSpacing(-0.01f);
         if (parent != null) parent.addView(label, new LinearLayout.LayoutParams(-1, -2));
         return label;
     }

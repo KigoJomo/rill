@@ -64,7 +64,7 @@ final class ReviewAlerts {
 
         Notification.Builder builder = new Notification.Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_stat_rill)
-                .setColor(0xff163d30)
+                .setColor(0xff2f7cf6)
                 .setContentTitle(title)
                 .setContentText(question)
                 .setStyle(new Notification.BigTextStyle().bigText(question))
@@ -95,7 +95,7 @@ final class ReviewAlerts {
         if (notifications == null) return;
         Notification done = new Notification.Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_stat_rill)
-                .setColor(0xff163d30)
+                .setColor(0xff2f7cf6)
                 .setContentTitle(message)
                 .setContentText(Money.format(entry.cents()) + " · " + entry.merchant())
                 .setVisibility(Notification.VISIBILITY_PRIVATE)

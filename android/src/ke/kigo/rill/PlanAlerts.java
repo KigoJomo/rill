@@ -70,7 +70,7 @@ final class PlanAlerts {
                 .setSmallIcon(R.drawable.ic_stat_rill)
                 .setContentTitle(amount + " ready to invest")
                 .setContentText("Your Etica batch target is reached. Tap to invest with M-PESA.")
-                .setColor(0xff163d30)
+                .setColor(0xff2f7cf6)
                 .setContentIntent(open)
                 .setCategory(Notification.CATEGORY_REMINDER)
                 .setVisibility(Notification.VISIBILITY_PRIVATE)
