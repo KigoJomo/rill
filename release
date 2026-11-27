@@ -15,7 +15,7 @@ if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
 fi
 
 ./test-core
-./build-apk
+RILL_RELEASE=1 ./build-apk
 apk="dist/rill-$version.apk"
 (cd dist && sha256sum "rill-$version.apk" > "rill-$version.apk.sha256")
 

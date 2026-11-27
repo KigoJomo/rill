@@ -44,6 +44,18 @@ mkdir -p "$work/classes" "$work/dex" "$work/generated"
     -o "$work/base.apk" "$work/resources.zip"
 java_sources=(android/src/**/*.java "$work"/generated/**/*.java)
 javac --release 17 -cp "$platform" -d "$work/classes" "${java_sources[@]}"
+# Compile again against the oldest supported Android, so an API it lacks fails the build
+# instead of crashing on those phones.
+oldest="$sdk/platforms/android-$min_api/android.jar"
+if [[ -f "$oldest" ]]; then
+    mkdir -p "$work/api-check"
+    javac --release 17 -cp "$oldest" -d "$work/api-check" "${java_sources[@]}"
+elif [[ -n "${RILL_RELEASE:-}" ]]; then
+    printf 'Install platforms;android-%s to check API compatibility before releasing.\n' "$min_api" >&2
+    exit 1
+else
+    printf 'Warning: platform android-%s not installed; skipping the API compatibility check.\n' "$min_api" >&2
+fi
 class_files=("$work"/classes/**/*.class)
 "$tools/d8" --release --min-api "$min_api" --lib "$platform" --output "$work/dex" "${class_files[@]}"
 (cd "$work/dex" && zip -q "$work/base.apk" classes*.dex)

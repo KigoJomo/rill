@@ -32,7 +32,6 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.Arrays;
-import java.util.HexFormat;
 import java.util.Locale;
 import java.util.concurrent.TimeUnit;
 
@@ -152,7 +151,8 @@ final class Updater {
             return Outcome.READY;
         } catch (IOException offline) {
             return Outcome.OFFLINE;
-        } catch (JSONException | RuntimeException broken) {
+        } catch (JSONException | RuntimeException | LinkageError broken) {
+            // Never let an update check take the app down.
             return Outcome.FAILED;
         }
     }
@@ -281,7 +281,9 @@ final class Updater {
                 sha.update(buffer, 0, read);
                 out.write(buffer, 0, read);
             }
-            return HexFormat.of().formatHex(sha.digest());
+            StringBuilder hex = new StringBuilder(64);
+            for (byte b : sha.digest()) hex.append(Character.forDigit((b >> 4) & 0xf, 16)).append(Character.forDigit(b & 0xf, 16));
+            return hex.toString();
         } catch (NoSuchAlgorithmException impossible) {
             throw new IOException(impossible);
         } finally {
