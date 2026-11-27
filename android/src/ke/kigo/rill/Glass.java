@@ -1,0 +1,158 @@
+package ke.kigo.rill;
+
+import android.content.Context;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.ColorMatrix;
+import android.graphics.ColorMatrixColorFilter;
+import android.graphics.Outline;
+import android.graphics.Path;
+import android.graphics.RecordingCanvas;
+import android.graphics.RenderEffect;
+import android.graphics.RenderNode;
+import android.graphics.RuntimeShader;
+import android.graphics.Shader;
+import android.view.View;
+import android.view.ViewOutlineProvider;
+import android.widget.FrameLayout;
+
+/**
+ * Liquid glass: a container that lenses whatever sits behind it. Near the rim the backdrop bends
+ * in from outside the shape and splits slightly into colour, as light does through a thick,
+ * rounded pane, while the middle stays clear. Children sit on top of the glass.
+ */
+final class Glass extends FrameLayout {
+    /** What the glass sees through, drawn in the coordinates of {@link #space()}. */
+    interface Backdrop {
+        View space();
+        void draw(Canvas canvas);
+    }
+
+    private static final String LENS = """
+            uniform shader content;
+            uniform float2 size;
+            uniform float2 origin;
+            uniform float radius;
+            uniform float bezel;
+            uniform float strength;
+            uniform float dim;
+
+            float box(float2 p, float2 b, float r) {
+                float2 q = abs(p) - b + r;
+                return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
+            }
+
+            half4 main(float2 coord) {
+                float2 halfSize = size * 0.5;
+                float2 p = coord - origin - halfSize;
+                float d = box(p, halfSize, radius);
+                if (d > 0.0) {
+                    return content.eval(coord);
+                }
+                float edge = clamp(1.0 + d / bezel, 0.0, 1.0);
+                float bend = edge * edge * edge * strength;
+                float2 n = float2(box(p + float2(1.0, 0.0), halfSize, radius) - box(p - float2(1.0, 0.0), halfSize, radius),
+                                  box(p + float2(0.0, 1.0), halfSize, radius) - box(p - float2(0.0, 1.0), halfSize, radius));
+                n = n / max(length(n), 0.0001);
+                float2 centre = origin + halfSize;
+                float2 at = centre + (coord - centre) * 0.985 + n * bend;
+                float spread = bend * 0.14;
+                half4 base = content.eval(at);
+                half red = content.eval(at + n * spread).r;
+                half blue = content.eval(at - n * spread).b;
+                half4 colour = half4(red, base.g, blue, base.a);
+                // Dim the clear middle so controls on the glass stay legible; the rim keeps its light.
+                colour.rgb *= half(mix(dim, 1.0, edge));
+                float rim = edge * edge * edge * edge;
+                float key = max(dot(n, float2(-0.7071, -0.7071)), 0.0);
+                float fill = max(dot(n, float2(0.7071, 0.7071)), 0.0);
+                colour.rgb += half3(rim * (0.30 * key + 0.12 * fill));
+                return colour;
+            }
+            """;
+
+    private final Backdrop backdrop;
+    private final float radius;
+    private final float blur;
+    private final float bezel;
+    private final float strength;
+    private float dim = 1f;
+    private final int margin;
+    private final GlassDrawable surface;
+    private final Path shape = new Path();
+    private final int[] here = new int[2];
+    private final int[] there = new int[2];
+    private RenderNode node;
+
+    /** @param radius corner radius in px, or below zero for a pill */
+    Glass(Context context, Backdrop backdrop, int tint, float radius, float blur, float bezel, float strength) {
+        super(context);
+        this.backdrop = backdrop;
+        this.radius = radius;
+        this.blur = blur;
+        this.bezel = bezel;
+        this.strength = strength;
+        float density = context.getResources().getDisplayMetrics().density;
+        margin = (int) Math.ceil(strength * 1.6f + blur * 2f + 2 * density);
+        surface = new GlassDrawable(tint, radius, Math.max(1f, density * 0.9f));
+        setWillNotDraw(false);
+        setOutlineProvider(new ViewOutlineProvider() {
+            @Override public void getOutline(View view, Outline outline) {
+                outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), corner());
+            }
+        });
+    }
+
+    /** How dark the middle of the glass is, from 0 (black) to 1 (clear). */
+    Glass dim(float value) {
+        dim = value;
+        return this;
+    }
+
+    private float corner() {
+        return radius < 0 ? getHeight() / 2f : radius;
+    }
+
+    @Override protected void onSizeChanged(int w, int h, int oldW, int oldH) {
+        super.onSizeChanged(w, h, oldW, oldH);
+        shape.reset();
+        shape.addRoundRect(0, 0, w, h, corner(), corner(), Path.Direction.CW);
+        surface.setBounds(0, 0, w, h);
+        if (backdrop == null || w == 0 || h == 0) return;
+        RuntimeShader lens = new RuntimeShader(LENS);
+        lens.setFloatUniform("size", w, h);
+        lens.setFloatUniform("origin", margin, margin);
+        lens.setFloatUniform("radius", corner());
+        lens.setFloatUniform("bezel", Math.min(bezel, Math.min(w, h) / 2f));
+        lens.setFloatUniform("strength", strength);
+        lens.setFloatUniform("dim", dim);
+        RenderEffect effect = RenderEffect.createRuntimeShaderEffect(lens, "content");
+        if (blur > 0) effect = RenderEffect.createChainEffect(effect, RenderEffect.createBlurEffect(blur, blur, Shader.TileMode.CLAMP));
+        ColorMatrix vivid = new ColorMatrix();
+        vivid.setSaturation(1.35f);
+        effect = RenderEffect.createChainEffect(RenderEffect.createColorFilterEffect(new ColorMatrixColorFilter(vivid)), effect);
+        node = new RenderNode("glass");
+        node.setRenderEffect(effect);
+    }
+
+    @Override protected void onDraw(Canvas canvas) {
+        if (node != null && canvas.isHardwareAccelerated()) {
+            View space = backdrop.space();
+            getLocationInWindow(here);
+            space.getLocationInWindow(there);
+            int w = getWidth() + 2 * margin, h = getHeight() + 2 * margin;
+            node.setPosition(0, 0, w, h);
+            RecordingCanvas recording = node.beginRecording(w, h);
+            recording.drawColor(Color.BLACK);
+            recording.translate(margin - (here[0] - there[0]), margin - (here[1] - there[1]));
+            backdrop.draw(recording);
+            node.endRecording();
+            canvas.save();
+            canvas.clipPath(shape);
+            canvas.translate(-margin, -margin);
+            canvas.drawRenderNode(node);
+            canvas.restore();
+        }
+        surface.draw(canvas);
+    }
+}

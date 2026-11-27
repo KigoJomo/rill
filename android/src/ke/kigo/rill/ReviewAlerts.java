@@ -41,7 +41,14 @@ final class ReviewAlerts {
         return notifications;
     }
 
+    /** Asks about a new payment: a popup over the current app when allowed, otherwise a notification. */
     static void show(Context context, Entry entry) {
+        if (!needsPrompt(entry)) return;
+        if (CheckInPopup.available(context)) CheckInPopup.show(context, entry);
+        else notify(context, entry);
+    }
+
+    static void notify(Context context, Entry entry) {
         if (!needsPrompt(entry)) return;
         NotificationManager notifications = manager(context);
         if (notifications == null) return;

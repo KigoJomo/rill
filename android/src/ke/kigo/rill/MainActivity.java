@@ -6,6 +6,10 @@ import android.app.AlertDialog;
 import android.app.DatePickerDialog;
 import android.app.Dialog;
 import android.app.NotificationManager;
+import android.animation.ValueAnimator;
+import android.graphics.Canvas;
+import android.view.MotionEvent;
+import android.view.animation.OvershootInterpolator;
 import android.content.ActivityNotFoundException;
 import android.content.BroadcastReceiver;
 import android.content.ClipData;
@@ -107,6 +111,11 @@ public final class MainActivity extends Activity {
     private static final int[] OCEAN = {0xff071a4e, 0xff1a4cb4, 0xff4a8ade, 0xff9c84d8};
     private static final int[] EMBER = {0xff1a0303, 0xff6e0d0d, 0xffcf4f1a, 0xfff7a71f};
 
+    private static Typeface REGULAR = Typeface.DEFAULT;
+    private static Typeface MEDIUM = Typeface.DEFAULT_BOLD;
+    private static Typeface LIGHT = Typeface.DEFAULT;
+    private static int lastNavTab;
+
     private Ledger ledger;
     private SharedPreferences prefs;
     private Palette p;
@@ -137,6 +146,9 @@ public final class MainActivity extends Activity {
         ledger = Ledger.open(this);
         prefs = getSharedPreferences(SavingPlan.PREFS, MODE_PRIVATE);
         p = Palette.of(this);
+        REGULAR = Fonts.of(this, 400);
+        MEDIUM = Fonts.of(this, 600);
+        LIGHT = Fonts.of(this, 300);
         if (state != null) {
             tab = state.getInt("tab");
             monthOffset = state.getInt("monthOffset");
@@ -249,6 +261,7 @@ public final class MainActivity extends Activity {
         scroll.addView(content);
         root.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
         View nav = bottomNav();
+        scroll.setOnScrollChangeListener((view, x, y, oldX, oldY) -> nav.invalidate());
         FrameLayout.LayoutParams navParams = new FrameLayout.LayoutParams(-2, dp(62), Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
         root.addView(nav, navParams);
         root.setOnApplyWindowInsetsListener((view, insets) -> {
@@ -276,11 +289,21 @@ public final class MainActivity extends Activity {
     }
 
     private View bottomNav() {
-        LinearLayout nav = new LinearLayout(this);
-        nav.setGravity(Gravity.CENTER_VERTICAL);
-        nav.setPadding(dp(8), 0, dp(8), 0);
-        nav.setBackground(rounded(0xf2232325, 0, 31));
-        nav.setElevation(dp(12));
+        Glass nav = new Glass(this, new Glass.Backdrop() {
+            @Override public View space() { return content; }
+            @Override public void draw(Canvas canvas) { content.draw(canvas); }
+        }, 0x10ffffff, -1, dp(2), dp(22), dp(20)).dim(0.38f);
+        nav.setElevation(dp(14));
+        LinearLayout icons = new LinearLayout(this);
+        icons.setGravity(Gravity.CENTER_VERTICAL);
+        icons.setPadding(dp(8), 0, dp(8), 0);
+        // The droplet behind the active tab slides over from the last tab and stretches as it goes.
+        View drop = new View(this);
+        drop.setBackground(new GlassDrawable(0x2effffff, -1, dp(1), 1.3f));
+        FrameLayout.LayoutParams dropParams = new FrameLayout.LayoutParams(dp(58), dp(48), Gravity.CENTER_VERTICAL | Gravity.START);
+        dropParams.leftMargin = dp(8) + tab * dp(62) + dp(2);
+        nav.addView(drop, dropParams);
+        nav.addView(icons, new FrameLayout.LayoutParams(-2, -1));
         String[] labels = {"Home", "Analytics", "Savings", "Settings"};
         int[] idle = {R.drawable.nav_home, R.drawable.nav_chart, R.drawable.nav_save, R.drawable.nav_gear};
         int[] active = {R.drawable.nav_home_on, R.drawable.nav_chart_on, R.drawable.nav_save_on, R.drawable.nav_gear_on};
@@ -289,21 +312,50 @@ public final class MainActivity extends Activity {
             boolean selected = tab == i;
             ImageView icon = new ImageView(this);
             icon.setImageResource(selected ? active[i] : idle[i]);
-            icon.setAlpha(selected ? 1f : 0.72f);
+            icon.setAlpha(selected ? 1f : 0.62f);
             icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            icon.setPadding(dp(18), dp(17), dp(18), dp(17));
+            icon.setPadding(dp(19), dp(19), dp(19), dp(19));
             icon.setContentDescription(labels[i]);
             icon.setSelected(selected);
-            icon.setBackground(new RippleDrawable(ColorStateList.valueOf(p.ripple()), null, oval(Color.WHITE)));
             icon.setOnClickListener(view -> {
                 if (tab == index && !onlyReview) { scroll.smoothScrollTo(0, 0); return; }
                 tab = index;
                 onlyReview = false;
                 render(false);
             });
-            nav.addView(icon, new LinearLayout.LayoutParams(dp(62), dp(62)));
+            pressable(icon);
+            icons.addView(icon, new LinearLayout.LayoutParams(dp(62), dp(64)));
+        }
+        int from = lastNavTab;
+        lastNavTab = tab;
+        if (from != tab) {
+            float distance = (from - tab) * dp(62);
+            drop.setTranslationX(distance);
+            ValueAnimator slide = ValueAnimator.ofFloat(0f, 1f).setDuration(460);
+            slide.setInterpolator(new OvershootInterpolator(1.4f));
+            slide.addUpdateListener(a -> {
+                float t = (float) a.getAnimatedValue();
+                drop.setTranslationX(distance * (1f - t));
+                float stretch = (float) Math.sin(Math.PI * Math.min(1f, Math.max(0f, t)));
+                drop.setScaleX(1f + 0.32f * stretch);
+                drop.setScaleY(1f - 0.12f * stretch);
+            });
+            slide.start();
         }
         return nav;
+    }
+
+    /** Glass controls swell slightly under the finger, like a drop of liquid being pressed. */
+    private void pressable(View view) {
+        view.setOnTouchListener((v, event) -> {
+            switch (event.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN -> v.animate().scaleX(0.9f).scaleY(0.9f).setDuration(120).start();
+                case MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> v.animate().scaleX(1f).scaleY(1f).setDuration(260)
+                        .setInterpolator(new OvershootInterpolator(2.4f)).start();
+                default -> { }
+            }
+            return false;
+        });
     }
 
     // ---------------------------------------------------------------- home tab
@@ -327,11 +379,11 @@ public final class MainActivity extends Activity {
         text(hello, greeting() + ",", 17, p.ink(), false);
         text(hello, "here’s your " + now.format(MONTH_NAME), 17, p.ink(), false);
         header.addView(hello, new LinearLayout.LayoutParams(0, -2, 1));
-        header.addView(iconButton(R.drawable.ic_search, "Search transactions", () -> {
+        header.addView(glassButton(R.drawable.ic_search, "Search transactions", () -> {
             tab = 1; searchOpen = true; render(false);
         }));
         FrameLayout bell = new FrameLayout(this);
-        bell.addView(iconButton(R.drawable.ic_bell, review.isEmpty() ? "Nothing to review"
+        bell.addView(glassButton(R.drawable.ic_bell, review.isEmpty() ? "Nothing to review"
                 : review.size() + " payments to review", () -> {
             if (review.isEmpty()) toast("You’re all caught up");
             else { onlyReview = true; render(false); }
@@ -343,7 +395,9 @@ public final class MainActivity extends Activity {
             dotParams.setMargins(0, dp(11), dp(12), 0);
             bell.addView(dot, dotParams);
         }
-        header.addView(bell, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        LinearLayout.LayoutParams bellParams = new LinearLayout.LayoutParams(dp(48), dp(48));
+        bellParams.setMarginStart(dp(6));
+        header.addView(bell, bellParams);
         content.addView(header);
 
         long spent = 0, income = 0, fees = 0;
@@ -358,9 +412,9 @@ public final class MainActivity extends Activity {
         hero.setPadding(dp(22), dp(22), dp(16), dp(22));
         LinearLayout left = column();
         text(left, "Spent this month", 16, p.ink(), false);
-        TextView big = text(left, "", 40, p.ink(), true);
+        TextView big = text(left, "", 42, p.ink(), false);
         big.setText(amount(spent - spent % 100, ""));
-        fit(big, 40);
+        fit(big, 42);
         TextView sub = text(left, (income > 0 ? Money.format(income) + " in" : "Nothing in yet")
                 + (fees > 0 ? " · " + Money.format(fees) + " fees" : ""), 14, p.muted(), false);
         sub.setSingleLine();
@@ -472,7 +526,7 @@ public final class MainActivity extends Activity {
         card.setPadding(dp(22), dp(20), dp(22), dp(20));
         LinearLayout top = new LinearLayout(this);
         top.addView(text(null, "Save as you spend", 26, Color.WHITE, true), new LinearLayout.LayoutParams(0, -2, 1));
-        top.addView(dropIcon(), new LinearLayout.LayoutParams(dp(28), dp(28)));
+        top.addView(waves(0xe6ffffff), new LinearLayout.LayoutParams(dp(28), dp(28)));
         card.addView(top);
         gap(card, 8);
         text(card, "Put a little toward Etica every time you pay, like 10% of a matatu fare. Rill adds it up and tells you when to invest.", 15, 0xddffffff, false);
@@ -482,28 +536,44 @@ public final class MainActivity extends Activity {
     private View moneyCard(int[] colors, long cents, String label, String footLeft, String footRight, float progress) {
         LinearLayout card = column();
         card.setBackground(new Grain(colors, dp(26)));
-        card.setPadding(dp(22), dp(20), dp(22), dp(18));
+        card.setPadding(dp(22), dp(20), dp(16), dp(16));
+        Glass.Backdrop behind = new Glass.Backdrop() {
+            @Override public View space() { return card; }
+            @Override public void draw(Canvas canvas) { card.getBackground().draw(canvas); }
+        };
         LinearLayout top = new LinearLayout(this);
         top.setGravity(Gravity.CENTER_VERTICAL);
-        TextView value = text(null, "", 30, Color.WHITE, true);
+        TextView value = text(null, "", 32, Color.WHITE, false);
         value.setText(amount(cents, ""));
         value.setMaxLines(1);
         top.addView(value, new LinearLayout.LayoutParams(0, -2, 1));
-        top.addView(dropIcon(), new LinearLayout.LayoutParams(dp(28), dp(28)));
+        Glass mark = new Glass(this, behind, 0x14ffffff, -1, dp(1), dp(12), dp(9));
+        mark.addView(waves(0xf2ffffff), new FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER));
+        top.addView(mark, new LinearLayout.LayoutParams(dp(44), dp(44)));
         card.addView(top);
-        text(card, label, 15, 0xccffffff, false);
+        text(card, label, 15, 0xd9ffffff, false);
         card.addView(new View(this), new LinearLayout.LayoutParams(1, 0, 1));
         if (progress >= 0) {
             LinearLayout.LayoutParams barParams = new LinearLayout.LayoutParams(-1, dp(5));
             barParams.bottomMargin = dp(12);
+            barParams.setMarginEnd(dp(6));
             card.addView(bar(progress, Color.WHITE, 0x40ffffff), barParams);
         }
         LinearLayout foot = new LinearLayout(this);
+        foot.setGravity(Gravity.CENTER_VERTICAL);
         TextView leftText = text(null, footLeft, 15, Color.WHITE, false);
-        leftText.setLetterSpacing(0.04f);
+        leftText.setLetterSpacing(0.06f);
         leftText.setSingleLine();
+        leftText.setEllipsize(TextUtils.TruncateAt.END);
         foot.addView(leftText, new LinearLayout.LayoutParams(0, -2, 1));
-        foot.addView(text(null, footRight, 15, Color.WHITE, false));
+        if (!footRight.isEmpty()) {
+            Glass chip = new Glass(this, behind, 0x14ffffff, -1, dp(1), dp(12), dp(9));
+            TextView chipText = text(null, footRight, 14, Color.WHITE, true);
+            chipText.setPadding(dp(14), dp(7), dp(14), dp(8));
+            chipText.setSingleLine();
+            chip.addView(chipText, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
+            foot.addView(chip, new LinearLayout.LayoutParams(-2, -2));
+        }
         card.addView(foot);
         return card;
     }
@@ -515,7 +585,7 @@ public final class MainActivity extends Activity {
 
     private void reviewView(List<Entry> review, SavingPlan plan) {
         titleBar("Tag payments", review.size() == 1 ? "1 payment" : review.size() + " payments",
-                iconButton(R.drawable.ic_arrow_left, "Back", () -> { onlyReview = false; render(false); }), null);
+                glassButton(R.drawable.ic_arrow_left, "Back", () -> { onlyReview = false; render(false); }), null);
         text(content, "Tap a payment and pick what it was for.", 15, p.muted(), false).setPadding(dp(4), 0, 0, dp(12));
         for (Entry entry : review) content.addView(txRow(entry, plan, true));
     }
@@ -530,12 +600,12 @@ public final class MainActivity extends Activity {
     private void analyticsView(List<Entry> entries, SavingPlan plan) {
         YearMonth month = YearMonth.now(NAIROBI).minusMonths(monthOffset);
         titleBar("Analytics", month.format(MONTH) + (ALL.equals(source) ? "" : " · " + source),
-                iconButton(R.drawable.ic_search, searchOpen ? "Close search" : "Search", () -> {
+                glassButton(R.drawable.ic_search, searchOpen ? "Close search" : "Search", () -> {
                     searchOpen = !searchOpen;
                     if (!searchOpen) query = "";
                     render(true);
                 }),
-                iconButton(R.drawable.ic_calendar, "Choose month", () -> pickMonth(entries)));
+                glassButton(R.drawable.ic_calendar, "Choose month", () -> pickMonth(entries)));
         if (searchOpen || !query.isEmpty()) content.addView(searchField());
 
         content.addView(segmented(new String[]{"Spending", "Income"}, incomeMode ? 1 : 0, index -> {
@@ -898,9 +968,22 @@ public final class MainActivity extends Activity {
                 && getSystemService(NotificationManager.class).areNotificationsEnabled();
     }
 
+    private boolean popupOn() {
+        return Settings.canDrawOverlays(this);
+    }
+
+    private void askPopup() {
+        new AlertDialog.Builder(this).setTitle("Pop up after each payment")
+                .setMessage("When you pay with M-PESA, Rill shows a small card over whatever app you’re in so you can tag the payment in one tap. Android calls this “Display over other apps”.\n\nFind Rill and turn it on.")
+                .setNegativeButton("Not now", null)
+                .setPositiveButton("Open settings", (dialog, which) -> launch(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                        Uri.fromParts("package", getPackageName(), null))))
+                .show();
+    }
+
     private void setupCard(SavingPlan plan) {
         boolean capture = captureOn();
-        boolean alerts = alertsOn();
+        boolean alerts = popupOn() && alertsOn();
         if (capture && alerts && (plan.active() || prefs.getBoolean("skipPlanSetup", false))) return;
         LinearLayout card = card(content, p.surface(), 0);
         card.setPadding(dp(20), dp(20), dp(18), dp(14));
@@ -910,7 +993,9 @@ public final class MainActivity extends Activity {
         step(card, 1, capture, "Read M-PESA receipts",
                 "Rill reads M-PESA SMS notifications. Nothing leaves your phone.", "Allow", this::captureSettings);
         step(card, 2, alerts, "Ask me after each payment",
-                "Tag a payment in one tap from the notification.", "Allow", this::askAlerts);
+                popupOn() ? "Allow notifications for when your phone is locked and when it’s time to invest."
+                        : "A popup lets you tag a payment in one tap, in any app.", "Allow",
+                () -> { if (!popupOn()) askPopup(); else askAlerts(); });
         step(card, 3, plan.active(), "Choose a saving rule",
                 "For example, put 10% of each payment toward Etica.", "Set up", () -> editPlan(plan));
         if (capture && alerts && !plan.active()) {
@@ -957,7 +1042,7 @@ public final class MainActivity extends Activity {
         long minimum = SavingPlan.ETICA_MINIMUM * 100L;
         String member = prefs.getString("member", "");
         titleBar("Savings", "Etica KES Money Market Fund", null,
-                iconButton(R.drawable.ic_add, "Record a deposit", () -> recordFunding(pending)));
+                glassButton(R.drawable.ic_add, "Record a deposit", () -> recordFunding(pending)));
 
         if (!plan.active()) {
             LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, dp(200));
@@ -976,8 +1061,8 @@ public final class MainActivity extends Activity {
             LinearLayout buttons = new LinearLayout(this);
             if (pending >= minimum) {
                 long amount = Math.min(PAYBILL_MAX_CENTS, pending - pending % 100L);
-                buttons.addView(pillButton((pending >= target ? "Invest " : "Invest early · ") + Money.format(amount), true,
-                        () -> invest(amount)), new LinearLayout.LayoutParams(0, dp(54), 1.4f));
+                buttons.addView(pillButton((pending >= target ? "Invest " : "Early · ") + Money.format(amount), true,
+                        () -> invest(amount)), new LinearLayout.LayoutParams(0, dp(54), 1f));
                 View spacer = new View(this);
                 buttons.addView(spacer, new LinearLayout.LayoutParams(dp(10), 1));
             }
@@ -1070,7 +1155,10 @@ public final class MainActivity extends Activity {
         groupLabel("Permissions");
         rowCard("Read M-PESA receipts", capture ? null : "Off. Rill can’t see new payments.",
                 new Toggle(this, capture, p.accent(), 0xff39393d), this::captureSettings);
-        rowCard("Payment check-ins", alerts ? null : "Off. You won’t be asked to tag payments.",
+        boolean popup = popupOn();
+        rowCard("Payment popups", popup ? "Over any app, after each M-PESA payment" : "Off. Check-ins come as notifications instead.",
+                new Toggle(this, popup, p.accent(), 0xff39393d), this::askPopup);
+        rowCard("Notifications", alerts ? "When locked, and when it’s time to invest" : "Off. You won’t hear when it’s time to invest.",
                 new Toggle(this, alerts, p.accent(), 0xff39393d), this::askAlerts);
         if (!capture) {
             rowCard("Seeing “Restricted setting”?", "Open App info, tap ⋮ › Allow restricted settings, then try again.",
@@ -1136,7 +1224,7 @@ public final class MainActivity extends Activity {
         boolean ambiguous = ReceiptParser.isAmbiguousTransfer(entry);
         Sheet sheet = new Sheet(entry.merchant());
         boolean inflow = entry.kind().equals("income") || entry.kind().equals("reversal");
-        text(sheet.body, "", 34, p.ink(), true).setText(amount(entry.cents(), inflow ? "+" : ""));
+        text(sheet.body, "", 36, p.ink(), false).setText(amount(entry.cents(), inflow ? "+" : ""));
         text(sheet.body, FULL.format(Instant.ofEpochMilli(entry.time())), 14, p.muted(), false);
         text(sheet.body, entry.source() + " · " + entry.reference()
                 + (entry.feeCents() > 0 ? " · fee " + Money.format(entry.feeCents()) : ""), 14, p.muted(), false);
@@ -1823,12 +1911,10 @@ public final class MainActivity extends Activity {
         bar.addView(middle, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER));
         if (left != null) {
             FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(dp(48), dp(48), Gravity.START | Gravity.CENTER_VERTICAL);
-            params.setMarginStart(-dp(12));
             bar.addView(left, params);
         }
         if (right != null) {
             FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(dp(48), dp(48), Gravity.END | Gravity.CENTER_VERTICAL);
-            params.setMarginEnd(-dp(12));
             bar.addView(right, params);
         }
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, dp(66));
@@ -1943,18 +2029,18 @@ public final class MainActivity extends Activity {
 
     private LinearLayout segmented(String[] options, int selected, IntConsumer onPick) {
         LinearLayout row = new LinearLayout(this);
+        row.setPadding(dp(4), dp(4), dp(4), dp(4));
+        row.setBackground(new GlassDrawable(0x14ffffff, -1, dp(1)));
         for (int i = 0; i < options.length; i++) {
             int index = i;
             boolean on = i == selected;
-            TextView pill = text(null, options[i], 16, on ? p.onPrimary() : p.ink(), false);
+            TextView pill = text(null, options[i], 16, on ? p.onPrimary() : p.ink(), on);
             pill.setGravity(Gravity.CENTER);
             pill.setBackground(new RippleDrawable(ColorStateList.valueOf(p.ripple()),
-                    rounded(on ? p.primary() : p.surface(), 0, 24), null));
+                    on ? rounded(p.primary(), 0, 22) : null, rounded(Color.WHITE, 0, 22)));
             pill.setSelected(on);
             pill.setOnClickListener(view -> { if (!on) onPick.accept(index); });
-            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, dp(48), 1);
-            if (i > 0) params.setMarginStart(dp(8));
-            row.addView(pill, params);
+            row.addView(pill, new LinearLayout.LayoutParams(0, dp(44), 1));
         }
         row.setLayoutParams(new LinearLayout.LayoutParams(-1, -2));
         return row;
@@ -1978,7 +2064,7 @@ public final class MainActivity extends Activity {
         pill.setPadding(dp(16), 0, dp(16), 0);
         pill.setTextColor(primary ? p.onPrimary() : p.ink());
         pill.setBackground(new RippleDrawable(ColorStateList.valueOf(p.ripple()),
-                rounded(primary ? p.primary() : p.surfaceAlt(), 0, 18), null));
+                primary ? rounded(p.primary(), 0, 18) : new GlassDrawable(0x1affffff, -1, dp(1)), null));
         return pill;
     }
 
@@ -1990,15 +2076,16 @@ public final class MainActivity extends Activity {
         drop.setImageResource(R.drawable.ic_stat_rill);
         drop.setImageTintList(ColorStateList.valueOf(Color.WHITE));
         circle.addView(drop, new FrameLayout.LayoutParams(dp(size) / 2, dp(size) / 2, Gravity.CENTER));
+        circle.setForeground(new GlassDrawable(0, -1, dp(1), 1.2f));
         circle.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         return circle;
     }
 
-    private View dropIcon() {
-        ImageView drop = new ImageView(this);
-        drop.setImageResource(R.drawable.ic_stat_rill);
-        drop.setImageTintList(ColorStateList.valueOf(0xe6ffffff));
-        return drop;
+    private View waves(int color) {
+        ImageView mark = new ImageView(this);
+        mark.setImageResource(R.drawable.ic_stat_rill);
+        mark.setImageTintList(ColorStateList.valueOf(color));
+        return mark;
     }
 
     /** An amount with a smaller "KSh", so the number carries the weight. */
@@ -2056,7 +2143,7 @@ public final class MainActivity extends Activity {
         chip.setSelected(selected);
         chip.setTextColor(selected ? p.onPrimary() : p.ink());
         chip.setBackground(new RippleDrawable(ColorStateList.valueOf(p.ripple()),
-                rounded(selected ? p.primary() : p.surfaceAlt(), 0, 21), null));
+                selected ? rounded(p.primary(), 0, 21) : new GlassDrawable(0x1affffff, -1, dp(1)), null));
     }
 
     private TextView pillButton(String label, boolean primary, Runnable onClick) {
@@ -2071,8 +2158,24 @@ public final class MainActivity extends Activity {
         button.setEllipsize(TextUtils.TruncateAt.END);
         button.setTextColor(primary ? p.onPrimary() : p.ink());
         button.setBackground(new RippleDrawable(ColorStateList.valueOf(primary ? 0x33000000 : p.ripple()),
-                rounded(primary ? p.primary() : p.surfaceAlt(), 0, 28), null));
+                primary ? rounded(p.primary(), 0, 28) : new GlassDrawable(0x1affffff, -1, dp(1)), null));
+        pressable(button);
         if (onClick != null) button.setOnClickListener(view -> onClick.run());
+        return button;
+    }
+
+    /** A round glass button for toolbars, like the controls floating over iOS content. */
+    private View glassButton(int icon, String description, Runnable onClick) {
+        ImageView button = new ImageView(this);
+        button.setImageResource(icon);
+        button.setImageTintList(ColorStateList.valueOf(p.ink()));
+        button.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        button.setPadding(dp(12), dp(12), dp(12), dp(12));
+        button.setContentDescription(description);
+        button.setBackground(new RippleDrawable(ColorStateList.valueOf(p.ripple()), new GlassDrawable(0x1affffff, -1, dp(1)), null));
+        button.setOnClickListener(view -> onClick.run());
+        pressable(button);
+        button.setLayoutParams(new LinearLayout.LayoutParams(dp(48), dp(48)));
         return button;
     }
 
@@ -2179,15 +2282,18 @@ public final class MainActivity extends Activity {
         label.setText(value);
         label.setTextSize(sp);
         label.setTextColor(color);
-        label.setTypeface(bold ? medium() : Typeface.DEFAULT);
+        // Big type goes lighter and tighter, the way display faces are set; small type stays open.
+        label.setTypeface(bold ? MEDIUM : sp >= 28 ? LIGHT : REGULAR);
         if (sp < 20) label.setLineSpacing(dp(2), 1);
-        if (sp >= 24) label.setLetterSpacing(-0.01f);
+        label.setLetterSpacing(sp >= 28 ? -0.03f : sp >= 22 ? -0.015f : sp <= 13 ? 0.01f : 0f);
+        if (sp >= 16 && sp < 22 && !bold) label.setLetterSpacing(-0.005f);
+        label.setFontFeatureSettings("tnum, lnum");
         if (parent != null) parent.addView(label, new LinearLayout.LayoutParams(-1, -2));
         return label;
     }
 
     private static Typeface medium() {
-        return Typeface.create("sans-serif-medium", Typeface.NORMAL);
+        return MEDIUM;
     }
 
     private void gap(LinearLayout parent, int size) {
