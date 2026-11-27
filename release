@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Tests, builds and publishes the APK for the version in the manifest as a GitHub release.
+set -euo pipefail
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
+
+version=$(sed -n 's/.*android:versionName="\([^"]*\)".*/\1/p' android/AndroidManifest.xml)
+tag="v$version"
+if [[ -n "$(git status --porcelain)" ]]; then
+    printf 'Commit your changes before releasing.\n' >&2
+    exit 1
+fi
+if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
+    printf '%s already exists. Bump android:versionName and android:versionCode first.\n' "$tag" >&2
+    exit 1
+fi
+
+./test-core
+./build-apk
+apk="dist/rill-$version.apk"
+(cd dist && sha256sum "rill-$version.apk" > "rill-$version.apk.sha256")
+
+git tag -a "$tag" -m "Rill $version"
+git push origin HEAD "$tag"
+notes="${RELEASE_NOTES:-Download rill-$version.apk on your phone and open it to install. Installing over an earlier version keeps your data.}"
+gh release create "$tag" "$apk" "$apk.sha256" --title "Rill $version" --notes "$notes"
+printf 'Released %s\n' "$tag"

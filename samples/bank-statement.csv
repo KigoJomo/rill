@@ -1,0 +1,6 @@
+date,reference,description,amount,kind,fee
+2026-11-20,DEMO-1001,Monthly salary,60000.00,income,
+2026-11-21,DEMO-1002,"Naivas, Westlands",-1332.40,,
+2026-11-22,DEMO-1003,Own M-PESA wallet,-2000.00,transfer,20.00
+2026-11-23,DEMO-1004,Internet bill,-2475.50,expense,
+2026-11-24,DEMO-1005,Cash withdrawal,-1000.00,cash,35.00

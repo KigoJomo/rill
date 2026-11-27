@@ -1,0 +1,76 @@
+# Rill
+
+Rill is an Android app that logs your M-PESA spending by itself and sets a little aside for your Etica money market fund every time you pay.
+
+Pay for a KSh 100 matatu ride as usual. A moment later Rill asks what it was for, with category buttons right in the notification. Tap **Transport** and it's logged, and KSh 10 goes toward your next Etica deposit. When the amount set aside reaches your batch target, Rill gives you the PayBill details to invest it.
+
+<p>
+<img src="docs/check-in.png" width="540" alt="A notification asking what a KSh 100 payment to Peter Kamau was for, with Groceries, Transport and Transfer buttons">
+</p>
+<p>
+<img src="docs/activity.png" width="240" alt="Activity screen with monthly spending and a breakdown by category">
+<img src="docs/categorize.png" width="240" alt="Choosing a category for a payment">
+<img src="docs/savings-dark.png" width="240" alt="Savings screen in dark mode">
+</p>
+
+## Install
+
+1. On your phone, open the [latest release](https://github.com/KigoJomo/rill/releases/latest) and download `rill-<version>.apk`.
+2. Open the file and allow your browser or file manager to install apps when Android asks.
+3. Open Rill and follow the three setup steps:
+   - **Read M-PESA receipts.** Turn on Rill in notification access. Android may block this for apps installed from a file with a **Restricted setting** message. If it does, open **App info** (Rill links to it), tap **⋮ › Allow restricted settings**, then turn on notification access again.
+   - **Ask me after each payment.** Allow notifications.
+   - **Choose a saving rule.** For example 10% of each payment capped at KSh 50, a fixed amount, or round-up to the next KSh 50.
+4. In **Savings**, add your Etica member number, including its suffix.
+
+Requires Android 13 or newer. To update, install a newer APK over the old one. Your data stays.
+
+## What it does
+
+- **Captures M-PESA receipts automatically** from your default SMS app's notifications. Paybill, Buy Goods, Send Money, airtime, withdrawals, deposits, reversals and M-Shwari/bank transfers are recognized. Known merchants are categorized on their own.
+- **Asks only when it has to.** Payments to a person or an unknown till get a check-in notification with your three most-used categories as buttons. You can also mark one as **Transfer** when it was just money to someone.
+- **Shows where your money went**: monthly totals, income, fees and a breakdown by category. Tap a category to filter. Step back through months, filter by account, and search payees.
+- **Sets money aside for Etica** by percentage, fixed amount or round-up, with a per-payment cap. When the batch is ready it shows the PayBill (4096483), your member number and the amount, each with a copy button, and opens M-PESA.
+- **Recognizes your Etica deposit** when M-PESA's receipt arrives and offers to count it toward your plan. You can also record a deposit by hand and mark it confirmed once it shows in Etica.
+- **Bank statements and cash.** Import Equity, I&M, SBM or KCB statements as CSV, and add cash spending by hand.
+- **Your data stays on your phone.** Rill has no internet permission. It keeps the amount, payee, date and fee from each receipt and discards the message text. Export everything as CSV from Settings. Screenshots and the recent-apps preview are blocked by default, and you can turn that off.
+- Light and dark themes.
+
+If you already use Ziidi or JiPay to save from M-PESA payments, tick **Skip M-PESA payments** in the saving rule so Rill only counts your bank and cash spending.
+
+## Bank statement CSV
+
+Choose the bank in **Settings › Import a bank statement**. The file needs these columns, in this order. [`samples/bank-statement.csv`](samples/bank-statement.csv) is a synthetic example.
+
+```csv
+date,reference,description,amount,kind,fee
+2026-11-27,EQ-001,Naivas,-1240.50,expense,0
+2026-11-27,EQ-002,Own wallet top-up,-500,transfer,0
+```
+
+Use `YYYY-MM-DD` dates and a reference that's unique at that bank. Amounts are KES, with money out negative and money in positive. `kind` and `fee` are optional. Valid kinds are `expense`, `income`, `transfer`, `cash`, `reversal` and `investment`. Tag moves between your own accounts as `transfer` and fund contributions as `investment` so they stay out of spending and the saving rule. Importing the same reference again keeps the existing entry and your edits.
+
+Statements are available from [Equity Online](https://equitygroupholdings.com/ke/pay-send-money/personal/payment-services/online-banking/), [I&M e-statements](https://www.imbankgroup.com/ke/tariff/), [SBM Mfukoni](https://www.sbmbank.co.ke/faqs/category/online-banking?start=0) and [KCB Mobile](https://ke.kcbgroup.com/blog/how-to-use-the-kcb-mobile-banking-app-a-full-guide-for-new-users). Convert them to the format above first.
+
+## How the Etica plan works
+
+The amount in **Savings** is a calculation. Rill doesn't move money. You pay Etica's PayBill 4096483 from M-PESA with your member number as the account number, and approve it with your PIN as usual. A recorded deposit reduces what's ready to invest while Etica settles it. Etica invests deposits on the next business day. Changing the rule recalculates everything since the rule started. [Etica fund factsheet](https://eticacap.com/wp-content/uploads/2026/11/Etica-Unit-Trust-Funds-Fact-Sheet-October-31-2026.pdf) · [Etica MMF key information](https://eticacap.com/wp-content/uploads/2026/05/KIID-Etica-MMF-KES_V2.pdf) · [Etica FAQ](https://eticacap.com/frequently-asked-questionsfaq/)
+
+### Why it doesn't invest automatically
+
+- **Ziidi and JiPay.** Ziidi offers fixed or percentage investing on qualifying M-PESA payments. JiPay advertises percentage auto-saving with Etica as fund manager, but through its own product. Neither is documented to fund an existing direct Etica membership or cover bank accounts. [JiPay](https://jipay.io/privacy-policy) · [CMA licence register](https://licensees.cma.or.ke/licenses/19/)
+- **M-PESA APIs.** Safaricom's Daraja M-PESA Express is a merchant collection the customer approves. There's no public personal-wallet event API and no public Etica deposit API. Fully automatic funding would need a licensed partner who can debit with your consent and confirm settlement with Etica. [Safaricom integration guide](https://www.safaricom.co.ke/images/Downloads/Tender_Documents/EOI_Safaricom_M-PESA_Integration_V1_002.pdf) · [KCB Buni](https://buni.kcbgroup.com/faqs/) · [IntaSend payouts](https://developers.intasend.com/guides/send-money/overview/)
+- **Bank feeds.** Jenga and I&M publish business integrations, and Mono lists M-PESA, Equity and KCB. No usable personal feed for I&M or SBM was found. [Jenga](https://developer.jengahq.io/guides/go-live/go-live-docs) · [I&M API gateway](https://www.imbankgroup.com/ke/business-solutions/paymentapigateway/) · [Mono coverage](https://docs.mono.co/docs/coverage)
+
+## Build
+
+Needs Java 17 or newer and an Android SDK with platform 35 and build-tools 35.0.0. There's no Gradle. The scripts call the SDK tools directly.
+
+```sh
+./test-core
+ANDROID_SDK_ROOT=/path/to/android-sdk ./build-apk
+```
+
+The APK lands in `dist/rill-<version>.apk`. The first build creates a signing key in `~/.local/share/rill-signing` (override with `RILL_SIGNING_DIR`). Back it up. Android only installs an update over an existing install when it's signed with the same key.
+
+To publish a release, bump `android:versionCode` and `android:versionName` in `android/AndroidManifest.xml`, commit, then run `./release`. It tests, builds, tags `v<version>` and uploads the APK to GitHub Releases.

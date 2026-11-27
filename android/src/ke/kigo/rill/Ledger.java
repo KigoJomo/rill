@@ -1,0 +1,244 @@
+package ke.kigo.rill;
+
+import android.content.ContentValues;
+import android.content.Context;
+import android.database.Cursor;
+import android.database.sqlite.SQLiteDatabase;
+import android.database.sqlite.SQLiteOpenHelper;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+
+final class Ledger extends SQLiteOpenHelper {
+    private static Ledger instance;
+
+    static synchronized Ledger open(Context context) {
+        if (instance == null) instance = new Ledger(context.getApplicationContext());
+        return instance;
+    }
+
+    private Ledger(Context context) {
+        super(context, "ledger.db", null, 2);
+    }
+
+    @Override public void onCreate(SQLiteDatabase db) {
+        db.execSQL("""
+            CREATE TABLE entries (
+                source TEXT NOT NULL, reference TEXT NOT NULL, time INTEGER NOT NULL,
+                merchant TEXT NOT NULL, merchant_key TEXT NOT NULL, cents INTEGER NOT NULL,
+                fee INTEGER NOT NULL, kind TEXT NOT NULL, category TEXT NOT NULL, reviewed INTEGER NOT NULL DEFAULT 0,
+                PRIMARY KEY (source, reference))
+            """);
+        db.execSQL("CREATE TABLE category_rules (merchant_key TEXT PRIMARY KEY, category TEXT NOT NULL)");
+        db.execSQL("CREATE TABLE funding (id INTEGER PRIMARY KEY, time INTEGER NOT NULL, cents INTEGER NOT NULL, reference TEXT, confirmed INTEGER NOT NULL DEFAULT 1)");
+        db.execSQL("CREATE UNIQUE INDEX funding_reference ON funding(reference)");
+    }
+
+    @Override public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
+        if (oldVersion != 1 || newVersion != 2) throw new IllegalStateException("Missing ledger migration from " + oldVersion + " to " + newVersion);
+        db.execSQL("ALTER TABLE funding ADD COLUMN reference TEXT");
+        db.execSQL("ALTER TABLE funding ADD COLUMN confirmed INTEGER NOT NULL DEFAULT 1");
+        db.execSQL("CREATE UNIQUE INDEX funding_reference ON funding(reference)");
+    }
+
+    int add(List<Entry> entries) {
+        int added = 0;
+        SQLiteDatabase db = getWritableDatabase();
+        db.beginTransaction();
+        try {
+            for (Entry entry : entries) {
+                String key = Categories.key(entry.merchant());
+                ContentValues row = new ContentValues();
+                row.put("source", entry.source());
+                row.put("reference", entry.reference());
+                row.put("time", entry.time());
+                row.put("merchant", entry.merchant());
+                row.put("merchant_key", key);
+                row.put("cents", entry.cents());
+                row.put("fee", entry.feeCents());
+                row.put("kind", entry.kind());
+                row.put("category", entry.kind().equals("expense") ? category(db, key, entry.category()) : entry.category());
+                if (db.insertWithOnConflict("entries", null, row, SQLiteDatabase.CONFLICT_IGNORE) == -1) continue;
+                added++;
+                if (entry.source().equals("M-PESA")) applyFullReversal(db, entry);
+            }
+            db.setTransactionSuccessful();
+        } finally {
+            db.endTransaction();
+        }
+        return added;
+    }
+
+    List<Entry> entries() {
+        List<Entry> entries = new ArrayList<>();
+        try (Cursor rows = getReadableDatabase().rawQuery("""
+                SELECT source, reference, time, merchant, cents, fee, kind, category
+                FROM entries ORDER BY time DESC, source, reference
+                """, null)) {
+            while (rows.moveToNext()) {
+                entries.add(read(rows));
+            }
+        }
+        return entries;
+    }
+
+    Entry find(String source, String reference) {
+        try (Cursor rows = getReadableDatabase().rawQuery("""
+                SELECT source, reference, time, merchant, cents, fee, kind, category
+                FROM entries WHERE source = ? AND reference = ?
+                """, new String[]{source, reference})) {
+            return rows.moveToFirst() ? read(rows) : null;
+        }
+    }
+
+    Set<String> reviewed() {
+        Set<String> keys = new HashSet<>();
+        try (Cursor rows = getReadableDatabase().rawQuery("SELECT source, reference FROM entries WHERE reviewed = 1", null)) {
+            while (rows.moveToNext()) keys.add(rows.getString(0) + ":" + rows.getString(1));
+        }
+        return keys;
+    }
+
+    private static Entry read(Cursor rows) {
+        return new Entry(rows.getString(0), rows.getString(1), rows.getLong(2), rows.getString(3),
+            rows.getLong(4), rows.getLong(5), rows.getString(6), rows.getString(7));
+    }
+
+    private static void applyFullReversal(SQLiteDatabase db, Entry entry) {
+        String reference = entry.reference();
+        final String prefix = "Reversal of ";
+        if (entry.kind().equals("reversal") && entry.merchant().startsWith(prefix)) {
+            reference = entry.merchant().substring(prefix.length()).toUpperCase(Locale.ROOT);
+            if (reference.equals(entry.reference())) return;
+        } else {
+            try (Cursor rows = db.rawQuery("""
+                    SELECT 1 FROM entries WHERE source = 'M-PESA' AND kind = 'reversal'
+                    AND merchant = ? COLLATE NOCASE AND cents = ? AND reference != ? LIMIT 1
+                    """, new String[]{prefix + reference, Long.toString(entry.cents()), reference})) {
+                if (!rows.moveToFirst()) return;
+            }
+        }
+        ContentValues reversed = new ContentValues();
+        reversed.put("kind", "reversal");
+        db.update("entries", reversed, "source = 'M-PESA' AND reference = ? AND cents = ?",
+            new String[]{reference, Long.toString(entry.cents())});
+    }
+
+    boolean edit(Entry entry, String kind, String category, boolean remember) {
+        SQLiteDatabase db = getWritableDatabase();
+        db.beginTransaction();
+        try {
+            ContentValues row = new ContentValues();
+            row.put("kind", kind);
+            row.put("category", category);
+            row.put("reviewed", 1);
+            if (db.update("entries", row, "source = ? AND reference = ? AND kind = ?",
+                    new String[]{entry.source(), entry.reference(), entry.kind()}) == 0) return false;
+            if (remember && kind.equals("expense")) {
+                String key = Categories.key(entry.merchant());
+                ContentValues rule = new ContentValues();
+                rule.put("merchant_key", key);
+                rule.put("category", category);
+                db.insertWithOnConflict("category_rules", null, rule, SQLiteDatabase.CONFLICT_REPLACE);
+                ContentValues categoryOnly = new ContentValues();
+                categoryOnly.put("category", category);
+                db.update("entries", categoryOnly, "merchant_key = ? AND kind = 'expense'", new String[]{key});
+            }
+            db.setTransactionSuccessful();
+            return true;
+        } finally {
+            db.endTransaction();
+        }
+    }
+
+    /** Adds an entry the user typed in themselves. It counts as reviewed. */
+    boolean addManual(Entry entry) {
+        ContentValues row = new ContentValues();
+        row.put("source", entry.source());
+        row.put("reference", entry.reference());
+        row.put("time", entry.time());
+        row.put("merchant", entry.merchant());
+        row.put("merchant_key", Categories.key(entry.merchant()));
+        row.put("cents", entry.cents());
+        row.put("fee", entry.feeCents());
+        row.put("kind", entry.kind());
+        row.put("category", entry.category());
+        row.put("reviewed", 1);
+        return getWritableDatabase().insertWithOnConflict("entries", null, row, SQLiteDatabase.CONFLICT_IGNORE) != -1;
+    }
+
+    void remove(Entry entry) {
+        getWritableDatabase().delete("entries", "source = ? AND reference = ?",
+            new String[]{entry.source(), entry.reference()});
+    }
+
+    private static String category(SQLiteDatabase db, String key, String fallback) {
+        try (Cursor rows = db.rawQuery("SELECT category FROM category_rules WHERE merchant_key = ?", new String[]{key})) {
+            return rows.moveToFirst() ? rows.getString(0) : fallback;
+        }
+    }
+
+    /** Most used expense categories, padded with sensible defaults, for quick notification actions. */
+    List<String> topCategories(int count) {
+        List<String> result = new ArrayList<>();
+        try (Cursor rows = getReadableDatabase().rawQuery("""
+                SELECT category FROM entries WHERE kind = 'expense'
+                AND category NOT IN ('Uncategorized', 'Other')
+                GROUP BY category ORDER BY COUNT(*) DESC LIMIT ?
+                """, new String[]{Integer.toString(count)})) {
+            while (rows.moveToNext()) result.add(rows.getString(0));
+        }
+        for (String fallback : new String[]{"Transport", "Dining", "Groceries", "Shopping"}) {
+            if (result.size() >= count) break;
+            if (!result.contains(fallback)) result.add(fallback);
+        }
+        return result;
+    }
+
+    record Rule(String merchantKey, String category) {}
+
+    List<Rule> rules() {
+        List<Rule> result = new ArrayList<>();
+        try (Cursor rows = getReadableDatabase().rawQuery(
+                "SELECT merchant_key, category FROM category_rules ORDER BY merchant_key", null)) {
+            while (rows.moveToNext()) result.add(new Rule(rows.getString(0), rows.getString(1)));
+        }
+        return result;
+    }
+
+    void removeRule(String merchantKey) {
+        getWritableDatabase().delete("category_rules", "merchant_key = ?", new String[]{merchantKey});
+    }
+
+    record Funding(long id, long time, long cents, String reference, boolean confirmed) {}
+
+    boolean fund(long cents, long time, String reference, boolean confirmed) {
+        ContentValues row = new ContentValues();
+        row.put("cents", cents);
+        row.put("time", time);
+        row.put("reference", reference.toUpperCase(Locale.ROOT));
+        row.put("confirmed", confirmed ? 1 : 0);
+        return getWritableDatabase().insertWithOnConflict("funding", null, row, SQLiteDatabase.CONFLICT_IGNORE) != -1;
+    }
+
+    List<Funding> funding() {
+        List<Funding> result = new ArrayList<>();
+        try (Cursor rows = getReadableDatabase().rawQuery("SELECT id, time, cents, reference, confirmed FROM funding ORDER BY time DESC, id DESC", null)) {
+            while (rows.moveToNext()) result.add(new Funding(rows.getLong(0), rows.getLong(1), rows.getLong(2), rows.getString(3), rows.getInt(4) != 0));
+        }
+        return result;
+    }
+
+    void confirmFunding(long id) {
+        ContentValues row = new ContentValues();
+        row.put("confirmed", 1);
+        getWritableDatabase().update("funding", row, "id = ?", new String[]{Long.toString(id)});
+    }
+
+    void removeFunding(long id) {
+        getWritableDatabase().delete("funding", "id = ?", new String[]{Long.toString(id)});
+    }
+}

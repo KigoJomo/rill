@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+
+src=android/src/ke/kigo/rill
+javac --release 17 -d "$work" \
+    "$src"/{Categories,Entry,ReceiptParser,Roundups,StatementCsv}.java \
+    tests/{ReceiptParserTest,RoundupsTest,StatementCsvTest}.java
+for test in ReceiptParserTest RoundupsTest StatementCsvTest; do
+    java -cp "$work" "ke.kigo.rill.$test"
+done
+printf 'All core tests passed.\n'

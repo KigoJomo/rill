@@ -1,0 +1,77 @@
+#!/usr/bin/env bash
+set -euo pipefail
+shopt -s globstar nullglob
+umask 077
+
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
+sdk="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-${XDG_CACHE_HOME:-$HOME/.cache}/roci-phone-sdk/sdk}}"
+tools="$sdk/build-tools/35.0.0"
+platform="$sdk/platforms/android-35/android.jar"
+manifest="android/AndroidManifest.xml"
+signing="${RILL_SIGNING_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/rill-signing}"
+credentials="$signing/credentials"
+
+if [[ ! -f "$platform" || ! -x "$tools/aapt2" || ! -x "$tools/d8" ||
+      ! -x "$tools/zipalign" || ! -x "$tools/apksigner" ]]; then
+    printf 'Set ANDROID_SDK_ROOT to an SDK with platform android-35 and build-tools 35.0.0.\n' >&2
+    exit 1
+fi
+min_api=$(sed -n 's/.*android:minSdkVersion="\([0-9][0-9]*\)".*/\1/p' "$manifest")
+version=$(sed -n 's/.*android:versionName="\([^"]*\)".*/\1/p' "$manifest")
+if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+    printf 'Set android:versionName to MAJOR.MINOR.PATCH in %s.\n' "$manifest" >&2
+    exit 1
+fi
+if [[ ! "$min_api" =~ ^[0-9]+$ ]]; then
+    printf 'Set a numeric android:minSdkVersion in %s.\n' "$manifest" >&2
+    exit 1
+fi
+
+mkdir -p dist
+work=$(mktemp -d "$PWD/dist/.build.XXXXXXXX")
+key_stage=
+cleanup() {
+    rm -rf -- "$work"
+    if [[ -n "$key_stage" ]]; then
+        rm -rf -- "$key_stage"
+    fi
+}
+trap cleanup EXIT
+mkdir -p "$work/classes" "$work/dex" "$work/generated"
+
+"$tools/aapt2" compile --dir android/res -o "$work/resources.zip"
+"$tools/aapt2" link -I "$platform" --manifest "$manifest" --java "$work/generated" \
+    -o "$work/base.apk" "$work/resources.zip"
+java_sources=(android/src/**/*.java "$work"/generated/**/*.java)
+javac --release 17 -cp "$platform" -d "$work/classes" "${java_sources[@]}"
+class_files=("$work"/classes/**/*.class)
+"$tools/d8" --release --min-api "$min_api" --lib "$platform" --output "$work/dex" "${class_files[@]}"
+(cd "$work/dex" && zip -q "$work/base.apk" classes*.dex)
+"$tools/zipalign" -f 4 "$work/base.apk" "$work/aligned.apk"
+
+mkdir -p "$signing"
+exec {signing_lock}>"$signing/provision.lock"
+flock "$signing_lock"
+if [[ ! -e "$credentials" ]]; then
+    key_stage=$(mktemp -d "$signing/.credentials.XXXXXXXX")
+    openssl rand -hex 32 > "$key_stage/pass"
+    keytool -genkeypair -alias rill -keyalg RSA -keysize 3072 -validity 10000 \
+        -storetype PKCS12 -dname "CN=Rill" -noprompt \
+        -keystore "$key_stage/release.p12" -storepass:file "$key_stage/pass"
+    mv -T -- "$key_stage" "$credentials"
+    key_stage=
+fi
+if [[ ! -f "$credentials/release.p12" || ! -f "$credentials/pass" ]]; then
+    printf 'Signing credentials are incomplete under %s. Restore the original key and password.\n' "$credentials" >&2
+    exit 1
+fi
+flock -u "$signing_lock"
+exec {signing_lock}>&-
+
+"$tools/apksigner" sign --ks "$credentials/release.p12" --ks-key-alias rill \
+    --ks-pass "file:$credentials/pass" --v4-signing-enabled false \
+    --out "$work/rill.apk" "$work/aligned.apk"
+"$tools/apksigner" verify --verbose --print-certs "$work/rill.apk"
+chmod 644 "$work/rill.apk"
+mv -f -- "$work/rill.apk" "$PWD/dist/rill-$version.apk"
+printf 'APK built at %s/dist/rill-%s.apk\n' "$PWD" "$version"
