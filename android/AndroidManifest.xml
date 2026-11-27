@@ -1,10 +1,12 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="ke.kigo.rill"
-    android:versionCode="5" android:versionName="0.4.1">
+    android:versionCode="6" android:versionName="0.4.2">
     <uses-sdk android:minSdkVersion="33" android:targetSdkVersion="35" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <!-- Only used to fetch Rill's own releases from GitHub. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Android 14+ refuses to schedule a job with a network constraint without this. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <queries>

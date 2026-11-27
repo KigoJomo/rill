@@ -68,19 +68,26 @@ final class Updater {
     static void setAutomatic(Context context, boolean on) {
         prefs(context).edit().putBoolean("auto", on).apply();
         if (on) schedule(context);
-        else context.getSystemService(JobScheduler.class).cancel(JOB_ID);
+        else {
+            JobScheduler jobs = context.getSystemService(JobScheduler.class);
+            if (jobs != null) jobs.cancel(JOB_ID);
+        }
     }
 
     /** Twice a day on any network, surviving reboots. Harmless to call repeatedly. */
     static void schedule(Context context) {
         if (!automatic(context)) return;
-        JobScheduler jobs = context.getSystemService(JobScheduler.class);
-        if (jobs.getPendingJob(JOB_ID) != null) return;
-        jobs.schedule(new JobInfo.Builder(JOB_ID, new ComponentName(context, UpdateJob.class))
-                .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
-                .setPeriodic(TimeUnit.HOURS.toMillis(12), TimeUnit.HOURS.toMillis(2))
-                .setPersisted(true)
-                .build());
+        try {
+            JobScheduler jobs = context.getSystemService(JobScheduler.class);
+            if (jobs == null || jobs.getPendingJob(JOB_ID) != null) return;
+            jobs.schedule(new JobInfo.Builder(JOB_ID, new ComponentName(context, UpdateJob.class))
+                    .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+                    .setPeriodic(TimeUnit.HOURS.toMillis(12), TimeUnit.HOURS.toMillis(2))
+                    .setPersisted(true)
+                    .build());
+        } catch (RuntimeException refused) {
+            // Updates are a convenience. If the system refuses the job, Rill still checks when it's opened.
+        }
     }
 
     static boolean due(Context context) {
@@ -102,6 +109,14 @@ final class Updater {
 
     /** Deletes a download that is no longer newer than what's installed, such as after updating. */
     static void tidy(Context context) {
+        try {
+            tidyNow(context);
+        } catch (RuntimeException ignored) {
+            // A stale download is harmless; never fail app start over it.
+        }
+    }
+
+    private static void tidyNow(Context context) {
         String version = prefs(context).getString("version", null);
         if (version != null && compare(version, installedVersion(context)) <= 0) {
             File[] files = dir(context).listFiles();
