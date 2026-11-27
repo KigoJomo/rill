@@ -96,7 +96,6 @@ public final class MainActivity extends Activity {
     private static final long MAX_INPUT_BYTES = 2_000_000;
     private static final String PAYBILL = "4096483";
     private static final long PAYBILL_MAX_CENTS = 25_000_000;
-    private static final String RELEASES = "https://github.com/KigoJomo/rill/releases/latest";
     private static final String SOURCE = "https://github.com/KigoJomo/rill";
     private static final ZoneId NAIROBI = ZoneId.of("Africa/Nairobi");
     private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH);
@@ -131,6 +130,9 @@ public final class MainActivity extends Activity {
     private boolean incomeMode;
     private boolean searchOpen;
     private String animatedKey;
+    private boolean updateOffered;
+    private boolean installAfterPermission;
+    private boolean resumed;
     private String query = "";
     private int limit = 60;
     private String bankImport;
@@ -195,8 +197,92 @@ public final class MainActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
+        resumed = true;
         PlanAlerts.refresh(this);
+        Updater.tidy(this);
+        Updater.schedule(this);
         render(true);
+        if (installAfterPermission && getPackageManager().canRequestPackageInstalls()) {
+            installAfterPermission = false;
+            Updater.Ready ready = Updater.ready(this);
+            if (ready != null) startInstall(ready);
+        } else {
+            offerUpdate(false);
+        }
+        if (Updater.due(this)) checkForUpdate(false);
+    }
+
+    @Override protected void onPause() {
+        resumed = false;
+        super.onPause();
+    }
+
+    // ---------------------------------------------------------------- updates
+
+    /** Checks GitHub off the main thread; a manual check reports the result either way. */
+    private void checkForUpdate(boolean manual) {
+        if (manual) toast("Checking for updates…");
+        Context app = getApplicationContext();
+        new Thread(() -> {
+            Updater.Outcome outcome = Updater.check(app);
+            runOnUiThread(() -> {
+                if (isDestroyed()) return;
+                if (outcome == Updater.Outcome.READY) {
+                    render(true);
+                    if (resumed) offerUpdate(manual);
+                } else if (manual) {
+                    toast(switch (outcome) {
+                        case UP_TO_DATE -> "Rill " + version() + " is the latest version";
+                        case OFFLINE -> "Couldn’t reach GitHub. Try again when you’re online.";
+                        default -> "Couldn’t check for updates right now";
+                    });
+                    render(true);
+                }
+            });
+        }, "update-check").start();
+    }
+
+    private void offerUpdate(boolean force) {
+        Updater.Ready ready = Updater.ready(this);
+        if (ready == null || (updateOffered && !force)) return;
+        updateOffered = true;
+        Sheet sheet = new Sheet("Rill " + ready.version() + " is ready");
+        text(sheet.body, "Downloaded and checked: it’s signed by the same developer as the Rill you have. Your data stays when you update.", 14, p.muted(), false);
+        String notes = ready.notes().replaceAll("(?m)^#+\\s*", "").trim();
+        if (!notes.isEmpty()) {
+            gap(sheet.body, 12);
+            LinearLayout box = card(sheet.body, p.surfaceAlt(), 0);
+            TextView body = text(box, notes, 14, p.ink(), false);
+            body.setMaxLines(14);
+            body.setEllipsize(TextUtils.TruncateAt.END);
+        }
+        gap(sheet.body, 14);
+        sheet.body.addView(pillButton("Install update", true, () -> { sheet.dialog.dismiss(); startInstall(ready); }),
+                new LinearLayout.LayoutParams(-1, dp(52)));
+        gap(sheet.body, 8);
+        sheet.body.addView(pillButton("Later", false, sheet.dialog::dismiss), new LinearLayout.LayoutParams(-1, dp(52)));
+        sheet.show();
+    }
+
+    private void startInstall(Updater.Ready ready) {
+        if (!getPackageManager().canRequestPackageInstalls()) {
+            new AlertDialog.Builder(this).setTitle("Allow Rill to install its updates")
+                    .setMessage("Android asks once. On the next screen, turn on “Allow from this source”, then come back. Rill only installs its own updates, and you confirm each one.")
+                    .setNegativeButton("Not now", null)
+                    .setPositiveButton("Continue", (dialog, which) -> {
+                        installAfterPermission = true;
+                        launch(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.fromParts("package", getPackageName(), null)));
+                    }).show();
+            return;
+        }
+        Context app = getApplicationContext();
+        new Thread(() -> {
+            try {
+                Updater.install(app, ready);
+            } catch (IOException | RuntimeException failed) {
+                runOnUiThread(() -> toast("Couldn’t start the update. Try again from Settings."));
+            }
+        }, "update-install").start();
     }
 
     @Override protected void onNewIntent(Intent intent) {
@@ -233,6 +319,9 @@ public final class MainActivity extends Activity {
             intent.setAction(null);
             Entry entry = reference == null ? null : ledger.find("M-PESA", reference);
             if (entry != null) { tab = 0; render(false); edit(entry); }
+        } else if (Updater.ACTION_UPDATE.equals(action)) {
+            intent.setAction(null);
+            offerUpdate(true);
         } else if (PlanAlerts.ACTION_PLAN.equals(action)) {
             intent.setAction(null);
             tab = 2;
@@ -435,6 +524,22 @@ public final class MainActivity extends Activity {
         add.setContentDescription("Add transactions");
         clickable(add, this::addMenu, 20);
         hero.addView(add, new LinearLayout.LayoutParams(-2, -2));
+
+        Updater.Ready update = Updater.ready(this);
+        if (update != null) {
+            LinearLayout banner = card(content, p.surface(), 0);
+            banner.setBackground(new GlassDrawable(0x1f2f7cf6, dp(26), dp(1), 1.2f));
+            banner.setOrientation(LinearLayout.HORIZONTAL);
+            banner.setGravity(Gravity.CENTER_VERTICAL);
+            LinearLayout copy = column();
+            text(copy, "Rill " + update.version() + " is ready", 16, p.ink(), true);
+            text(copy, "Downloaded and checked", 14, p.muted(), false);
+            banner.addView(copy, new LinearLayout.LayoutParams(0, -2, 1));
+            TextView go = smallPill("Install", true);
+            go.setOnClickListener(view -> offerUpdate(true));
+            banner.addView(go);
+            clickable(banner, () -> offerUpdate(true), 26);
+        }
 
         setupCard(plan);
 
@@ -1182,13 +1287,34 @@ public final class MainActivity extends Activity {
         rowCard("Export transactions", null, valueChevron("CSV"), this::exportCsv);
         int rules = ledger.rules().size();
         rowCard("Remembered categories", null, valueChevron(rules == 0 ? "None" : Integer.toString(rules)), this::manageRules);
-        TextView note = text(content, "Rill has no internet access. Uninstalling it deletes your ledger, so export a copy before you switch phones.", 13, p.muted(), false);
+        TextView note = text(content, "Your ledger never leaves this phone. Rill only goes online to check GitHub for its own updates. Uninstalling deletes your ledger, so export a copy before you switch phones.", 13, p.muted(), false);
         note.setPadding(dp(6), dp(6), dp(6), 0);
 
         groupLabel("About");
-        rowCard("Check for updates", null, valueChevron("v" + version()), () -> openUrl(RELEASES));
+        Toggle auto = new Toggle(this, Updater.automatic(this), p.accent(), 0xff39393d);
+        long checked = Updater.lastChecked(this);
+        rowCard("Automatic updates", !auto.isChecked() ? "Off. Check by hand below."
+                : checked == 0 ? "Checks GitHub twice a day" : "Last checked " + ago(checked), auto, () -> {
+            boolean next = !auto.isChecked();
+            auto.setChecked(next);
+            Updater.setAutomatic(this, next);
+            if (next && Updater.due(this)) checkForUpdate(false);
+        });
+        Updater.Ready ready = Updater.ready(this);
+        rowCard("Check for updates", null, valueChevron(ready != null ? "v" + ready.version() + " ready" : "v" + version()),
+                () -> { if (Updater.ready(this) != null) offerUpdate(true); else checkForUpdate(true); });
         rowCard("Source code", null, valueChevron("GitHub"), () -> openUrl(SOURCE));
         rowCard("License", null, valueChevron("MIT"), () -> openUrl(SOURCE + "/blob/main/LICENSE"));
+    }
+
+    private static String ago(long time) {
+        long minutes = Math.max(0, (System.currentTimeMillis() - time) / 60_000);
+        if (minutes < 1) return "just now";
+        if (minutes < 60) return minutes + (minutes == 1 ? " minute ago" : " minutes ago");
+        long hours = minutes / 60;
+        if (hours < 24) return hours + (hours == 1 ? " hour ago" : " hours ago");
+        long days = hours / 24;
+        return days + (days == 1 ? " day ago" : " days ago");
     }
 
     private String version() {

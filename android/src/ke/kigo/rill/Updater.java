@@ -1,0 +1,291 @@
+package ke.kigo.rill;
+
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.app.job.JobInfo;
+import android.app.job.JobScheduler;
+import android.content.ComponentName;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageInfo;
+import android.content.pm.PackageInstaller;
+import android.content.pm.PackageManager;
+import android.content.pm.Signature;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.Arrays;
+import java.util.HexFormat;
+import java.util.Locale;
+import java.util.concurrent.TimeUnit;
+
+/**
+ * Keeps Rill current from its GitHub releases. Checks the latest release, downloads the APK in the
+ * background, and only offers it once its SHA-256 matches the published checksum and it is signed
+ * with the same key as the installed app. Installing always needs the user's confirmation.
+ */
+final class Updater {
+    static final String ACTION_UPDATE = "ke.kigo.rill.UPDATE";
+    private static final String LATEST = "https://api.github.com/repos/KigoJomo/rill/releases/latest";
+    private static final String PREFS = "updates";
+    private static final String CHANNEL = "updates";
+    private static final int JOB_ID = 41;
+    private static final int NOTIFICATION_ID = 3;
+    private static final long MAX_APK = 25_000_000;
+    private static final long MAX_TEXT = 1_000_000;
+    private static final long CHECK_EVERY = TimeUnit.HOURS.toMillis(6);
+
+    record Ready(String version, String notes, File apk) {}
+
+    enum Outcome { UP_TO_DATE, READY, OFFLINE, FAILED }
+
+    private Updater() {}
+
+    static SharedPreferences prefs(Context context) {
+        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+    }
+
+    static boolean automatic(Context context) {
+        return prefs(context).getBoolean("auto", true);
+    }
+
+    static void setAutomatic(Context context, boolean on) {
+        prefs(context).edit().putBoolean("auto", on).apply();
+        if (on) schedule(context);
+        else context.getSystemService(JobScheduler.class).cancel(JOB_ID);
+    }
+
+    /** Twice a day on any network, surviving reboots. Harmless to call repeatedly. */
+    static void schedule(Context context) {
+        if (!automatic(context)) return;
+        JobScheduler jobs = context.getSystemService(JobScheduler.class);
+        if (jobs.getPendingJob(JOB_ID) != null) return;
+        jobs.schedule(new JobInfo.Builder(JOB_ID, new ComponentName(context, UpdateJob.class))
+                .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+                .setPeriodic(TimeUnit.HOURS.toMillis(12), TimeUnit.HOURS.toMillis(2))
+                .setPersisted(true)
+                .build());
+    }
+
+    static boolean due(Context context) {
+        return automatic(context) && System.currentTimeMillis() - prefs(context).getLong("checked", 0) > CHECK_EVERY;
+    }
+
+    static long lastChecked(Context context) {
+        return prefs(context).getLong("checked", 0);
+    }
+
+    /** A verified download waiting to be installed, or null. */
+    static Ready ready(Context context) {
+        SharedPreferences prefs = prefs(context);
+        String version = prefs.getString("version", null);
+        File apk = new File(dir(context), "rill-update.apk");
+        if (version == null || !apk.isFile() || compare(version, installedVersion(context)) <= 0) return null;
+        return new Ready(version, prefs.getString("notes", ""), apk);
+    }
+
+    /** Deletes a download that is no longer newer than what's installed, such as after updating. */
+    static void tidy(Context context) {
+        String version = prefs(context).getString("version", null);
+        if (version != null && compare(version, installedVersion(context)) <= 0) {
+            File[] files = dir(context).listFiles();
+            if (files != null) for (File file : files) file.delete();
+            prefs(context).edit().remove("version").remove("notes").apply();
+            context.getSystemService(NotificationManager.class).cancel(NOTIFICATION_ID);
+        }
+    }
+
+    /** Network work: call off the main thread. */
+    static synchronized Outcome check(Context context) {
+        tidy(context);
+        try {
+            JSONObject release = new JSONObject(text(LATEST));
+            prefs(context).edit().putLong("checked", System.currentTimeMillis()).apply();
+            String version = release.getString("tag_name").replaceFirst("^v", "");
+            if (release.optBoolean("draft") || release.optBoolean("prerelease")
+                    || compare(version, installedVersion(context)) <= 0) {
+                return Outcome.UP_TO_DATE;
+            }
+            if (ready(context) != null && version.equals(ready(context).version())) return Outcome.READY;
+            String apkUrl = null, sumUrl = null;
+            JSONArray assets = release.getJSONArray("assets");
+            for (int i = 0; i < assets.length(); i++) {
+                JSONObject asset = assets.getJSONObject(i);
+                String name = asset.getString("name");
+                if (name.equals("rill-" + version + ".apk")) apkUrl = asset.getString("browser_download_url");
+                if (name.equals("rill-" + version + ".apk.sha256")) sumUrl = asset.getString("browser_download_url");
+            }
+            if (apkUrl == null || sumUrl == null) return Outcome.FAILED;
+            String expected = text(sumUrl).trim().split("\\s+")[0].toLowerCase(Locale.ROOT);
+            if (!expected.matches("[0-9a-f]{64}")) return Outcome.FAILED;
+
+            File folder = dir(context);
+            File partial = new File(folder, "download.part");
+            String actual = download(apkUrl, partial);
+            if (!actual.equals(expected) || !sameApp(context, partial)) {
+                partial.delete();
+                return Outcome.FAILED;
+            }
+            File apk = new File(folder, "rill-update.apk");
+            if (!partial.renameTo(apk)) return Outcome.FAILED;
+            String notes = release.optString("body", "");
+            if (notes.length() > 1200) notes = notes.substring(0, 1200) + "…";
+            prefs(context).edit().putString("version", version).putString("notes", notes).apply();
+            announce(context, version);
+            return Outcome.READY;
+        } catch (IOException offline) {
+            return Outcome.OFFLINE;
+        } catch (JSONException | RuntimeException broken) {
+            return Outcome.FAILED;
+        }
+    }
+
+    /** Hands the verified APK to Android's installer, which asks the user to confirm. */
+    static void install(Context context, Ready ready) throws IOException {
+        PackageInstaller installer = context.getPackageManager().getPackageInstaller();
+        PackageInstaller.SessionParams params = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+        params.setAppPackageName(context.getPackageName());
+        params.setSize(ready.apk().length());
+        int id = installer.createSession(params);
+        try (PackageInstaller.Session session = installer.openSession(id)) {
+            try (InputStream in = new FileInputStream(ready.apk());
+                 OutputStream out = session.openWrite("rill.apk", 0, ready.apk().length())) {
+                in.transferTo(out);
+                session.fsync(out);
+            }
+            Intent status = new Intent(context, UpdateStatus.class).setPackage(context.getPackageName());
+            PendingIntent callback = PendingIntent.getBroadcast(context, id, status,
+                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_MUTABLE);
+            session.commit(callback.getIntentSender());
+        }
+    }
+
+    private static void announce(Context context, String version) {
+        NotificationManager notifications = context.getSystemService(NotificationManager.class);
+        if (notifications == null || !notifications.areNotificationsEnabled()) return;
+        notifications.createNotificationChannel(new NotificationChannel(CHANNEL, "App updates", NotificationManager.IMPORTANCE_DEFAULT));
+        Intent open = new Intent(context, MainActivity.class).setAction(ACTION_UPDATE)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        Notification notification = new Notification.Builder(context, CHANNEL)
+                .setSmallIcon(R.drawable.ic_stat_rill)
+                .setColor(0xff2f7cf6)
+                .setContentTitle("Rill " + version + " is ready")
+                .setContentText("Downloaded and checked. Tap to install.")
+                .setContentIntent(PendingIntent.getActivity(context, 0, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT))
+                .setAutoCancel(true)
+                .build();
+        try {
+            notifications.notify(NOTIFICATION_ID, notification);
+        } catch (SecurityException noPermission) {
+            // Rill shows the update when it's next opened instead.
+        }
+    }
+
+    private static boolean sameApp(Context context, File apk) {
+        PackageManager pm = context.getPackageManager();
+        PackageManager.PackageInfoFlags flags = PackageManager.PackageInfoFlags.of(PackageManager.GET_SIGNING_CERTIFICATES);
+        PackageInfo candidate = pm.getPackageArchiveInfo(apk.getPath(), flags);
+        if (candidate == null || candidate.signingInfo == null || !context.getPackageName().equals(candidate.packageName)) return false;
+        try {
+            PackageInfo installed = pm.getPackageInfo(context.getPackageName(), flags);
+            if (candidate.getLongVersionCode() <= installed.getLongVersionCode()) return false;
+            Signature[] ours = installed.signingInfo.getApkContentsSigners();
+            Signature[] theirs = candidate.signingInfo.getApkContentsSigners();
+            return ours.length > 0 && Arrays.equals(ours, theirs);
+        } catch (PackageManager.NameNotFoundException impossible) {
+            return false;
+        }
+    }
+
+    private static File dir(Context context) {
+        File folder = new File(context.getCacheDir(), "updates");
+        folder.mkdirs();
+        return folder;
+    }
+
+    static String installedVersion(Context context) {
+        try {
+            return context.getPackageManager().getPackageInfo(context.getPackageName(), 0).versionName;
+        } catch (PackageManager.NameNotFoundException impossible) {
+            return "0";
+        }
+    }
+
+    /** Compares dotted versions numerically, so 0.10.0 is newer than 0.9.0. */
+    static int compare(String a, String b) {
+        String[] x = a.split("\\."), y = b.split("\\.");
+        for (int i = 0; i < Math.max(x.length, y.length); i++) {
+            int p = i < x.length ? number(x[i]) : 0, q = i < y.length ? number(y[i]) : 0;
+            if (p != q) return Integer.compare(p, q);
+        }
+        return 0;
+    }
+
+    private static int number(String part) {
+        String digits = part.replaceAll("\\D.*$", "");
+        return digits.isEmpty() ? 0 : Integer.parseInt(digits);
+    }
+
+    private static HttpURLConnection open(String url) throws IOException {
+        if (!url.startsWith("https://")) throw new IOException("Not HTTPS");
+        HttpURLConnection connection = (HttpURLConnection) new URL(url).openConnection();
+        connection.setConnectTimeout(15_000);
+        connection.setReadTimeout(30_000);
+        connection.setRequestProperty("Accept", "application/vnd.github+json");
+        connection.setRequestProperty("User-Agent", "Rill-updater");
+        connection.setInstanceFollowRedirects(true);
+        if (connection.getResponseCode() != 200) throw new IOException("HTTP " + connection.getResponseCode());
+        return connection;
+    }
+
+    private static String text(String url) throws IOException {
+        HttpURLConnection connection = open(url);
+        try (InputStream in = connection.getInputStream(); ByteArrayOutputStream bytes = new ByteArrayOutputStream()) {
+            byte[] buffer = new byte[8192];
+            for (int read; (read = in.read(buffer)) != -1; ) {
+                if (bytes.size() + read > MAX_TEXT) throw new IOException("Too large");
+                bytes.write(buffer, 0, read);
+            }
+            return bytes.toString(StandardCharsets.UTF_8);
+        } finally {
+            connection.disconnect();
+        }
+    }
+
+    private static String download(String url, File target) throws IOException {
+        HttpURLConnection connection = open(url);
+        try (InputStream in = connection.getInputStream(); OutputStream out = new FileOutputStream(target)) {
+            MessageDigest sha = MessageDigest.getInstance("SHA-256");
+            byte[] buffer = new byte[16384];
+            long total = 0;
+            for (int read; (read = in.read(buffer)) != -1; ) {
+                total += read;
+                if (total > MAX_APK) throw new IOException("Too large");
+                sha.update(buffer, 0, read);
+                out.write(buffer, 0, read);
+            }
+            return HexFormat.of().formatHex(sha.digest());
+        } catch (NoSuchAlgorithmException impossible) {
+            throw new IOException(impossible);
+        } finally {
+            connection.disconnect();
+        }
+    }
+}

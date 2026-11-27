@@ -1,8 +1,12 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="ke.kigo.rill"
-    android:versionCode="3" android:versionName="0.3.0">
+    android:versionCode="4" android:versionName="0.4.0">
     <uses-sdk android:minSdkVersion="33" android:targetSdkVersion="35" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <!-- Only used to fetch Rill's own releases from GitHub. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <queries>
         <intent><action android:name="android.provider.Telephony.SMS_DELIVER"/></intent>
         <package android:name="com.eticacap.clients"/>
@@ -28,5 +32,8 @@
             <intent-filter><action android:name="android.service.notification.NotificationListenerService" /></intent-filter>
         </service>
         <receiver android:name=".ReviewActions" android:exported="false" />
+        <receiver android:name=".UpdateStatus" android:exported="false" />
+        <service android:name=".UpdateJob" android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
     </application>
 </manifest>

@@ -23,7 +23,7 @@ Pay for a KSh 100 matatu ride as usual. A moment later a small card pops up over
    - **Choose a saving rule.** For example 10% of each payment capped at KSh 50, a fixed amount, or round-up to the next KSh 50.
 4. In **Savings**, add your Etica member number, including its suffix.
 
-Requires Android 13 or newer. To update, install a newer APK over the old one. Your data stays.
+Requires Android 13 or newer. From 0.4.0 Rill updates itself. It checks GitHub twice a day, downloads a new version in the background, and asks you to install it. Android asks once for permission to let Rill install its own updates. You can turn automatic updates off in Settings. Your data stays when you update.
 
 ## What it does
 
@@ -33,9 +33,13 @@ Requires Android 13 or newer. To update, install a newer APK over the old one. Y
 - **Sets money aside for Etica** by percentage, fixed amount or round-up, with a per-payment cap. When the batch is ready it shows the PayBill (4096483), your member number and the amount, each with a copy button, and opens M-PESA.
 - **Recognizes your Etica deposit** when M-PESA's receipt arrives and offers to count it toward your plan. You can also record a deposit by hand and mark it confirmed once it shows in Etica.
 - **Bank statements and cash.** Import Equity, I&M, SBM or KCB statements as CSV, and add cash spending by hand.
-- **Your data stays on your phone.** Rill has no internet permission. It keeps the amount, payee, date and fee from each receipt and discards the message text. Export everything as CSV from Settings. Screenshots and the recent-apps preview are blocked by default, and you can turn that off.
+- **Your data stays on your phone.** Rill only goes online to fetch its own releases from GitHub, and that's all its internet permission is used for. It keeps the amount, payee, date and fee from each receipt and discards the message text. Export everything as CSV from Settings. Screenshots and the recent-apps preview are blocked by default, and you can turn that off.
 
 If you already use Ziidi or JiPay to save from M-PESA payments, tick **Skip M-PESA payments** in the saving rule so Rill only counts your bank and cash spending.
+
+## Updates
+
+Rill reads `releases/latest` from the GitHub API. It downloads `rill-<version>.apk` and checks it against the published `.sha256`, then confirms with Android that the APK is Rill, is newer, and is signed with the same key as the installed app. Only then does it offer the update. Android's installer shows its own confirmation before anything is installed. `./release` publishes both files.
 
 ## Bank statement CSV
 

@@ -25,6 +25,7 @@ public final class ReceiptNotifications extends NotificationListenerService {
     private final ExecutorService writer = Executors.newSingleThreadExecutor();
 
     @Override public void onListenerConnected() {
+        Updater.schedule(this);
         StatusBarNotification[] active = getActiveNotifications();
         if (active == null) {
             return;
