@@ -3,8 +3,6 @@ package ke.kigo.rill;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
-import android.graphics.ColorMatrix;
-import android.graphics.ColorMatrixColorFilter;
 import android.graphics.Outline;
 import android.graphics.Path;
 import android.graphics.RecordingCanvas;
@@ -36,6 +34,18 @@ final class Glass extends FrameLayout {
             uniform float bezel;
             uniform float strength;
             uniform float dim;
+            uniform float frost;
+
+            // A few nearby samples averaged: a light frost done inside the lens, so there's no
+            // separate blur layer whose position a phone's GPU could shift.
+            half3 soft(float2 at) {
+                half3 sum = content.eval(at).rgb * 0.4;
+                sum += content.eval(at + float2(frost, 0.0)).rgb * 0.15;
+                sum += content.eval(at - float2(frost, 0.0)).rgb * 0.15;
+                sum += content.eval(at + float2(0.0, frost)).rgb * 0.15;
+                sum += content.eval(at - float2(0.0, frost)).rgb * 0.15;
+                return sum;
+            }
 
             float box(float2 p, float2 b, float r) {
                 float2 q = abs(p) - b + r;
@@ -60,10 +70,13 @@ final class Glass extends FrameLayout {
                 float2 centre = origin + halfSize;
                 float2 at = centre + (coord - centre) * 0.985 + n * bend;
                 float spread = bend * 0.14;
-                half4 base = content.eval(at);
+                half3 base = soft(at);
                 half red = content.eval(at + n * spread).r;
                 half blue = content.eval(at - n * spread).b;
-                half4 colour = half4(red, base.g, blue, base.a);
+                half4 colour = half4(mix(base.r, red, 0.6), base.g, mix(base.b, blue, 0.6), 1.0);
+                // A touch more colour, as light through thick glass looks richer.
+                half luma = dot(colour.rgb, half3(0.2126, 0.7152, 0.0722));
+                colour.rgb = mix(half3(luma), colour.rgb, 1.3);
                 // Dim the clear middle so controls on the glass stay legible; the rim keeps its light.
                 colour.rgb *= half(mix(dim, 1.0, edge));
                 float rim = edge * edge * edge * edge;
@@ -97,7 +110,7 @@ final class Glass extends FrameLayout {
         this.bezel = bezel;
         this.strength = strength;
         float density = context.getResources().getDisplayMetrics().density;
-        margin = (int) Math.ceil(strength * 1.6f + blur * 2f + 2 * density);
+        margin = (int) Math.ceil(strength * 1.6f + blur * 2f + 4 * density);
         surface = new GlassDrawable(tint, radius, Math.max(1f, density * 0.9f));
         setWillNotDraw(false);
         setOutlineProvider(new ViewOutlineProvider() {
@@ -130,11 +143,9 @@ final class Glass extends FrameLayout {
         lens.setFloatUniform("bezel", Math.min(bezel, Math.min(w, h) / 2f));
         lens.setFloatUniform("strength", strength);
         lens.setFloatUniform("dim", dim);
+        lens.setFloatUniform("frost", Math.max(0.5f, blur));
+        // One effect, no chain: chained effects let some GPUs offset the lens input by a few pixels.
         RenderEffect effect = RenderEffect.createRuntimeShaderEffect(lens, "content");
-        if (blur > 0) effect = RenderEffect.createChainEffect(effect, RenderEffect.createBlurEffect(blur, blur, Shader.TileMode.CLAMP));
-        ColorMatrix vivid = new ColorMatrix();
-        vivid.setSaturation(1.35f);
-        effect = RenderEffect.createChainEffect(RenderEffect.createColorFilterEffect(new ColorMatrixColorFilter(vivid)), effect);
         node = new RenderNode("glass");
         node.setRenderEffect(effect);
     }

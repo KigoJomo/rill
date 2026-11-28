@@ -699,9 +699,17 @@ public final class MainActivity extends Activity {
         LinearLayout card = column();
         card.setBackground(new Grain(colors, dp(26)));
         card.setPadding(dp(22), dp(20), dp(16), dp(16));
+        // What the glass chips see: the card, with its colours carried past its edges so the lens
+        // never reaches into empty space, even if a phone's GPU shifts the image by a few pixels.
+        Grain bleed = new Grain(colors, dp(26));
         Glass.Backdrop behind = new Glass.Backdrop() {
             @Override public View space() { return card; }
-            @Override public void draw(Canvas canvas) { card.getBackground().draw(canvas); }
+            @Override public void draw(Canvas canvas) {
+                int pad = dp(28);
+                bleed.setBounds(-pad, -pad, card.getWidth() + pad, card.getHeight() + pad);
+                bleed.draw(canvas);
+                card.getBackground().draw(canvas);
+            }
         };
         LinearLayout top = new LinearLayout(this);
         top.setGravity(Gravity.CENTER_VERTICAL);
@@ -1582,74 +1590,244 @@ public final class MainActivity extends Activity {
 
     private void settingsView() {
         boolean capture = captureOn();
+        boolean popup = popupOn();
         boolean alerts = alertsOn();
         titleBar("Settings", null, null, null);
 
-        LinearLayout profile = column();
-        profile.setGravity(Gravity.CENTER_HORIZONTAL);
-        profile.setPadding(0, dp(6), 0, dp(10));
-        profile.addView(logo(96), new LinearLayout.LayoutParams(dp(96), dp(96)));
-        TextView name = text(profile, "Rill", 20, p.ink(), false);
-        name.setGravity(Gravity.CENTER);
-        name.setPadding(0, dp(12), 0, dp(2));
-        text(profile, "Version " + version() + " · your data stays on this phone", 14, p.muted(), false).setGravity(Gravity.CENTER);
-        content.addView(profile);
+        // Who and what: Rill, its version, and whether an update waits.
+        Updater.Ready ready = Updater.ready(this);
+        LinearLayout about = group(content, p.surface());
+        LinearLayout head = settingsRow(about, 0, 0, "Rill", ready != null ? "Version " + version() + " · " + ready.version() + " is ready to install"
+                : "Version " + version() + " · up to date", ready != null ? smallPill("Update", true) : null,
+                ready != null ? () -> offerUpdate(true) : this::updatesPage);
+        View mark = logo(44);
+        LinearLayout.LayoutParams markParams = new LinearLayout.LayoutParams(dp(44), dp(44));
+        markParams.setMarginEnd(dp(14));
+        head.addView(mark, 0, markParams);
 
-        groupLabel("Permissions");
-        rowCard("Read M-PESA receipts", capture ? null : "Off. Rill can’t see new payments.",
-                new Toggle(this, capture, p.accent(), 0xff39393d), this::captureSettings);
-        boolean popup = popupOn();
-        rowCard("Payment popups", popup ? "Over any app, after each M-PESA payment" : "Off. Check-ins come as notifications instead.",
-                new Toggle(this, popup, p.accent(), 0xff39393d), this::askPopup);
-        rowCard("Notifications", alerts ? "When locked, and when it’s time to invest" : "Off. You won’t hear when it’s time to invest.",
-                new Toggle(this, alerts, p.accent(), 0xff39393d), this::askAlerts);
-        if (!capture) {
-            rowCard("Seeing “Restricted setting”?", "Open App info, tap ⋮ › Allow restricted settings, then try again.",
-                    chevron(), this::appInfo);
+        // Only what needs doing, with a one-tap fix each. Hidden when everything is on.
+        if (!capture || !popup || !alerts) {
+            groupLabel("Needs attention");
+            LinearLayout fix = group(content, p.surface());
+            if (!capture) settingsRow(fix, R.drawable.ic_bell, 0xffff6b6b, "Read M-PESA receipts", "Off. Rill can’t see new payments.", smallPill("Turn on", true), this::captureSettings);
+            if (!popup) settingsRow(fix, R.drawable.ic_bell, 0xfff7a33b, "Payment popups", "Off. Check-ins come as notifications instead.", smallPill("Turn on", true), this::askPopup);
+            if (!alerts) settingsRow(fix, R.drawable.ic_bell, 0xfff7a33b, "Notifications", "Off. You won’t hear when it’s time to invest.", smallPill("Turn on", true), this::askAlerts);
         }
 
-        groupLabel("Privacy");
+        gap(content, 14);
+        LinearLayout money = group(content, p.surface());
+        settingsRow(money, R.drawable.ic_bell, 0xff2f7cf6, "Payments & alerts",
+                capture && popup && alerts ? "All on" : "Some are off", chevron(), this::paymentsPage);
+        int mine = CustomCategories.custom(this).size();
+        int rules = ledger.rules().size();
+        settingsRow(money, R.drawable.ic_tag, 0xffe8669c, "Categories",
+                (Categories.NAMES.length - 1) + " built in" + (mine > 0 ? " · " + mine + " yours" : "")
+                        + (rules > 0 ? " · " + rules + " remembered payees" : ""), chevron(), this::categoriesPage);
+        int banks = Accounts.banks(this).size();
+        settingsRow(money, R.drawable.ic_bank, 0xff4fd18b, "Banks & investing",
+                (banks == 1 ? "1 bank" : banks + " banks") + " · investing with " + fund(), chevron(), this::bankingPage);
+
+        gap(content, 14);
+        LinearLayout data = group(content, p.surface());
+        settingsRow(data, R.drawable.ic_tray, 0xfff7a33b, "Import & export", "Messages, statements, CSV", chevron(), this::dataPage);
+        settingsRow(data, R.drawable.ic_shield, 0xff8c6cf0, "Privacy",
+                prefs.getBoolean("secure", true) ? "Screenshots blocked" : "Everything stays on this phone", chevron(), this::privacyPage);
+
+        gap(content, 14);
+        LinearLayout app = group(content, p.surface());
+        long checked = Updater.lastChecked(this);
+        settingsRow(app, R.drawable.ic_refresh, 0xff36c2e3, "Updates",
+                !Updater.automatic(this) ? "Automatic updates off" : checked == 0 ? "Automatic" : "Automatic · checked " + ago(checked),
+                chevron(), this::updatesPage);
+        settingsRow(app, R.drawable.ic_info, 0xff8e8e93, "About Rill", "Source code and licences", chevron(), this::aboutPage);
+    }
+
+    // ---------------------------------------------------------------- settings pages
+
+    /** A rounded group of settings rows, separated by hairlines, like iOS. */
+    private LinearLayout group(LinearLayout parent, int color) {
+        LinearLayout group = column();
+        group.setBackground(rounded(color, 0, 24));
+        group.setClipToOutline(true);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.bottomMargin = dp(4);
+        parent.addView(group, params);
+        return group;
+    }
+
+    /** One settings row: a coloured icon tile, title, a short summary, and something on the right. */
+    private LinearLayout settingsRow(LinearLayout group, int icon, int tint, String title, String detail, View trailing, Runnable onClick) {
+        if (group.getChildCount() > 0) {
+            View line = new View(this);
+            line.setBackgroundColor(0x14ffffff);
+            LinearLayout.LayoutParams lineParams = new LinearLayout.LayoutParams(-1, 1);
+            lineParams.setMarginStart(icon == 0 ? dp(18) : dp(64));
+            group.addView(line, lineParams);
+        }
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setMinimumHeight(dp(64));
+        row.setPadding(dp(16), dp(10), dp(14), dp(10));
+        if (icon != 0) {
+            ImageView tile = new ImageView(this);
+            tile.setImageResource(icon);
+            tile.setImageTintList(ColorStateList.valueOf(Color.WHITE));
+            tile.setPadding(dp(7), dp(7), dp(7), dp(7));
+            tile.setBackground(rounded(tint, 0, 10));
+            LinearLayout.LayoutParams tileParams = new LinearLayout.LayoutParams(dp(34), dp(34));
+            tileParams.setMarginEnd(dp(14));
+            row.addView(tile, tileParams);
+        }
+        LinearLayout copy = column();
+        text(copy, title, 16, p.ink(), false);
+        if (detail != null) {
+            TextView sub = text(copy, detail, 13, p.muted(), false);
+            sub.setMaxLines(2);
+            sub.setEllipsize(TextUtils.TruncateAt.END);
+        }
+        row.addView(copy, new LinearLayout.LayoutParams(0, -2, 1));
+        if (trailing != null) {
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, -2);
+            params.setMarginStart(dp(10));
+            row.addView(trailing, params);
+        }
+        if (onClick != null) clickable(row, onClick, 0);
+        group.addView(row);
+        return row;
+    }
+
+    /** A settings page, as a sheet. Leaving the app for a system setting closes it so it's fresh on return. */
+    private Sheet page(String title, String intro) {
+        Sheet sheet = new Sheet(title);
+        if (intro != null) {
+            text(sheet.body, intro, 14, p.muted(), false);
+            gap(sheet.body, 14);
+        }
+        return sheet;
+    }
+
+    private Runnable leaving(Sheet sheet, Runnable action) {
+        return () -> { sheet.dialog.dismiss(); action.run(); };
+    }
+
+    private void paymentsPage() {
+        boolean capture = captureOn(), popup = popupOn(), alerts = alertsOn();
+        Sheet sheet = page("Payments & alerts", "How Rill hears about payments and checks in with you.");
+        LinearLayout group = group(sheet.body, p.surfaceAlt());
+        settingsRow(group, 0, 0, "Read M-PESA receipts", capture ? "From your SMS app’s notifications" : "Off. Rill can’t see new payments.",
+                new Toggle(this, capture, p.accent(), 0xff39393d), leaving(sheet, this::captureSettings));
+        settingsRow(group, 0, 0, "Payment popups", popup ? "A card over any app after you pay" : "Off. Check-ins come as notifications.",
+                new Toggle(this, popup, p.accent(), 0xff39393d), leaving(sheet, this::askPopup));
+        settingsRow(group, 0, 0, "Notifications", alerts ? "When the phone is locked, and invest reminders" : "Off. No invest reminders.",
+                new Toggle(this, alerts, p.accent(), 0xff39393d), leaving(sheet, this::askAlerts));
+        SavingPlan plan = SavingPlan.load(this);
+        if (plan.active()) {
+            gap(sheet.body, 12);
+            LinearLayout remind = group(sheet.body, p.surfaceAlt());
+            settingsRow(remind, 0, 0, "Remind me to invest", "While a ready batch waits", valueChevron(reminderLabel(PlanAlerts.remindDays(this))),
+                    leaving(sheet, this::pickReminder));
+        }
+        if (!capture) {
+            gap(sheet.body, 12);
+            text(sheet.body, "Seeing “Restricted setting” when you turn on receipts? Open App info, tap ⋮ › Allow restricted settings, then try again.", 13, p.muted(), false);
+            gap(sheet.body, 8);
+            sheet.body.addView(pillButton("Open App info", false, leaving(sheet, this::appInfo)), new LinearLayout.LayoutParams(-1, dp(48)));
+        }
+        sheet.show();
+    }
+
+    private void categoriesPage() {
+        Sheet sheet = page("Categories", "Built-in categories fill themselves in for well-known payees. Add your own for anything else.");
+        LinearLayout group = group(sheet.body, p.surfaceAlt());
+        int mine = CustomCategories.custom(this).size();
+        int rules = ledger.rules().size();
+        settingsRow(group, 0, 0, "Your categories", mine == 0 ? "None yet" : mine + " added", chevron(), leaving(sheet, this::manageCategories));
+        settingsRow(group, 0, 0, "Remembered payees", rules == 0 ? "Tag a payment with “Always use” on" : rules + " payees fill in by themselves",
+                chevron(), leaving(sheet, this::manageRules));
+        boolean az = prefs.getBoolean("categoriesAz", false);
+        settingsRow(group, 0, 0, "Sort when tagging", null, valueChevron(az ? "A–Z" : "Most used"), () -> {
+            prefs.edit().putBoolean("categoriesAz", !prefs.getBoolean("categoriesAz", false)).apply();
+            sheet.dialog.dismiss();
+            categoriesPage();
+        });
+        sheet.show();
+    }
+
+    private void bankingPage() {
+        Sheet sheet = page("Banks & investing", null);
+        LinearLayout group = group(sheet.body, p.surfaceAlt());
+        settingsRow(group, R.drawable.ic_bank, 0xff4fd18b, "Your banks", String.join(", ", Accounts.banks(this)), chevron(), leaving(sheet, this::manageBanks));
+        Accounts.Platform platform = Accounts.current(this);
+        settingsRow(group, R.drawable.nav_save, 0xff2f7cf6, "Investment platform", platform.name()
+                + (platform.member().isEmpty() ? " · add your member number" : " · " + platform.member()), chevron(), leaving(sheet, this::choosePlatform));
+        SavingPlan plan = SavingPlan.load(this);
+        settingsRow(group, R.drawable.ic_pen, 0xfff7a33b, "Saving rule", plan.active() ? describeShort(plan) : "Not set up",
+                chevron(), leaving(sheet, () -> editPlan(plan)));
+        sheet.show();
+    }
+
+    private void dataPage() {
+        Sheet sheet = page("Import & export", null);
+        LinearLayout in = group(sheet.body, p.surfaceAlt());
+        settingsRow(in, R.drawable.ic_bell, 0xff2f7cf6, "Import past M-PESA messages", "From your SMS inbox, bank alerts too", chevron(), leaving(sheet, this::importSms));
+        settingsRow(in, R.drawable.ic_paste, 0xff8c6cf0, "Paste messages", "Copied from somewhere else", chevron(), leaving(sheet, () -> paste("")));
+        settingsRow(in, R.drawable.ic_bank, 0xff4fd18b, "Import a bank statement", "CSV from your bank", chevron(), leaving(sheet, this::chooseBank));
+        gap(sheet.body, 12);
+        LinearLayout out = group(sheet.body, p.surfaceAlt());
+        settingsRow(out, R.drawable.ic_tray, 0xfff7a33b, "Export transactions", "Save everything as a CSV file", chevron(), leaving(sheet, this::exportCsv));
+        gap(sheet.body, 10);
+        text(sheet.body, "Uninstalling Rill deletes your ledger, so export a copy before you switch phones.", 13, p.muted(), false);
+        sheet.show();
+    }
+
+    private void privacyPage() {
+        Sheet sheet = page("Privacy", null);
+        LinearLayout group = group(sheet.body, p.surfaceAlt());
         Toggle secure = new Toggle(this, prefs.getBoolean("secure", true), p.accent(), 0xff39393d);
-        LinearLayout secureRow = rowCard("Block screenshots", "Also hides Rill in recent apps", secure, () -> {
+        LinearLayout row = settingsRow(group, 0, 0, "Block screenshots", "Also hides Rill in recent apps", secure, null);
+        clickable(row, () -> {
             boolean next = !secure.isChecked();
             buzz(secure, HapticFeedbackConstants.CLOCK_TICK);
             secure.setChecked(next);
             prefs.edit().putBoolean("secure", next).apply();
             applySecure(getWindow());
-        });
-        secureRow.setStateDescription(secure.isChecked() ? "On" : "Off");
+            applySecure(sheet.dialog.getWindow());
+        }, 0);
+        gap(sheet.body, 14);
+        text(sheet.body, "Your ledger never leaves this phone. Rill keeps the amount, payee, date and fee from each message and throws the text away. "
+                + "It only goes online to check GitHub for its own updates.", 14, p.muted(), false);
+        sheet.dialog.setOnDismissListener(d -> render(true));
+        sheet.show();
+    }
 
-        groupLabel("Your data");
-        rowCard("Add a transaction", null, chevron(), () -> addManual(null));
-        rowCard("Import past M-PESA messages", "From your SMS inbox", chevron(), this::importSms);
-        rowCard("Paste M-PESA messages", null, chevron(), () -> paste(""));
-        rowCard("Import a bank statement", null, valueChevron("CSV"), this::chooseBank);
-        rowCard("Export transactions", null, valueChevron("CSV"), this::exportCsv);
-        int rules = ledger.rules().size();
-        rowCard("Your banks", null, valueChevron(Integer.toString(Accounts.banks(this).size())), this::manageBanks);
-        rowCard("Investment platform", null, valueChevron(fund()), this::choosePlatform);
-        int mine = CustomCategories.custom(this).size();
-        rowCard("Categories", null, valueChevron(mine == 0 ? "Add your own" : mine + " of yours"), this::manageCategories);
-        rowCard("Remembered payees", null, valueChevron(rules == 0 ? "None" : Integer.toString(rules)), this::manageRules);
-        TextView note = text(content, "Your ledger never leaves this phone. Rill only goes online to check GitHub for its own updates. Uninstalling deletes your ledger, so export a copy before you switch phones.", 13, p.muted(), false);
-        note.setPadding(dp(6), dp(6), dp(6), 0);
-
-        groupLabel("About");
+    private void updatesPage() {
+        Sheet sheet = page("Updates", null);
+        LinearLayout group = group(sheet.body, p.surfaceAlt());
         Toggle auto = new Toggle(this, Updater.automatic(this), p.accent(), 0xff39393d);
         long checked = Updater.lastChecked(this);
-        rowCard("Automatic updates", !auto.isChecked() ? "Off. Check by hand below."
-                : checked == 0 ? "Checks GitHub twice a day" : "Last checked " + ago(checked), auto, () -> {
+        LinearLayout row = settingsRow(group, 0, 0, "Automatic updates", checked == 0 ? "Checks GitHub twice a day" : "Last checked " + ago(checked), auto, null);
+        clickable(row, () -> {
             boolean next = !auto.isChecked();
             buzz(auto, HapticFeedbackConstants.CLOCK_TICK);
             auto.setChecked(next);
             Updater.setAutomatic(this, next);
             if (next && Updater.due(this)) checkForUpdate(false);
-        });
+        }, 0);
         Updater.Ready ready = Updater.ready(this);
-        rowCard("Check for updates", null, valueChevron(ready != null ? "v" + ready.version() + " ready" : "v" + version()),
-                () -> { if (Updater.ready(this) != null) offerUpdate(true); else checkForUpdate(true); });
-        rowCard("Source code", null, valueChevron("GitHub"), () -> openUrl(SOURCE));
-        rowCard("License", null, valueChevron("MIT"), () -> openUrl(SOURCE + "/blob/main/LICENSE"));
+        settingsRow(group, 0, 0, ready != null ? "Install " + ready.version() : "Check now", "You have " + version(), chevron(),
+                leaving(sheet, () -> { if (Updater.ready(this) != null) offerUpdate(true); else checkForUpdate(true); }));
+        sheet.dialog.setOnDismissListener(d -> render(true));
+        sheet.show();
+    }
+
+    private void aboutPage() {
+        Sheet sheet = page("About Rill", "Rill logs your M-PESA and bank spending and sets a little aside to invest.");
+        LinearLayout group = group(sheet.body, p.surfaceAlt());
+        settingsRow(group, 0, 0, "Version", null, value(version()), null);
+        settingsRow(group, 0, 0, "Source code", "github.com/KigoJomo/rill", chevron(), () -> openUrl(SOURCE));
+        settingsRow(group, 0, 0, "Licence", "MIT", chevron(), () -> openUrl(SOURCE + "/blob/main/LICENSE"));
+        settingsRow(group, 0, 0, "Font", "Manrope, SIL Open Font License", chevron(), () -> openUrl(SOURCE + "/blob/main/licenses/Manrope-OFL.txt"));
+        sheet.show();
     }
 
     private static String ago(long time) {

@@ -9,6 +9,7 @@ Pay for a KSh 100 matatu ride as usual. A moment later a small card pops up over
 <img src="docs/analytics.png" width="240" alt="Analytics screen with a donut chart of spending by category">
 <img src="docs/savings.png" width="240" alt="Savings screen with the amount ready to invest and the saving rule">
 <img src="docs/tag.png" width="240" alt="Tagging a payment to John Otieno: category chips save in one tap">
+<img src="docs/settings.png" width="240" alt="Settings: seven sections in three groups, each with a short summary">
 <img src="docs/widget.png" width="186" alt="Home-screen widget: spent this month, payments to tag and money ready for Etica">
 </p>
 <p>
