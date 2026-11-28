@@ -89,7 +89,7 @@ final class PlanAlerts {
 
         NotificationChannel channel = new NotificationChannel(
                 CHANNEL_ID, "Ready to invest", NotificationManager.IMPORTANCE_DEFAULT);
-        channel.setDescription("Reminds you when your planned Etica contribution reaches its batch target");
+        channel.setDescription("Reminds you when money set aside is ready to invest");
         channel.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
         notifications.createNotificationChannel(channel);
         NotificationChannel currentChannel = notifications.getNotificationChannel(CHANNEL_ID);
@@ -104,8 +104,9 @@ final class PlanAlerts {
         String amount = Money.format(pending);
         long waiting = (now - since) / 86_400_000L;
         String title = !notified ? amount + " ready to invest" : amount + " is still waiting to be invested";
-        String text = !notified ? "Your Etica batch target is reached. Tap to invest with M-PESA."
-                : "Ready for " + (waiting <= 1 ? "a day" : waiting + " days") + ". Money in Etica earns from the next business day. Tap to invest.";
+        String fund = Accounts.current(context).name();
+        String text = !notified ? "Your " + fund + " batch target is reached. Tap to invest."
+                : "Ready for " + (waiting <= 1 ? "a day" : waiting + " days") + ". Money in " + fund + " earns from the next business day. Tap to invest.";
         Notification preview = new Notification.Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_stat_rill)
                 .setContentTitle("Rill savings update")

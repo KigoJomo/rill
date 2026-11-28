@@ -66,7 +66,7 @@ final class ReviewAlerts {
         long saving = SavingPlan.load(context).contribution(asExpense);
         String title = Money.format(entry.cents()) + (transfer ? " to " : " at ") + Names.pretty(entry.merchant());
         String question = saving > 0
-                ? "What was it for? Tag it to put " + Money.format(saving) + " toward Etica."
+                ? "What was it for? Tag it to put " + Money.format(saving) + " toward " + Accounts.current(context).name() + "."
                 : "What was it for?";
 
         Notification.Builder builder = new Notification.Builder(context, CHANNEL_ID)

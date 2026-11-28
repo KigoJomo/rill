@@ -16,7 +16,7 @@ import java.util.Set;
 
 /**
  * The home-screen widget: what you've spent this month, how many payments wait for a tag, and
- * what's ready for Etica, with one tap to tag or invest.
+ * what's ready to invest, with one tap to tag or invest.
  */
 public final class RillWidget extends AppWidgetProvider {
     static final String ACTION_TAG = "ke.kigo.rill.WIDGET_TAG";
@@ -67,10 +67,10 @@ public final class RillWidget extends AppWidgetProvider {
             views.setTextViewText(R.id.widget_saving, "Set a saving rule in Rill");
             views.setTextColor(R.id.widget_saving, 0xff8e8e93);
         } else if (investable) {
-            views.setTextViewText(R.id.widget_saving, Money.format(pending) + " ready for Etica");
+            views.setTextViewText(R.id.widget_saving, Money.format(pending) + " ready for " + Accounts.current(context).name());
             views.setTextColor(R.id.widget_saving, 0xff4fd18b);
         } else {
-            views.setTextViewText(R.id.widget_saving, Money.format(Math.max(0, target - pending)) + " to your next Etica batch");
+            views.setTextViewText(R.id.widget_saving, Money.format(Math.max(0, target - pending)) + " to your next " + Accounts.current(context).name() + " batch");
             views.setTextColor(R.id.widget_saving, 0xff8e8e93);
         }
         views.setOnClickPendingIntent(android.R.id.background, open(context, null, 0));

@@ -19,9 +19,9 @@ final class StatementCsv {
     private StatementCsv() {}
 
     static List<Entry> parse(String source, String csv) {
-        if (!"Equity".equals(source) && !"I&M".equals(source)
-                && !"SBM".equals(source) && !"KCB".equals(source)) {
-            throw invalid(1, "choose Equity, I&M, SBM or KCB");
+        if (source == null || source.isBlank() || source.length() > 30
+                || source.equalsIgnoreCase("M-PESA") || source.equalsIgnoreCase("Cash")) {
+            throw invalid(1, "choose the bank this statement is from");
         }
         if (csv == null) {
             throw invalid(1, "missing CSV data");

@@ -100,7 +100,7 @@ final class CheckInPopup {
         Entry asExpense = new Entry(entry.source(), entry.reference(), entry.time(), entry.merchant(),
                 entry.cents(), entry.feeCents(), "expense", entry.category());
         long saving = SavingPlan.load(context).contribution(asExpense);
-        TextView question = label(context, saving > 0 ? "What was it for? Tag it to put " + Money.format(saving) + " toward Etica."
+        TextView question = label(context, saving > 0 ? "What was it for? Tag it to put " + Money.format(saving) + " toward " + Accounts.current(context).name() + "."
                 : "What was it for?", 13, 0xffa1a1a6, regular);
         copy.addView(question);
         top.addView(copy, new LinearLayout.LayoutParams(0, -2, 1));

@@ -45,6 +45,6 @@ public final class ReviewActions extends BroadcastReceiver {
     static String message(Context context, Entry saved) {
         if (saved.kind().equals("transfer")) return "Kept as a transfer";
         long saving = SavingPlan.load(context).contribution(saved);
-        return "Saved as " + saved.category() + (saving > 0 ? " · " + Money.format(saving) + " to Etica" : "");
+        return "Saved as " + saved.category() + (saving > 0 ? " · " + Money.format(saving) + " to " + Accounts.current(context).name() : "");
     }
 }

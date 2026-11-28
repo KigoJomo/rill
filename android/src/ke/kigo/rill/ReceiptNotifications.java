@@ -75,11 +75,19 @@ public final class ReceiptNotifications extends NotificationListenerService {
         if (messages != null && messages.length > 0) {
             for (Notification.MessagingStyle.Message message :
                     Notification.MessagingStyle.Message.getMessagesFromBundleArray(messages)) {
-                if (message.getText() != null && recent(message.getTimestamp(), now)
-                        && isMpesaSender(message.getSenderPerson())) {
+                if (message.getText() == null || !recent(message.getTimestamp(), now)) continue;
+                if (isMpesaSender(message.getSenderPerson())) {
                     entries.addAll(ReceiptParser.parse(message.getText().toString()));
+                } else {
+                    Entry bank = BankParser.parse(message.getText().toString(), message.getTimestamp());
+                    if (bank != null) entries.add(bank);
                 }
             }
+        } else if (!isMpesa(extras.getCharSequence(Notification.EXTRA_TITLE))
+                && recent(notification.when > 0 ? notification.when : postTime, now)) {
+            CharSequence latest = extras.getCharSequence(Notification.EXTRA_TEXT);
+            Entry bank = latest == null ? null : BankParser.parse(latest.toString(), notification.when > 0 ? notification.when : postTime);
+            if (bank != null) entries.add(bank);
         } else if (isMpesa(extras.getCharSequence(Notification.EXTRA_TITLE))
                 && recent(notification.when > 0 ? notification.when : postTime, now)) {
             // In AOSP Messaging the regular text is the latest SMS; expanded text can include history.
@@ -143,6 +151,7 @@ public final class ReceiptNotifications extends NotificationListenerService {
             }
         }
         if (changed) {
+            ledger.markInvestments(Accounts.members(this));
             PlanAlerts.refresh(this);
             sendBroadcast(new Intent(ACTION_CHANGED).setPackage(getPackageName()));
         }

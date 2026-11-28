@@ -87,9 +87,6 @@ import java.util.stream.Collectors;
 
 public final class MainActivity extends Activity {
     private static final String ALL = "All";
-    private static final String[] ACCOUNTS = {"M-PESA", "Equity", "I&M", "SBM", "KCB", "Cash"};
-    private static final String[] BANKS = {"Equity", "I&M", "SBM", "KCB"};
-    private static final String[] MANUAL_ACCOUNTS = {"Cash", "Equity", "I&M", "SBM", "KCB"};
     private static final String[] MODES = {"Percentage", "Fixed amount", "Round-up"};
     private static final String[] TYPES = {"Expense", "Income", "Transfer", "Cash", "Reversal", "Investment"};
     private static final int IMPORT_REQUEST = 91;
@@ -97,7 +94,6 @@ public final class MainActivity extends Activity {
     private static final int EXPORT_REQUEST = 93;
     private static final int SMS_REQUEST = 94;
     private static final long MAX_INPUT_BYTES = 2_000_000;
-    private static final String PAYBILL = "4096483";
     private static final long PAYBILL_MAX_CENTS = 25_000_000;
     private static final String SOURCE = "https://github.com/KigoJomo/rill";
     private static final ZoneId NAIROBI = ZoneId.of("Africa/Nairobi");
@@ -212,7 +208,9 @@ public final class MainActivity extends Activity {
             prefs.edit().putString("categorizedFor", version()).apply();
             Context app = getApplicationContext();
             new Thread(() -> {
-                if (Ledger.open(app).autoCategorize() > 0) runOnUiThread(() -> { if (!isDestroyed()) render(true); });
+                Ledger books = Ledger.open(app);
+                int changed = books.markInvestments(Accounts.members(app)) + books.autoCategorize();
+                if (changed > 0) runOnUiThread(() -> { if (!isDestroyed()) render(true); });
             }, "categorize").start();
         }
         Updater.tidy(this);
@@ -589,7 +587,7 @@ public final class MainActivity extends Activity {
             clickable(banner, () -> startTagging(review), 28);
         }
 
-        sectionTitle("Etica savings", plan.active() ? "Details" : null, () -> { tab = 2; render(false); });
+        sectionTitle(fund() + " savings", plan.active() ? "Details" : null, () -> { tab = 2; render(false); });
         eticaStrip(entries, plan);
 
         sectionTitle("Recent transactions", entries.isEmpty() ? null : "See all", () -> { tab = 1; render(false); });
@@ -633,7 +631,7 @@ public final class MainActivity extends Activity {
         ready.setContentDescription(Money.format(pending) + " ready to invest");
         clickable(ready, () -> { tab = 2; render(false); }, 26);
         row.addView(ready, new LinearLayout.LayoutParams(width, dp(184)));
-        View invested = moneyCard(EMBER, confirmed, "invested in Etica",
+        View invested = moneyCard(EMBER, confirmed, "invested in " + fund(),
                 funding.size() == 1 ? "1 deposit" : funding.size() + " deposits",
                 settling > 0 ? Money.format(settling) + " settling" : "", -1);
         clickable(invested, () -> { tab = 2; render(false); }, 26);
@@ -667,7 +665,7 @@ public final class MainActivity extends Activity {
         top.addView(waves(0xe6ffffff), new LinearLayout.LayoutParams(dp(28), dp(28)));
         card.addView(top);
         gap(card, 8);
-        text(card, "Put a little toward Etica every time you pay, like 10% of a matatu fare. Rill adds it up and tells you when to invest.", 15, 0xddffffff, false);
+        text(card, "Put a little toward " + fund() + " every time you pay, like 10% of a matatu fare. Rill adds it up and tells you when to invest.", 15, 0xddffffff, false);
         return card;
     }
 
@@ -717,8 +715,13 @@ public final class MainActivity extends Activity {
     }
 
     private String memberLabel() {
-        String member = prefs.getString("member", "");
-        return member.isEmpty() ? "Etica MMF" : member;
+        Accounts.Platform platform = Accounts.current(this);
+        return platform.member().isEmpty() ? platform.name() : platform.member();
+    }
+
+    /** The investment platform the saving rule pays into, by name. */
+    private String fund() {
+        return Accounts.current(this).name();
     }
 
     private void reviewView(List<Entry> review, SavingPlan plan) {
@@ -762,7 +765,12 @@ public final class MainActivity extends Activity {
             strip.addView(chips);
             List<String> options = new ArrayList<>();
             options.add(ALL);
-            for (String account : ACCOUNTS) if (sources.contains(account)) options.add(account);
+            List<String> order = new ArrayList<>();
+            order.add("M-PESA");
+            order.addAll(Accounts.banks(this));
+            order.add("Cash");
+            for (String account : sources) if (!order.contains(account)) order.add(account);
+            for (String account : order) if (sources.contains(account)) options.add(account);
             for (String option : options) {
                 TextView chip = chip(option, option.equals(source));
                 chip.setOnClickListener(view -> { source = option; category = null; payee = null; limit = 60; render(true); });
@@ -901,7 +909,11 @@ public final class MainActivity extends Activity {
 
     private Flow flow(List<Entry> entries, SavingPlan plan) {
         long in = 0, out = 0, fees = 0, moved = 0, saved = 0;
+        Set<String> mpesa = new HashSet<>();
+        for (Entry entry : entries) if (entry.source().equals("M-PESA")) mpesa.add(entry.reference());
         for (Entry entry : entries) {
+            // A bank-to-M-PESA move shows up twice (bank alert and M-PESA receipt); count it once.
+            if (!entry.source().equals("M-PESA") && entry.kind().equals("transfer") && mpesa.contains(entry.reference())) continue;
             fees += entry.feeCents();
             saved += plan.contribution(entry);
             switch (entry.kind()) {
@@ -933,7 +945,7 @@ public final class MainActivity extends Activity {
         List<String> notes = new ArrayList<>();
         if (now.fees() > 0) notes.add(Money.format(now.fees()) + " in fees");
         if (now.moved() > 0) notes.add(Money.format(now.moved()) + " moved between accounts");
-        if (now.saved() > 0) notes.add(Money.format(now.saved()) + " to Etica");
+        if (now.saved() > 0) notes.add(Money.format(now.saved()) + " to " + fund());
         if (!notes.isEmpty()) text(card, String.join(" · ", notes), 13, p.muted(), false);
         if (before.out() > 0 && now.out() > 0) {
             long diff = now.out() - before.out();
@@ -1393,7 +1405,7 @@ public final class MainActivity extends Activity {
                         : "A popup lets you tag a payment in one tap, in any app.", "Allow",
                 () -> { if (!popupOn()) askPopup(); else askAlerts(); });
         step(card, 3, plan.active(), "Choose a saving rule",
-                "For example, put 10% of each payment toward Etica.", "Set up", () -> editPlan(plan));
+                "For example, put 10% of each payment toward " + fund() + ".", "Set up", () -> editPlan(plan));
         if (capture && alerts && !plan.active()) {
             TextView skip = text(card, "Not now", 15, p.muted(), false);
             skip.setPadding(dp(4), dp(10), dp(8), dp(4));
@@ -1436,8 +1448,8 @@ public final class MainActivity extends Activity {
         long pending = plan.pending(entries, funding);
         long target = plan.batch() * 100L;
         long minimum = SavingPlan.ETICA_MINIMUM * 100L;
-        String member = prefs.getString("member", "");
-        titleBar("Savings", "Etica KES Money Market Fund", null,
+        String member = Accounts.current(this).member();
+        titleBar("Savings", "Investing with " + fund(), this::choosePlatform, null,
                 glassButton(R.drawable.ic_add, "Record a deposit", () -> recordFunding(pending)));
 
         if (!plan.active()) {
@@ -1469,11 +1481,11 @@ public final class MainActivity extends Activity {
         if (plan.active()) {
             Set<String> applied = funding.stream().map(Ledger.Funding::reference).collect(Collectors.toSet());
             for (Entry receipt : entries) {
-                if (receipt.time() < plan.start() || !isEticaReceipt(receipt) || applied.contains(receipt.reference())) continue;
+                if (receipt.time() < plan.start() || !isPlatformReceipt(receipt) || applied.contains(receipt.reference())) continue;
                 LinearLayout card = card(content, p.warnBg(), 0);
                 LinearLayout.LayoutParams params = (LinearLayout.LayoutParams) card.getLayoutParams();
                 params.topMargin = dp(12);
-                text(card, "Etica payment found", 17, p.warn(), true);
+                text(card, fund() + " payment found", 17, p.warn(), true);
                 text(card, Money.format(receipt.cents()) + " on " + SHORT.format(Instant.ofEpochMilli(receipt.time()))
                         + " · " + receipt.reference(), 14, p.warn(), false);
                 gap(card, 12);
@@ -1505,14 +1517,22 @@ public final class MainActivity extends Activity {
                     value(SHORT.format(Instant.ofEpochMilli(plan.start()))), null);
         }
 
-        groupLabel("Your Etica account");
-        rowCard("PayBill", null, valueIcon(PAYBILL, R.drawable.ic_copy), () -> { copy("PayBill", PAYBILL); toast("PayBill " + PAYBILL + " copied"); });
-        rowCard("Member number", member.isEmpty() ? "On your Etica statement, with its suffix" : null,
+        Accounts.Platform platform = Accounts.current(this);
+        groupLabel("Your " + platform.name() + " account");
+        if (platform.byPayBill()) {
+            rowCard("PayBill", null, valueIcon(platform.paybill(), R.drawable.ic_copy),
+                    () -> { copy("PayBill", platform.paybill()); toast("PayBill " + platform.paybill() + " copied"); });
+        }
+        rowCard("Member number", member.isEmpty() ? "On your " + platform.name() + " statement, with any suffix" : null,
                 valueChevron(member.isEmpty() ? "Add" : member), this::editMember);
+        rowCard("Bank transfer details", platform.byBank() ? platform.bank() + " · " + platform.accountNumber()
+                        : "To invest from your bank instead of M-PESA", valueChevron(platform.byBank() ? "Edit" : "Add"),
+                () -> platformSheet(platform));
+        rowCard("Investment platform", null, valueChevron(platform.name()), this::choosePlatform);
 
         groupLabel("Deposits");
         if (funding.isEmpty()) {
-            emptyCard(content, "No deposits yet", "When M-PESA’s receipt for an Etica payment arrives, Rill offers to count it here.");
+            emptyCard(content, "No deposits yet", "When M-PESA’s receipt for a " + fund() + " payment arrives, Rill offers to count it here. Record bank transfers with +.");
         }
         for (Ledger.Funding deposit : funding) {
             TextView status = smallPill(deposit.confirmed() ? "Confirmed" : "Settling", false);
@@ -1580,6 +1600,8 @@ public final class MainActivity extends Activity {
         rowCard("Import a bank statement", null, valueChevron("CSV"), this::chooseBank);
         rowCard("Export transactions", null, valueChevron("CSV"), this::exportCsv);
         int rules = ledger.rules().size();
+        rowCard("Your banks", null, valueChevron(Integer.toString(Accounts.banks(this).size())), this::manageBanks);
+        rowCard("Investment platform", null, valueChevron(fund()), this::choosePlatform);
         int mine = CustomCategories.custom(this).size();
         rowCard("Categories", null, valueChevron(mine == 0 ? "Add your own" : mine + " of yours"), this::manageCategories);
         rowCard("Remembered payees", null, valueChevron(rules == 0 ? "None" : Integer.toString(rules)), this::manageRules);
@@ -1717,7 +1739,7 @@ public final class MainActivity extends Activity {
         text(categories, ambiguous ? "What was it for?" : "Category", ambiguous ? 18 : 14, ambiguous ? p.ink() : p.muted(), ambiguous)
                 .setPadding(dp(2), 0, 0, dp(2));
         if (saving > 0 && (ambiguous || entry.category().equals("Uncategorized"))) {
-            text(categories, "Tagging it puts " + Money.format(saving) + " toward Etica", 14, p.positive(), false).setPadding(dp(2), 0, 0, 0);
+            text(categories, "Tagging it puts " + Money.format(saving) + " toward " + fund(), 14, p.positive(), false).setPadding(dp(2), 0, 0, 0);
         }
         gap(categories, 10);
         Toggle remember = new Toggle(this, false, p.accent(), 0xff39393d);
@@ -2009,7 +2031,7 @@ public final class MainActivity extends Activity {
                 entry.cents(), entry.feeCents(), kind, category);
         long saving = SavingPlan.load(this).contribution(saved);
         String message = kind.equals("transfer") ? "Kept as a transfer"
-                : kind.equals("expense") ? category + (saving > 0 ? " · " + Money.format(saving) + " to Etica" : "")
+                : kind.equals("expense") ? category + (saving > 0 ? " · " + Money.format(saving) + " to " + fund() : "")
                 : "Saved as " + typeName(kind);
         Runnable undo = () -> {
             ledger.restoreTag(entry, wasReviewed);
@@ -2081,7 +2103,10 @@ public final class MainActivity extends Activity {
         EditText description = field(sheet.body, "Description", "", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
         description.setHint("e.g. Mama mboga");
         label(sheet.body, "Paid from");
-        sheet.body.addView(chips(MANUAL_ACCOUNTS, "Cash", choice -> account[0] = choice));
+        List<String> paidFrom = new ArrayList<>();
+        paidFrom.add("Cash");
+        paidFrom.addAll(Accounts.banks(this));
+        sheet.body.addView(chips(paidFrom.toArray(new String[0]), "Cash", choice -> account[0] = choice));
         gap(sheet.body, 12);
         label(sheet.body, "Date");
         TextView dateChip = chip(date[0].format(DAY_YEAR), false);
@@ -2128,7 +2153,7 @@ public final class MainActivity extends Activity {
 
     private void editPlan(SavingPlan current) {
         Sheet sheet = new Sheet("Saving rule");
-        text(sheet.body, "Every time you pay, Rill sets aside an amount for your Etica fund. You invest it in batches with M-PESA.", 14, p.muted(), false);
+        text(sheet.body, "Every time you pay, Rill sets aside an amount for " + fund() + ". You invest it in batches, by M-PESA or from your bank.", 14, p.muted(), false);
         gap(sheet.body, 14);
         String[] mode = {current.mode()};
         label(sheet.body, "Rule");
@@ -2204,7 +2229,7 @@ public final class MainActivity extends Activity {
             Integer v = whole(value, 1, mode[0].equals("Percentage") ? 100 : 100_000,
                     mode[0].equals("Percentage") ? "Enter 1 to 100" : "Enter 1 to 100,000");
             Integer c = whole(cap, 1, 100_000, "Enter 1 to 100,000");
-            Integer b = whole(batch, SavingPlan.ETICA_MINIMUM, 1_000_000, "Etica needs at least KSh 100");
+            Integer b = whole(batch, SavingPlan.ETICA_MINIMUM, 1_000_000, "Invest at least KSh 100");
             if (v == null || c == null || b == null) return;
             long start = current.active() ? current.start() : month.isChecked()
                     ? LocalDate.now(NAIROBI).withDayOfMonth(1).atStartOfDay(NAIROBI).toInstant().toEpochMilli()
@@ -2231,10 +2256,12 @@ public final class MainActivity extends Activity {
     }
 
     private void editMember() {
-        Sheet sheet = new Sheet("Etica member number");
-        text(sheet.body, "M-PESA asks for this as the account number when you pay Etica’s PayBill " + PAYBILL + ". Include the suffix exactly as Etica shows it.", 14, p.muted(), false);
+        Accounts.Platform platform = Accounts.current(this);
+        Sheet sheet = new Sheet(platform.name() + " member number");
+        text(sheet.body, (platform.byPayBill() ? "M-PESA asks for this as the account number when you pay PayBill " + platform.paybill() + ". " : "")
+                + "It’s also the reference for bank transfers. Include any suffix exactly as " + platform.name() + " shows it.", 14, p.muted(), false);
         gap(sheet.body, 10);
-        EditText member = field(sheet.body, null, prefs.getString("member", ""), InputType.TYPE_CLASS_TEXT
+        EditText member = field(sheet.body, null, platform.member(), InputType.TYPE_CLASS_TEXT
                 | InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         member.setHint("Member number");
         gap(sheet.body, 16);
@@ -2244,36 +2271,270 @@ public final class MainActivity extends Activity {
                 member.setError("Use letters, numbers and - / . _ only");
                 return;
             }
-            prefs.edit().putString("member", typed.toUpperCase(Locale.ROOT)).apply();
+            Accounts.put(this, platform.withMember(typed.toUpperCase(Locale.ROOT)));
+            ledger.markInvestments(Accounts.members(this));
             sheet.dialog.dismiss();
-            render(true);
+            refreshAfterChange();
         }), new LinearLayout.LayoutParams(-1, dp(50)));
         sheet.show();
         member.requestFocus();
     }
 
     private void invest(long cents) {
-        String member = prefs.getString("member", "");
+        Accounts.Platform platform = Accounts.current(this);
+        boolean[] byBank = {!platform.byPayBill() && platform.byBank()};
         Sheet sheet = new Sheet("Invest " + Money.format(cents));
-        text(sheet.body, "In M-PESA, choose Lipa na M-PESA › Pay Bill and enter these details. Check them on the confirmation screen before you enter your PIN.", 14, p.muted(), false);
+        text(sheet.body, "Into " + platform.name() + ". Choose how you’ll pay.", 14, p.muted(), false);
         gap(sheet.body, 12);
-        copyRow(sheet.body, "Business number", PAYBILL, PAYBILL);
-        if (member.isEmpty()) {
-            LinearLayout missing = card(sheet.body, p.warnBg(), 0);
-            text(missing, "Add your Etica member number", 15, p.warn(), true);
-            text(missing, "It’s the account number for this payment.", 13, p.warn(), false);
+        LinearLayout route = column();
+        Runnable[] draw = new Runnable[1];
+        sheet.body.addView(segmented(new String[]{"M-PESA PayBill", "Bank transfer"}, byBank[0] ? 1 : 0, index -> {
+            byBank[0] = index == 1;
+            draw[0].run();
+        }));
+        gap(sheet.body, 14);
+        sheet.body.addView(route);
+        draw[0] = () -> {
+            route.removeAllViews();
+            // Rebuild the segmented control's state by redrawing it alongside the route.
+            ViewGroup parent = (ViewGroup) route.getParent();
+            int at = parent.indexOfChild(route) - 2;
+            parent.removeViewAt(at);
+            parent.addView(segmented(new String[]{"M-PESA PayBill", "Bank transfer"}, byBank[0] ? 1 : 0, index -> {
+                byBank[0] = index == 1;
+                draw[0].run();
+            }), at);
+            if (!byBank[0]) investByPayBill(route, sheet, platform, cents);
+            else investByBank(route, sheet, platform, cents);
+        };
+        if (!byBank[0]) investByPayBill(route, sheet, platform, cents);
+        else investByBank(route, sheet, platform, cents);
+        sheet.show();
+    }
+
+    private void investByPayBill(LinearLayout route, Sheet sheet, Accounts.Platform platform, long cents) {
+        if (!platform.byPayBill()) {
+            text(route, platform.name() + " has no PayBill number saved. Add one, or pay by bank transfer.", 15, p.muted(), false);
+            gap(route, 12);
+            route.addView(pillButton("Add PayBill details", true, () -> { sheet.dialog.dismiss(); platformSheet(platform); }),
+                    new LinearLayout.LayoutParams(-1, dp(50)));
+            return;
+        }
+        text(route, "In M-PESA, choose Lipa na M-PESA › Pay Bill and enter these. Check them on the confirmation screen before your PIN.", 14, p.muted(), false);
+        gap(route, 12);
+        copyRow(route, "Business number", platform.paybill(), platform.paybill());
+        memberRow(route, sheet, platform, "Account number");
+        copyRow(route, "Amount", Money.format(cents), BigDecimal.valueOf(cents, 2).stripTrailingZeros().toPlainString());
+        gap(route, 14);
+        route.addView(pillButton("Open M-PESA", true, this::openMpesa), new LinearLayout.LayoutParams(-1, dp(50)));
+        platformAppButton(route, platform);
+        gap(route, 10);
+        text(route, "When M-PESA’s receipt arrives, Rill offers to count it toward your plan.", 13, p.muted(), false);
+    }
+
+    private void investByBank(LinearLayout route, Sheet sheet, Accounts.Platform platform, long cents) {
+        if (!platform.byBank()) {
+            text(route, "To invest from your bank, " + platform.name() + " gives you a collection account: its bank, account name and number. "
+                    + "Find them on " + platform.name() + "’s website, app or statement, or ask their support, then save them here once.", 15, p.muted(), false);
+            gap(route, 12);
+            route.addView(pillButton("Add bank details", true, () -> { sheet.dialog.dismiss(); platformSheet(platform); }),
+                    new LinearLayout.LayoutParams(-1, dp(50)));
+            return;
+        }
+        text(route, "In your bank’s app, send money to this account. PesaLink or a same-bank transfer arrives within minutes; EFT can take a day or two. "
+                + "Put your member number as the reference so " + platform.name() + " knows it’s yours.", 14, p.muted(), false);
+        gap(route, 12);
+        copyRow(route, "Bank", platform.bank(), platform.bank());
+        if (!platform.accountName().isEmpty()) copyRow(route, "Account name", platform.accountName(), platform.accountName());
+        copyRow(route, "Account number", platform.accountNumber(), platform.accountNumber());
+        memberRow(route, sheet, platform, "Reference");
+        copyRow(route, "Amount", Money.format(cents), BigDecimal.valueOf(cents, 2).stripTrailingZeros().toPlainString());
+        gap(route, 14);
+        long pending = cents;
+        route.addView(pillButton("I’ve sent it · Record deposit", true, () -> { sheet.dialog.dismiss(); recordFunding(pending); }),
+                new LinearLayout.LayoutParams(-1, dp(50)));
+        platformAppButton(route, platform);
+        gap(route, 10);
+        text(route, "Bank transfers don’t send Rill a receipt, so record the deposit once it’s gone. Your bank’s reference is the code to use.", 13, p.muted(), false);
+    }
+
+    private void memberRow(LinearLayout route, Sheet sheet, Accounts.Platform platform, String label) {
+        if (platform.member().isEmpty()) {
+            LinearLayout missing = card(route, p.warnBg(), 0);
+            text(missing, "Add your " + platform.name() + " member number", 15, p.warn(), true);
+            text(missing, "It’s the " + label.toLowerCase(Locale.ROOT) + " for this payment.", 13, p.warn(), false);
             clickable(missing, () -> { sheet.dialog.dismiss(); editMember(); });
         } else {
-            copyRow(sheet.body, "Account number", member, member);
+            copyRow(route, label, platform.member(), platform.member());
         }
-        copyRow(sheet.body, "Amount", Money.format(cents), BigDecimal.valueOf(cents, 2).stripTrailingZeros().toPlainString());
-        gap(sheet.body, 16);
-        sheet.body.addView(pillButton("Open M-PESA", true, this::openMpesa), new LinearLayout.LayoutParams(-1, dp(50)));
-        gap(sheet.body, 8);
-        sheet.body.addView(pillButton("Open Etica", false, () -> openApp("com.eticacap.clients", "https://clients.eticacap.com/")),
-                new LinearLayout.LayoutParams(-1, dp(50)));
+    }
+
+    private void platformAppButton(LinearLayout route, Accounts.Platform platform) {
+        if (platform.app().isEmpty() && platform.site().isEmpty()) return;
+        gap(route, 8);
+        route.addView(pillButton("Open " + platform.name(), false, () -> {
+            if (!platform.app().isEmpty()) openApp(platform.app(), platform.site().isEmpty() ? "https://www.google.com/search?q=" + Uri.encode(platform.name()) : platform.site());
+            else openUrl(platform.site());
+        }), new LinearLayout.LayoutParams(-1, dp(50)));
+    }
+
+    // ---------------------------------------------------------------- banks and platforms
+
+    private void choosePlatform() {
+        List<Accounts.Platform> all = Accounts.platforms(this);
+        String current = Accounts.current(this).id();
+        Sheet sheet = new Sheet("Investment platform");
+        text(sheet.body, "Where your saving rule’s money goes. Deposits you’ve recorded stay as they are.", 14, p.muted(), false);
         gap(sheet.body, 10);
-        text(sheet.body, "When M-PESA’s receipt arrives, Rill offers to count it toward your plan. If it doesn’t, use Record under Deposits.", 13, p.muted(), false);
+        for (Accounts.Platform platform : all) {
+            LinearLayout row = new LinearLayout(this);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(4), dp(12), dp(4), dp(12));
+            LinearLayout copy = column();
+            text(copy, platform.name(), 16, p.ink(), platform.id().equals(current));
+            List<String> ways = new ArrayList<>();
+            if (platform.byPayBill()) ways.add("PayBill " + platform.paybill());
+            if (platform.byBank()) ways.add(platform.bank() + " transfer");
+            text(copy, ways.isEmpty() ? "No payment details yet" : String.join(" · ", ways), 13, p.muted(), false);
+            row.addView(copy, new LinearLayout.LayoutParams(0, -2, 1));
+            if (platform.id().equals(current)) {
+                TextView tick = text(null, "✓", 18, p.positive(), true);
+                tick.setPadding(dp(8), 0, dp(10), 0);
+                row.addView(tick);
+            }
+            TextView edit = smallPill("Edit", false);
+            edit.setOnClickListener(view -> { sheet.dialog.dismiss(); platformSheet(platform); });
+            row.addView(edit);
+            clickable(row, () -> {
+                buzz(row, HapticFeedbackConstants.CLOCK_TICK);
+                Accounts.setCurrent(this, platform.id());
+                sheet.dialog.dismiss();
+                refreshAfterChange();
+                toast("Investing with " + platform.name());
+            }, 16);
+            sheet.body.addView(row);
+        }
+        gap(sheet.body, 10);
+        sheet.body.addView(pillButton("Add a platform", true, () -> { sheet.dialog.dismiss(); platformSheet(null); }),
+                new LinearLayout.LayoutParams(-1, dp(52)));
+        sheet.show();
+    }
+
+    /** Add or edit an investment platform: name, PayBill route and bank route. */
+    private void platformSheet(Accounts.Platform editing) {
+        Sheet sheet = new Sheet(editing == null ? "Add a platform" : editing.name());
+        text(sheet.body, "Copy these from the platform’s website, app or statement. Leave a route empty if you don’t use it.", 14, p.muted(), false);
+        gap(sheet.body, 12);
+        int text = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS;
+        int code = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS;
+        EditText name = field(sheet.body, "Name", editing == null ? "" : editing.name(), text);
+        name.setHint("e.g. CIC Money Market Fund");
+        EditText member = field(sheet.body, "Your member or account number", editing == null ? "" : editing.member(), code);
+        label(sheet.body, "M-PESA");
+        EditText paybill = field(sheet.body, null, editing == null ? "" : editing.paybill(), InputType.TYPE_CLASS_NUMBER);
+        paybill.setHint("PayBill number");
+        label(sheet.body, "Bank transfer");
+        EditText bank = field(sheet.body, null, editing == null ? "" : editing.bank(), text);
+        bank.setHint("Bank, e.g. Stanbic");
+        EditText accountName = field(sheet.body, null, editing == null ? "" : editing.accountName(), text);
+        accountName.setHint("Account name");
+        EditText accountNumber = field(sheet.body, null, editing == null ? "" : editing.accountNumber(), code);
+        accountNumber.setHint("Account number");
+        gap(sheet.body, 8);
+        sheet.body.addView(pillButton("Save", true, () -> {
+            String n = name.getText().toString().strip();
+            if (n.isEmpty() || n.length() > 30) { name.setError("Give it a short name"); return; }
+            String bill = paybill.getText().toString().strip();
+            if (!bill.isEmpty() && !bill.matches("\\d{5,7}")) { paybill.setError("PayBill numbers are 5 to 7 digits"); return; }
+            String m = member.getText().toString().strip().toUpperCase(Locale.ROOT);
+            if (!m.isEmpty() && !m.matches("[A-Z0-9][A-Z0-9/._-]{1,31}")) { member.setError("Use letters, numbers and - / . _ only"); return; }
+            String b = bank.getText().toString().strip();
+            String number = accountNumber.getText().toString().strip().replace(" ", "");
+            if (b.isEmpty() != number.isEmpty()) {
+                (b.isEmpty() ? bank : accountNumber).setError("Bank and account number go together");
+                return;
+            }
+            Accounts.Platform saved = new Accounts.Platform(editing == null ? Accounts.newId(n) : editing.id(), n, bill, m, b,
+                    accountName.getText().toString().strip(), number,
+                    editing == null ? "" : editing.app(), editing == null ? "" : editing.site());
+            Accounts.put(this, saved);
+            if (editing == null) Accounts.setCurrent(this, saved.id());
+            ledger.markInvestments(Accounts.members(this));
+            sheet.dialog.dismiss();
+            refreshAfterChange();
+            toast(editing == null ? "Investing with " + n : "Saved");
+        }), new LinearLayout.LayoutParams(-1, dp(52)));
+        if (editing != null && Accounts.platforms(this).size() > 1) {
+            gap(sheet.body, 8);
+            TextView delete = dangerButton("Remove " + editing.name());
+            delete.setOnClickListener(view -> {
+                sheet.dialog.dismiss();
+                confirmSheet("Remove " + editing.name() + "?", "Recorded deposits and transactions stay. Only the saved details go.",
+                        "Remove", true, () -> { Accounts.remove(this, editing.id()); refreshAfterChange(); });
+            });
+            sheet.body.addView(delete, new LinearLayout.LayoutParams(-1, dp(52)));
+        }
+        sheet.show();
+    }
+
+    private void manageBanks() {
+        Sheet sheet = new Sheet("Your banks");
+        text(sheet.body, "Banks you use. They appear when you add a transaction, import a statement or filter Analytics. "
+                + "Rill reads M-PESA transfer alerts from Equity, I&M, SBM and KCB.", 14, p.muted(), false);
+        gap(sheet.body, 10);
+        List<String> banks = new ArrayList<>(Accounts.banks(this));
+        LinearLayout list = column();
+        Runnable[] draw = new Runnable[1];
+        draw[0] = () -> {
+            list.removeAllViews();
+            for (String bank : banks) {
+                LinearLayout row = new LinearLayout(this);
+                row.setGravity(Gravity.CENTER_VERTICAL);
+                row.setPadding(dp(4), dp(10), 0, dp(10));
+                ImageView icon = new ImageView(this);
+                icon.setImageResource(R.drawable.ic_bank);
+                icon.setImageTintList(ColorStateList.valueOf(p.muted()));
+                LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(dp(20), dp(20));
+                iconParams.setMarginEnd(dp(14));
+                row.addView(icon, iconParams);
+                row.addView(text(null, bank, 16, p.ink(), false), new LinearLayout.LayoutParams(0, -2, 1));
+                TextView remove = smallPill("Remove", false);
+                remove.setOnClickListener(view -> {
+                    buzz(view, HapticFeedbackConstants.CLOCK_TICK);
+                    banks.remove(bank);
+                    Accounts.setBanks(this, banks);
+                    draw[0].run();
+                });
+                row.addView(remove);
+                list.addView(row);
+            }
+        };
+        draw[0].run();
+        sheet.body.addView(list);
+        gap(sheet.body, 10);
+        LinearLayout add = new LinearLayout(this);
+        add.setGravity(Gravity.CENTER_VERTICAL);
+        EditText name = field(null, null, "", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
+        name.setHint("Add a bank, e.g. NCBA");
+        LinearLayout.LayoutParams nameParams = new LinearLayout.LayoutParams(0, -2, 1);
+        name.setLayoutParams(nameParams);
+        add.addView(name, nameParams);
+        TextView plus = smallPill("Add", true);
+        plus.setOnClickListener(view -> {
+            String typed = name.getText().toString().strip();
+            String problem = Accounts.bankProblem(this, typed);
+            if (problem != null) { name.setError(problem); return; }
+            banks.add(typed);
+            Accounts.setBanks(this, banks);
+            name.setText("");
+            buzz(view, HapticFeedbackConstants.CONFIRM);
+            draw[0].run();
+        });
+        LinearLayout.LayoutParams plusParams = new LinearLayout.LayoutParams(-2, -2);
+        plusParams.setMarginStart(dp(10));
+        add.addView(plus, plusParams);
+        sheet.body.addView(add);
+        sheet.dialog.setOnDismissListener(d -> render(true));
         sheet.show();
     }
 
@@ -2301,7 +2562,7 @@ public final class MainActivity extends Activity {
 
     private void recordFunding(long pending) {
         Sheet sheet = new Sheet("Record a deposit");
-        text(sheet.body, "For a payment to Etica you’ve already made. It comes off what’s ready to invest.", 14, p.muted(), false);
+        text(sheet.body, "For a payment to " + fund() + " you’ve already made, by M-PESA or from your bank. It comes off what’s ready to invest.", 14, p.muted(), false);
         gap(sheet.body, 10);
         EditText amount = field(sheet.body, "Amount paid (KSh)",
                 pending >= 10_000 ? Long.toString(Math.min(pending, PAYBILL_MAX_CENTS) / 100) : "",
@@ -2309,7 +2570,7 @@ public final class MainActivity extends Activity {
         EditText reference = field(sheet.body, "M-PESA code or bank reference", "",
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         CheckBox confirmed = new CheckBox(this);
-        confirmed.setText("It already shows in my Etica account");
+        confirmed.setText("It already shows in my " + fund() + " account");
         confirmed.setTextColor(p.ink());
         confirmed.setTextSize(14);
         confirmed.setPadding(dp(4), dp(8), 0, dp(8));
@@ -2343,15 +2604,15 @@ public final class MainActivity extends Activity {
 
     private void showDeposit(Ledger.Funding deposit) {
         Sheet sheet = new Sheet(Money.format(deposit.cents()));
-        text(sheet.body, deposit.confirmed() ? "Confirmed in your Etica account."
-                : "Waiting to show in your Etica account. Etica invests deposits on the next business day.", 15, p.muted(), false);
+        text(sheet.body, deposit.confirmed() ? "Confirmed in your " + fund() + " account."
+                : "Waiting to show in your " + fund() + " account. Funds usually invest deposits on the next business day.", 15, p.muted(), false);
         gap(sheet.body, 12);
         LinearLayout facts = card(sheet.body, p.surfaceAlt(), 0);
         if (deposit.reference() != null) text(facts, "Reference  " + deposit.reference(), 15, p.ink(), false);
         text(facts, FULL.format(Instant.ofEpochMilli(deposit.time())), 15, p.ink(), false);
         gap(sheet.body, 8);
         if (!deposit.confirmed()) {
-            sheet.body.addView(pillButton("It shows in Etica now", true, () -> {
+            sheet.body.addView(pillButton("It shows in " + fund() + " now", true, () -> {
                 sheet.dialog.dismiss();
                 ledger.confirmFunding(deposit.id());
                 refreshAfterChange();
@@ -2364,7 +2625,7 @@ public final class MainActivity extends Activity {
             sheet.dialog.dismiss();
             ledger.removeFunding(deposit.id());
             refreshAfterChange();
-            snack("Deposit record deleted. Etica isn’t affected.", "Undo", () -> {
+            snack("Deposit record deleted. " + fund() + " isn’t affected.", "Undo", () -> {
                 ledger.fund(deposit.cents(), deposit.time(), deposit.reference() == null ? "R" + deposit.time() : deposit.reference(), deposit.confirmed());
                 refreshAfterChange();
             });
@@ -2373,19 +2634,24 @@ public final class MainActivity extends Activity {
         sheet.show();
     }
 
-    private static boolean isEticaReceipt(Entry entry) {
+    /** An M-PESA payment into the investment platform: by its PayBill name or your member number. */
+    private boolean isPlatformReceipt(Entry entry) {
+        if (!entry.source().equals("M-PESA") || entry.cents() < SavingPlan.ETICA_MINIMUM * 100L) return false;
+        if (!entry.kind().equals("investment")) return false;
         String merchant = Categories.key(entry.merchant());
-        return entry.source().equals("M-PESA") && entry.kind().equals("investment")
-                && entry.cents() >= SavingPlan.ETICA_MINIMUM * 100L
-                && (merchant.equals("etica") || merchant.startsWith("etica "));
+        Accounts.Platform platform = Accounts.current(this);
+        String name = Categories.key(platform.name());
+        String member = platform.member().toLowerCase(Locale.ROOT);
+        return merchant.equals(name) || merchant.startsWith(name + " ")
+                || (!member.isEmpty() && merchant.endsWith(member));
     }
 
     private void applyCapturedPayment(Entry receipt) {
         confirmSheet("Count " + Money.format(receipt.cents()) + " toward your plan?",
-                "Do this if the payment went to your own Etica member account. It comes off what’s ready to invest while Etica settles it.",
+                "Do this if the payment went to your own " + fund() + " account. It comes off what’s ready to invest while it settles.",
                 "Count it", false, () -> {
                     Entry current = ledger.find(receipt.source(), receipt.reference());
-                    if (current != null && isEticaReceipt(current)) {
+                    if (current != null && isPlatformReceipt(current)) {
                         ledger.fund(current.cents(), current.time(), current.reference(), false);
                         snack("Counted toward your plan", null, null);
                     } else {
@@ -2503,6 +2769,7 @@ public final class MainActivity extends Activity {
             }
             Ledger books = Ledger.open(app);
             int added = books.add(result.entries());
+            books.markInvestments(Accounts.members(app));
             int categorized = books.autoCategorize();
             PlanAlerts.refresh(app);
             Set<String> reviewed = books.reviewed();
@@ -2562,6 +2829,10 @@ public final class MainActivity extends Activity {
             String text = input.getText().toString();
             if (text.length() > MAX_INPUT_BYTES) { input.setError("Paste fewer messages at once"); return; }
             List<Entry> entries = ReceiptParser.parse(text);
+            for (String line : text.split("\\n\\s*\\n|\\r?\\n(?=[A-Z0-9]{8,})")) {
+                Entry bank = BankParser.parse(line, System.currentTimeMillis());
+                if (bank != null) entries.add(bank);
+            }
             if (entries.isEmpty()) { input.setError("No M-PESA confirmation with an amount and date found"); return; }
             sheet.dialog.dismiss();
             importEntries(entries);
@@ -2571,11 +2842,13 @@ public final class MainActivity extends Activity {
     }
 
     private void chooseBank() {
-        int[] icons = new int[BANKS.length];
+        String[] banks = Accounts.banks(this).toArray(new String[0]);
+        if (banks.length == 0) { toast("Add your banks in Settings first"); manageBanks(); return; }
+        int[] icons = new int[banks.length];
         Arrays.fill(icons, R.drawable.ic_bank);
-        menuSheet("Which bank is the statement from?", BANKS, null, icons, index -> {
-            bankImport = BANKS[index];
-            confirmSheet(BANKS[index] + " statement",
+        menuSheet("Which bank is the statement from?", banks, null, icons, index -> {
+            bankImport = banks[index];
+            confirmSheet(banks[index] + " statement",
                     "Choose a CSV with these columns:\n\ndate, reference, description, amount, kind, fee\n\nDates as 2026-11-27. Money out is negative. kind and fee are optional. The README on GitHub has an example.",
                     "Choose file", false, () -> {
                         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
@@ -2657,6 +2930,7 @@ public final class MainActivity extends Activity {
 
     private void importEntries(List<Entry> entries) {
         int added = ledger.add(entries);
+        ledger.markInvestments(Accounts.members(this));
         int skipped = entries.size() - added;
         toast(added == 0 ? "Already in Rill" : "Added " + added + (skipped > 0 ? " · " + skipped + " already in Rill" : ""));
         PlanAlerts.refresh(this);

@@ -67,6 +67,10 @@ final class Ledger extends SQLiteOpenHelper {
                 added++;
                 if (entry.source().equals("M-PESA")) applyFullReversal(db, entry);
             }
+            // A bank alert and M-PESA's receipt for the same money share the M-PESA reference: the
+            // money moved between your own accounts, so it's a transfer on both sides, not income.
+            db.execSQL("UPDATE entries SET kind = 'transfer', category = 'Other' WHERE source = 'M-PESA' AND kind = 'income' "
+                    + "AND reference IN (SELECT reference FROM entries WHERE source != 'M-PESA' AND kind = 'transfer')");
             db.setTransactionSuccessful();
         } finally {
             db.endTransaction();
@@ -242,7 +246,25 @@ final class Ledger extends SQLiteOpenHelper {
         return changed;
     }
 
-    /** How many expenses use each category. */
+    /**
+     * Payments to an investment platform's PayBill carry your member number as the account, so they
+     * read as "<payee> · <member>". Those are investments, not spending. Returns how many changed.
+     */
+    int markInvestments(List<String> members) {
+        int changed = 0;
+        for (String member : members) {
+            ContentValues row = new ContentValues();
+            row.put("kind", "investment");
+            row.put("category", "Other");
+            row.put("reviewed", 1);
+            changed += getWritableDatabase().update("entries", row,
+                    "source = 'M-PESA' AND kind IN ('expense', 'transfer') AND (UPPER(merchant) LIKE ? OR UPPER(merchant) = ?)",
+                    new String[]{"% · " + member, "ACCOUNT " + member});
+        }
+        return changed;
+    }
+
+        /** How many expenses use each category. */
     Map<String, Integer> categoryUsage() {
         Map<String, Integer> usage = new HashMap<>();
         try (Cursor rows = getReadableDatabase().rawQuery(
