@@ -14,6 +14,15 @@ if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
     exit 1
 fi
 
+notes="${RELEASE_NOTES:-Bug fixes and small improvements.}"
+# The update sheet shows a one-line summary and up to four points, so keep notes that short.
+bullets=$(printf '%s\n' "$notes" | grep -c '^- ' || true)
+long=$(printf '%s\n' "$notes" | awk 'length > 110' | head -1)
+if (( bullets > 4 )) || [[ -n "$long" ]]; then
+    printf 'Release notes are too long for the update sheet: use a one-line summary and up to 4 points under 110 characters.\n' >&2
+    exit 1
+fi
+
 ./test-core
 RILL_RELEASE=1 ./build-apk
 apk="dist/rill-$version.apk"
@@ -21,6 +30,5 @@ apk="dist/rill-$version.apk"
 
 git tag -a "$tag" -m "Rill $version"
 git push origin HEAD "$tag"
-notes="${RELEASE_NOTES:-Download rill-$version.apk on your phone and open it to install. Installing over an earlier version keeps your data.}"
 gh release create "$tag" "$apk" "$apk.sha256" --title "Rill $version" --notes "$notes"
 printf 'Released %s\n' "$tag"

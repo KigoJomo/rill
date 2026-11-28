@@ -86,7 +86,7 @@ ANDROID_SDK_ROOT=/path/to/android-sdk ./build-apk
 
 The APK lands in `dist/rill-<version>.apk`. The first build creates a signing key in `~/.local/share/rill-signing` (override with `RILL_SIGNING_DIR`). Back it up. Android only installs an update over an existing install when it's signed with the same key.
 
-To publish a release, bump `android:versionCode` and `android:versionName` in `android/AndroidManifest.xml`, commit, then run `./release`. It tests, builds, tags `v<version>` and uploads the APK to GitHub Releases.
+To publish a release, bump `android:versionCode` and `android:versionName` in `android/AndroidManifest.xml`, commit, then run `./release`. Pass `RELEASE_NOTES` as a one-line summary and up to four short `- ` points: that's what the in-app update sheet shows, and `./release` refuses longer notes. It tests, builds, tags `v<version>` and uploads the APK to GitHub Releases.
 
 ## License
 

@@ -46,8 +46,11 @@ final class Glass extends FrameLayout {
                 float2 halfSize = size * 0.5;
                 float2 p = coord - origin - halfSize;
                 float d = box(p, halfSize, radius);
-                if (d > 0.0) {
-                    return content.eval(coord);
+                // The shader cuts its own rounded shape, with a one-pixel soft edge. Phones render
+                // effects in their own layer and may ignore a clip, so nothing outside may show.
+                float coverage = clamp(0.5 - d, 0.0, 1.0);
+                if (coverage <= 0.0) {
+                    return half4(0.0);
                 }
                 float edge = clamp(1.0 + d / bezel, 0.0, 1.0);
                 float bend = edge * edge * edge * strength;
@@ -67,7 +70,8 @@ final class Glass extends FrameLayout {
                 float key = max(dot(n, float2(-0.7071, -0.7071)), 0.0);
                 float fill = max(dot(n, float2(0.7071, 0.7071)), 0.0);
                 colour.rgb += half3(rim * (0.30 * key + 0.12 * fill));
-                return colour;
+                colour.a = 1.0;
+                return colour * half(coverage);
             }
             """;
 
@@ -148,7 +152,6 @@ final class Glass extends FrameLayout {
             backdrop.draw(recording);
             node.endRecording();
             canvas.save();
-            canvas.clipPath(shape);
             canvas.translate(-margin, -margin);
             canvas.drawRenderNode(node);
             canvas.restore();

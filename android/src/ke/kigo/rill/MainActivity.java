@@ -260,21 +260,47 @@ public final class MainActivity extends Activity {
         Updater.Ready ready = Updater.ready(this);
         if (ready == null || (updateOffered && !force)) return;
         updateOffered = true;
-        Sheet sheet = new Sheet("Rill " + ready.version() + " is ready");
-        text(sheet.body, "Downloaded and checked: it’s signed by the same developer as the Rill you have. Your data stays when you update.", 14, p.muted(), false);
-        String notes = ready.notes().replaceAll("(?m)^#+\\s*", "").trim();
-        if (!notes.isEmpty()) {
-            gap(sheet.body, 12);
-            LinearLayout box = card(sheet.body, p.surfaceAlt(), 0);
-            TextView body = text(box, notes, 14, p.ink(), false);
-            body.setMaxLines(14);
-            body.setEllipsize(TextUtils.TruncateAt.END);
+        Sheet sheet = new Sheet("What’s new in " + ready.version());
+        ReleaseNotes.Notes notes = ReleaseNotes.parse(ready.notes());
+        if (notes.summary() != null) text(sheet.body, notes.summary(), 17, p.ink(), false);
+        if (!notes.points().isEmpty()) {
+            gap(sheet.body, 6);
+            for (String point : notes.points()) {
+                LinearLayout row = new LinearLayout(this);
+                row.setPadding(dp(2), dp(9), 0, dp(9));
+                View dot = new View(this);
+                dot.setBackground(oval(0xff6ea8ff));
+                LinearLayout.LayoutParams dotParams = new LinearLayout.LayoutParams(dp(7), dp(7));
+                dotParams.topMargin = dp(8);
+                dotParams.setMarginEnd(dp(14));
+                row.addView(dot, dotParams);
+                TextView line = text(null, point, 15, p.ink(), false);
+                line.setMaxLines(3);
+                line.setEllipsize(TextUtils.TruncateAt.END);
+                row.addView(line, new LinearLayout.LayoutParams(0, -2, 1));
+                sheet.body.addView(row);
+            }
+        }
+        if (notes.more()) {
+            LinearLayout link = new LinearLayout(this);
+            link.setGravity(Gravity.CENTER_VERTICAL);
+            link.setPadding(dp(2), dp(8), dp(8), dp(8));
+            link.addView(text(null, "See everything that changed", 14, 0xff6ea8ff, false));
+            ImageView arrow = new ImageView(this);
+            arrow.setImageResource(R.drawable.ic_chevron_right);
+            arrow.setImageTintList(ColorStateList.valueOf(0xff6ea8ff));
+            link.addView(arrow, new LinearLayout.LayoutParams(dp(16), dp(16)));
+            clickable(link, () -> openUrl(SOURCE + "/releases/tag/v" + ready.version()), 12);
+            sheet.body.addView(link, new LinearLayout.LayoutParams(-2, -2));
         }
         gap(sheet.body, 14);
         sheet.body.addView(pillButton("Install update", true, () -> { sheet.dialog.dismiss(); startInstall(ready); }),
                 new LinearLayout.LayoutParams(-1, dp(52)));
         gap(sheet.body, 8);
         sheet.body.addView(pillButton("Later", false, sheet.dialog::dismiss), new LinearLayout.LayoutParams(-1, dp(52)));
+        TextView safe = text(sheet.body, "✓  Checked: it’s really Rill. Your data stays.", 13, p.muted(), false);
+        safe.setGravity(Gravity.CENTER);
+        safe.setPadding(0, dp(14), 0, 0);
         sheet.show();
     }
 
