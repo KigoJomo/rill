@@ -14,21 +14,36 @@ record Palette(boolean dark, int bg, int surface, int surfaceAlt, int ink, int m
         return DARK;
     }
 
-    /** A stable, vivid colour per category, shared by the donut, legend and avatars. */
+    /** A stable, vivid colour per category, shared by the donut, lists and avatars. */
     int tint(String category) {
         return switch (category) {
             case "Groceries" -> 0xffe8669c;
             case "Dining" -> 0xfff7a33b;
             case "Transport" -> 0xff36c2e3;
+            case "Fuel" -> 0xff2fa7c9;
+            case "Rent" -> 0xffc79bff;
             case "Bills" -> 0xff8c6cf0;
-            case "Shopping" -> 0xff5b7bf5;
-            case "Health" -> 0xffff6b6b;
             case "Airtime" -> 0xff3fd0b6;
-            case "Entertainment" -> 0xffb7a3ff;
+            case "Shopping" -> 0xff5b7bf5;
+            case "Household" -> 0xffd6a46b;
+            case "Clothing" -> 0xffff8fb8;
+            case "Health" -> 0xffff6b6b;
+            case "Personal care" -> 0xfff0a8d8;
             case "Education" -> 0xfff5d04f;
             case "Family" -> 0xffa6e35f;
+            case "Giving" -> 0xffffc46b;
+            case "Entertainment" -> 0xffb7a3ff;
+            case "Subscriptions" -> 0xff7fd6ff;
+            case "Travel" -> 0xff4fd18b;
+            case "Loans" -> 0xffff9d6e;
+            case "Betting" -> 0xffe05a5a;
+            case "Business" -> 0xff9fb8d8;
             case "Uncategorized" -> 0xff6e6e73;
-            default -> 0xff9aa5b1;
+            case "Other" -> 0xff9aa5b1;
+            default -> {
+                Integer chosen = CustomCategories.customColor(category);
+                yield chosen != null ? chosen : Categories.SWATCHES[Math.floorMod(category.hashCode(), Categories.SWATCHES.length)];
+            }
         };
     }
 

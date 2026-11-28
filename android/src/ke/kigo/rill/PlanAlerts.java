@@ -15,11 +15,43 @@ final class PlanAlerts {
     static final String ACTION_PLAN = "ke.kigo.rill.OPEN_SAVING_PLAN";
     private static final String CHANNEL_ID = "etica_saving_plan";
     private static final String READY_NOTIFIED = "etica_batch_ready_notified";
+    private static final String READY_SINCE = "etica_batch_ready_since";
+    private static final String LAST_REMINDED = "etica_last_reminded";
+    static final String REMIND_DAYS = "remind_days";
+    static final int DEFAULT_REMIND_DAYS = 3;
     private static final int NOTIFICATION_ID = 2;
+    private static final int JOB_ID = 42;
 
     private PlanAlerts() {}
 
+    /** Days between reminders while money waits to be invested; 0 means only the first alert. */
+    static int remindDays(Context context) {
+        return context.getSharedPreferences(SavingPlan.PREFS, Context.MODE_PRIVATE).getInt(REMIND_DAYS, DEFAULT_REMIND_DAYS);
+    }
+
+    static void setRemindDays(Context context, int days) {
+        context.getSharedPreferences(SavingPlan.PREFS, Context.MODE_PRIVATE).edit().putInt(REMIND_DAYS, days).apply();
+        schedule(context);
+    }
+
+    /** A light check every few hours, so a reminder lands within a few hours of being due. */
+    static void schedule(Context context) {
+        try {
+            android.app.job.JobScheduler jobs = context.getSystemService(android.app.job.JobScheduler.class);
+            if (jobs == null) return;
+            if (remindDays(context) <= 0) { jobs.cancel(JOB_ID); return; }
+            if (jobs.getPendingJob(JOB_ID) != null) return;
+            jobs.schedule(new android.app.job.JobInfo.Builder(JOB_ID, new android.content.ComponentName(context, PlanJob.class))
+                    .setPeriodic(java.util.concurrent.TimeUnit.HOURS.toMillis(6), java.util.concurrent.TimeUnit.HOURS.toMillis(1))
+                    .setPersisted(true)
+                    .build());
+        } catch (RuntimeException refused) {
+            // Reminders are a convenience; the first alert still comes from refresh().
+        }
+    }
+
     static synchronized void refresh(Context context) {
+        RillWidget.refresh(context);
         NotificationManager notifications = context.getSystemService(NotificationManager.class);
         if (notifications == null) {
             return;
@@ -35,12 +67,21 @@ final class PlanAlerts {
         long target = plan.batch() * 100L;
         if (!plan.active() || pending < target) {
             notifications.cancel(NOTIFICATION_ID);
-            if (notified) {
-                preferences.edit().remove(READY_NOTIFIED).apply();
+            if (notified || preferences.contains(READY_SINCE)) {
+                preferences.edit().remove(READY_NOTIFIED).remove(READY_SINCE).remove(LAST_REMINDED).apply();
             }
             return;
         }
-        if (notified || !notifications.areNotificationsEnabled()
+        long now = System.currentTimeMillis();
+        long since = preferences.getLong(READY_SINCE, 0);
+        if (since == 0) {
+            since = now;
+            preferences.edit().putLong(READY_SINCE, since).apply();
+        }
+        int every = remindDays(context);
+        long last = preferences.getLong(LAST_REMINDED, 0);
+        boolean due = !notified || (every > 0 && now - last >= every * 86_400_000L - 3_600_000L);
+        if (!due || !notifications.areNotificationsEnabled()
                 || context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
                         != PackageManager.PERMISSION_GRANTED) {
             return;
@@ -61,6 +102,10 @@ final class PlanAlerts {
         PendingIntent open = PendingIntent.getActivity(context, 0, planIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         String amount = Money.format(pending);
+        long waiting = (now - since) / 86_400_000L;
+        String title = !notified ? amount + " ready to invest" : amount + " is still waiting to be invested";
+        String text = !notified ? "Your Etica batch target is reached. Tap to invest with M-PESA."
+                : "Ready for " + (waiting <= 1 ? "a day" : waiting + " days") + ". Money in Etica earns from the next business day. Tap to invest.";
         Notification preview = new Notification.Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_stat_rill)
                 .setContentTitle("Rill savings update")
@@ -68,20 +113,20 @@ final class PlanAlerts {
                 .build();
         Notification alert = new Notification.Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_stat_rill)
-                .setContentTitle(amount + " ready to invest")
-                .setContentText("Your Etica batch target is reached. Tap to invest with M-PESA.")
+                .setContentTitle(title)
+                .setContentText(text)
+                .setStyle(new Notification.BigTextStyle().bigText(text))
                 .setColor(0xff2f7cf6)
                 .setContentIntent(open)
                 .setCategory(Notification.CATEGORY_REMINDER)
                 .setVisibility(Notification.VISIBILITY_PRIVATE)
                 .setPublicVersion(preview)
                 .setAutoCancel(true)
-                .setOnlyAlertOnce(true)
                 .setShowWhen(false)
                 .build();
         try {
             notifications.notify(NOTIFICATION_ID, alert);
-            preferences.edit().putBoolean(READY_NOTIFIED, true).apply();
+            preferences.edit().putBoolean(READY_NOTIFIED, true).putLong(LAST_REMINDED, now).apply();
         } catch (SecurityException permissionChanged) {
             // A later refresh can post the reminder if permission is restored.
         }

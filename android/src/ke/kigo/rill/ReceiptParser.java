@@ -29,6 +29,8 @@ final class ReceiptParser {
     private static final Pattern FEE_AMOUNT = insensitive("(?:" + CURRENCY + ")?" + AMOUNT + "(?![\\w,]|\\.\\d)");
     private static final Pattern ACCOUNT = insensitive(
             "\\s+(?:for\\s+(?:the\\s+)?(?:account|a/c)|(?:account|a/c)\\s+(?:number|no\\.?|reference))\\b.*$");
+    private static final Pattern ACCOUNT_VALUE = insensitive(
+            "\\s+(?:for\\s+(?:the\\s+)?(?:account|a/c)|(?:account|a/c)\\s+(?:number|no\\.?|reference))\\s*(?:no\\.?|number)?\\s*[:#]?\\s*(.+)$");
     private static final Pattern IDENTIFIER = Pattern.compile(
             "(?<![\\p{L}\\p{N}])\\+?[\\d*](?:[\\s().-]*[\\d*]){5,}(?![\\p{L}\\p{N}])");
     private static final Pattern INVESTMENT = insensitive("\\b(?:ziidi|etica|money market fund)\\b");
@@ -131,6 +133,13 @@ final class ReceiptParser {
                 }
                 boolean ambiguous = kind.equals("transfer") && SENT.matcher(details).matches()
                         && !OWN_ACCOUNT.matcher(merchant).find();
+                // A PayBill payment is identified by its account: one PayBill serves many accounts
+                // (meters, tenants, loans), and a bare PayBill number says nothing about who was paid.
+                String account = kind.equals("investment") ? null : account(movement.merchant());
+                if (account != null) {
+                    boolean nameless = merchant.startsWith("M-PESA ");
+                    merchant = nameless ? "Account " + account : merchant + " · " + account;
+                }
                 String category = kind.equals("transfer") && !ambiguous
                         ? "Other" : Categories.guess(merchant, kind);
                 entries.add(new Entry("M-PESA", reference.toUpperCase(Locale.ROOT), time,
@@ -196,6 +205,15 @@ final class ReceiptParser {
             return new Movement(kind, matcher.group(1), matcher.group(2));
         }
         return new Movement(kind, matcher.group(3), matcher.group(4));
+    }
+
+    /** The account reference of a PayBill payment, or null if there isn't one. */
+    static String account(String payee) {
+        Matcher matcher = ACCOUNT_VALUE.matcher(payee);
+        if (!matcher.find()) return null;
+        String value = collapseWhitespace(matcher.group(1)).replaceAll("^[\\s,.:|/-]+|[\\s,.:|/-]+$", "");
+        if (value.isEmpty()) return null;
+        return value.length() <= 40 ? value : value.substring(0, 40).trim();
     }
 
     private static String cleanMerchant(String merchant, String kind) {

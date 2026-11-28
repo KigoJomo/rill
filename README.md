@@ -9,6 +9,7 @@ Pay for a KSh 100 matatu ride as usual. A moment later a small card pops up over
 <img src="docs/analytics.png" width="240" alt="Analytics screen with a donut chart of spending by category">
 <img src="docs/savings.png" width="240" alt="Savings screen with the amount ready to invest and the saving rule">
 <img src="docs/tag.png" width="240" alt="Tagging a payment to John Otieno: category chips save in one tap">
+<img src="docs/widget.png" width="186" alt="Home-screen widget: spent this month, payments to tag and money ready for Etica">
 </p>
 <p>
 <img src="docs/check-in.png" width="540" alt="A popup over the home screen asking what a KSh 650 payment to Grace Wambui was for, with category chips">
@@ -30,12 +31,17 @@ Requires Android 13 or newer. From 0.4.0 Rill updates itself. It checks GitHub t
 
 - **Captures M-PESA receipts automatically** from your default SMS app's notifications. Paybill, Buy Goods, Send Money, airtime, withdrawals, deposits, reversals and M-Shwari/bank transfers are recognized. Known merchants are categorized on their own.
 - **Asks only when it has to.** Payments to a person or an unknown till get a popup over the app you’re in, with your most-used categories as one-tap chips. Mark one as **Transfer** when it was just money to someone, or swipe it away to tag it later. In the app, **Tag now** walks through untagged payments one by one: tap a category and the next one opens, with **Undo** for the last. If popups are off or the phone is locked, it comes as a notification instead.
-- **Shows where your money went**: a spending donut by category and an income donut by payer, with fees and what went to Etica. Tap a slice to filter. Tap the month to pick another, filter by account, and search payees. Each day in the list shows its total.
+- **Reads your past M-PESA messages** when you ask (Add › Import past M-PESA messages), turns them into transactions and categorizes what it can. Only messages from MPESA are read, and their text isn't kept.
+- **22 built-in categories** for everyday Kenyan spending (Fuel, Rent, Loans, Betting, Giving, Subscriptions and more), with payee rules that fill them in. Add your own with a colour from the tagging sheet or Settings › Categories.
+- **PayBill payments are named by their account**, so two KPLC meters or two rent accounts are separate payees.
+- **Shows where your money went**: cash flow for the month (in, out, net, fees, money moved between accounts), the last six months side by side, and a breakdown by category or payer with each one's change on last month. Top payees and accounts are listed too. Tap anything to filter the list, tap the month to pick another, and search payees. Each day in the list shows its total.
 - **Forgiving.** Tagging, deleting and forgetting a payee all have **Undo**.
+- **Reminds you to invest.** When a batch is ready and not yet invested, Rill reminds you every 3 days until you invest. Change how often in Savings, or turn it off.
+- **A home-screen widget** shows this month's spending, payments to tag and what's ready for Etica, with buttons to tag or invest.
 - **Sets money aside for Etica** by percentage, fixed amount or round-up, with a per-payment cap. When the batch is ready it shows the PayBill (4096483), your member number and the amount, each with a copy button, and opens M-PESA.
 - **Recognizes your Etica deposit** when M-PESA's receipt arrives and offers to count it toward your plan. You can also record a deposit by hand and mark it confirmed once it shows in Etica.
 - **Bank statements and cash.** Import Equity, I&M, SBM or KCB statements as CSV, and add cash spending by hand.
-- **Your data stays on your phone.** Rill only goes online to fetch its own releases from GitHub, and that's all its internet permission is used for. It keeps the amount, payee, date and fee from each receipt and discards the message text. Export everything as CSV from Settings. Screenshots and the recent-apps preview are blocked by default, and you can turn that off.
+- **Your data stays on your phone.** Rill only goes online to fetch its own releases from GitHub, and that's all its internet permission is used for. SMS access is only requested when you import past messages. It keeps the amount, payee, date and fee from each receipt and discards the message text. Export everything as CSV from Settings. Screenshots and the recent-apps preview are blocked by default, and you can turn that off.
 
 If you already use Ziidi or JiPay to save from M-PESA payments, tick **Skip M-PESA payments** in the saving rule so Rill only counts your bank and cash spending.
 

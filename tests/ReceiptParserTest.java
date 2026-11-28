@@ -28,7 +28,12 @@ public final class ReceiptParserTest {
         equal(120_550L, grocery.cents());
         equal(700L, grocery.feeCents());
         equal(Instant.parse("2026-11-27T10:02:00Z").toEpochMilli(), grocery.time());
-        equal("KPLC Prepaid", entries.get(1).merchant());
+        equal("KPLC Prepaid · 1122-ABC-838", entries.get(1).merchant());
+        equal("Bills", entries.get(1).category());
+        Entry bare = one("ABC9DEF239 Confirmed. Ksh2,000.00 sent to 247247 for account 0712345678 on 27/11/26 at 9:15 AM. " +
+                "New M-PESA balance is Ksh500.00. Transaction cost, Ksh0.00.");
+        equal("Account 0712345678", bare.merchant());
+        equal("expense", bare.kind());
         equal("expense", entries.get(1).kind());
         equal("KCB Money Transfer Services", entries.get(2).merchant());
         equal("transfer", entries.get(2).kind());

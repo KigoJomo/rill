@@ -4,7 +4,6 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 
-import java.util.Arrays;
 
 /** Tags a payment from a check-in, whether the tap came from the popup or the notification. */
 public final class ReviewActions extends BroadcastReceiver {
@@ -31,7 +30,7 @@ public final class ReviewActions extends BroadcastReceiver {
         Entry entry = ledger.find("M-PESA", reference);
         boolean transfer = TRANSFER.equals(choice);
         if (entry == null || !ReviewAlerts.needsPrompt(entry)
-                || (!transfer && !Arrays.asList(Categories.NAMES).contains(choice))) {
+                || (!transfer && !CustomCategories.exists(context, choice))) {
             return null;
         }
         String kind = transfer ? "transfer" : "expense";

@@ -26,6 +26,7 @@ public final class ReceiptNotifications extends NotificationListenerService {
 
     @Override public void onListenerConnected() {
         Updater.schedule(this);
+        PlanAlerts.schedule(this);
         StatusBarNotification[] active = getActiveNotifications();
         if (active == null) {
             return;

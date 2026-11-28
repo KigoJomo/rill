@@ -75,7 +75,6 @@ final class CheckInPopup {
         LinearLayout card = new LinearLayout(context);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setBackground(new GlassDrawable(0xfb161618, 30 * density, density));
-        card.setElevation(18 * density);
         card.setPadding(px(density, 18), px(density, 16), px(density, 12), px(density, 16));
         FrameLayout.LayoutParams cardParams = new FrameLayout.LayoutParams(-1, -2);
         cardParams.setMargins(px(density, 10), px(density, 8), px(density, 10), px(density, 20));
@@ -117,6 +116,7 @@ final class CheckInPopup {
         FlowLayout chips = new FlowLayout(context, px(density, 8));
         chips.setPadding(0, px(density, 14), px(density, 6), 0);
         Palette palette = Palette.DARK;
+        CustomCategories.custom(context);
         List<String> quick = Ledger.open(context).topCategories(transfer ? 4 : 5);
         for (String category : quick) {
             chips.addView(chip(context, density, category, palette.tint(category), strong, () -> choose(context, entry, category, card, title, question, chips)));

@@ -61,6 +61,13 @@ final class GlassDrawable extends Drawable {
         canvas.drawRoundRect(edge, Math.max(0, r - stroke / 2f), Math.max(0, r - stroke / 2f), rim);
     }
 
+    /** The rounded shape, so anything clipped or outlined by this drawable follows its corners. */
+    @Override public void getOutline(android.graphics.Outline outline) {
+        float r = radius < 0 ? box.height() / 2f : radius;
+        outline.setRoundRect(getBounds(), r);
+        outline.setAlpha(0f);
+    }
+
     @Override public void setAlpha(int alpha) { fill.setAlpha(alpha); }
     @Override public void setColorFilter(ColorFilter filter) { fill.setColorFilter(filter); }
     @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }

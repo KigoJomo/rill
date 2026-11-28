@@ -9,6 +9,8 @@ import android.database.sqlite.SQLiteOpenHelper;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.HashMap;
 import java.util.Locale;
 import java.util.Set;
 
@@ -215,6 +217,56 @@ final class Ledger extends SQLiteOpenHelper {
     }
 
     /** Most used expense categories, padded with sensible defaults, for quick notification actions. */
+    /**
+     * Fills in categories for expenses that have none yet, from remembered payees first and then the
+     * built-in payee rules. Payments you've already reviewed are left alone. Returns how many changed.
+     */
+    int autoCategorize() {
+        SQLiteDatabase db = getWritableDatabase();
+        int changed = 0;
+        db.beginTransaction();
+        try (Cursor rows = db.rawQuery("SELECT source, reference, merchant, merchant_key FROM entries "
+                + "WHERE kind = 'expense' AND category = 'Uncategorized' AND reviewed = 0", null)) {
+            while (rows.moveToNext()) {
+                String guess = category(db, rows.getString(3), Categories.guess(rows.getString(2), "expense"));
+                if (guess.equals(Categories.UNCATEGORIZED)) continue;
+                ContentValues row = new ContentValues();
+                row.put("category", guess);
+                changed += db.update("entries", row, "source = ? AND reference = ?",
+                        new String[]{rows.getString(0), rows.getString(1)});
+            }
+            db.setTransactionSuccessful();
+        } finally {
+            db.endTransaction();
+        }
+        return changed;
+    }
+
+    /** How many expenses use each category. */
+    Map<String, Integer> categoryUsage() {
+        Map<String, Integer> usage = new HashMap<>();
+        try (Cursor rows = getReadableDatabase().rawQuery(
+                "SELECT category, COUNT(*) FROM entries WHERE kind = 'expense' GROUP BY category", null)) {
+            while (rows.moveToNext()) usage.put(rows.getString(0), rows.getInt(1));
+        }
+        return usage;
+    }
+
+    /** Moves every payment and remembered payee from one category to another, for renames and deletes. */
+    void moveCategory(String from, String to) {
+        SQLiteDatabase db = getWritableDatabase();
+        db.beginTransaction();
+        try {
+            ContentValues row = new ContentValues();
+            row.put("category", to);
+            db.update("entries", row, "category = ?", new String[]{from});
+            db.update("category_rules", row, "category = ?", new String[]{from});
+            db.setTransactionSuccessful();
+        } finally {
+            db.endTransaction();
+        }
+    }
+
     List<String> topCategories(int count) {
         List<String> result = new ArrayList<>();
         try (Cursor rows = getReadableDatabase().rawQuery("""
