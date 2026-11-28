@@ -821,8 +821,7 @@ public final class MainActivity extends Activity {
         YearMonth previousMonth = month.minusMonths(1);
         List<Entry> lastMonth = inMonth(entries, previousMonth, source);
         Flow now = flow(inMonth, plan);
-        Flow before = flow(lastMonth, plan);
-        cashFlowCard(month, previousMonth, now, before);
+        cashFlowCard(month, previousMonth, now, lastMonth, plan);
         trendCard(entries, month);
 
         gap(content, 18);
@@ -959,49 +958,154 @@ public final class MainActivity extends Activity {
         return new Flow(in, out, fees, moved, saved);
     }
 
-    private void cashFlowCard(YearMonth month, YearMonth previousMonth, Flow now, Flow before) {
+    /**
+     * The month in one look: what you kept or overspent, money in against money out, and three
+     * plain answers: what a day costs, where the month is heading, and how it compares with the
+     * same days last month.
+     */
+    private void cashFlowCard(YearMonth month, YearMonth previousMonth, Flow now, List<Entry> lastMonth, SavingPlan plan) {
         LinearLayout card = card(content, p.surface(), 0);
         card.setPadding(dp(20), dp(18), dp(20), dp(18));
+        boolean current = month.equals(YearMonth.now(NAIROBI));
+        int day = current ? LocalDate.now(NAIROBI).getDayOfMonth() : month.lengthOfMonth();
+        long out = now.out() + now.fees();
+        long net = now.in() - out;
+
         LinearLayout top = new LinearLayout(this);
         top.setGravity(Gravity.CENTER_VERTICAL);
-        top.addView(text(null, "Cash flow", 16, p.ink(), true), new LinearLayout.LayoutParams(0, -2, 1));
-        long net = now.net();
-        TextView netText = text(null, (net >= 0 ? "+" : "−") + Money.format(Math.abs(net)) + " net", 15,
-                net >= 0 ? p.positive() : p.warn(), true);
-        top.addView(netText);
+        top.addView(text(null, "Cash flow", 15, p.muted(), false), new LinearLayout.LayoutParams(0, -2, 1));
+        top.addView(text(null, current ? month.format(DateTimeFormatter.ofPattern("MMM", Locale.ENGLISH)) + " 1–" + day + ", so far"
+                : month.format(MONTH), 13, p.muted(), false));
         card.addView(top);
-        gap(card, 14);
-        long max = Math.max(1, Math.max(now.in(), now.out() + now.fees()));
-        flowBar(card, "Money in", now.in(), now.in() / (float) max, p.positive());
+        TextView headline = text(card, "", 34, p.ink(), false);
+        headline.setText(amount(whole(Math.abs(net)), ""));
+        headline.setPadding(0, dp(4), 0, 0);
+        String verdict = now.in() == 0 && out == 0 ? "Nothing in or out yet"
+                : net > 0 ? "You kept " + Money.format(whole(net)) + " of what came in"
+                : net < 0 ? "You spent " + Money.format(whole(-net)) + " more than came in"
+                : "Exactly what came in went out";
+        text(card, verdict, 14, net > 0 ? p.positive() : net < 0 ? p.warn() : p.muted(), false);
+        gap(card, 16);
+
+        long max = Math.max(1, Math.max(now.in(), out));
+        flowRow(card, true, "Money in", now.in(), now.in() / (float) max, p.positive());
         gap(card, 12);
-        flowBar(card, "Money out", now.out() + now.fees(), (now.out() + now.fees()) / (float) max, 0xffe8e8ed);
-        gap(card, 14);
-        List<String> notes = new ArrayList<>();
-        if (now.fees() > 0) notes.add(Money.format(now.fees()) + " in fees");
-        if (now.moved() > 0) notes.add(Money.format(now.moved()) + " moved between accounts");
-        if (now.saved() > 0) notes.add(Money.format(now.saved()) + " to " + fund());
-        if (!notes.isEmpty()) text(card, String.join(" · ", notes), 13, p.muted(), false);
-        if (before.out() > 0 && now.out() > 0) {
-            long diff = now.out() - before.out();
-            int pct = (int) Math.round(Math.abs(diff) * 100.0 / before.out());
-            String month1 = previousMonth.format(MONTH_NAME);
-            String line = pct == 0 ? "Spending is level with " + month1
-                    : "Spending is " + (diff > 0 ? "up " : "down ") + pct + "% on " + month1
-                    + (monthOffset == 0 ? " so far" : "");
-            TextView compare = text(card, line, 13, diff > 0 && pct > 0 ? p.warn() : p.positive(), false);
-            compare.setPadding(0, dp(4), 0, 0);
+        flowRow(card, false, "Money out", out, out / (float) max, 0xffe8e8ed);
+        gap(card, 16);
+
+        // Three short answers, each a fair comparison.
+        LinearLayout tiles = new LinearLayout(this);
+        long daily = day > 0 ? now.out() / day : 0;
+        cashTile(tiles, "A day", compact(daily), "average", 0);
+        if (current && day < month.lengthOfMonth() && now.out() > 0) {
+            cashTile(tiles, "On pace for", compact(daily * month.lengthOfMonth()), "this month", 0);
+        } else {
+            cashTile(tiles, "Spent", compact(now.out()), "in total", 0);
+        }
+        long sameDays = 0;
+        for (Entry entry : lastMonth) {
+            if (!entry.kind().equals("expense")) continue;
+            if (Instant.ofEpochMilli(entry.time()).atZone(NAIROBI).getDayOfMonth() <= day) sameDays += entry.cents();
+        }
+        String vs = "vs " + previousMonth.format(DateTimeFormatter.ofPattern("MMM", Locale.ENGLISH));
+        if (sameDays > 0 && now.out() > 0) {
+            long pct = Math.round((now.out() - sameDays) * 100.0 / sameDays);
+            String shown = pct == 0 ? "Same" : (pct > 0 ? "↑ " : "↓ ") + Math.min(999, Math.abs(pct)) + "%";
+            cashTile(tiles, vs, shown, current ? "same days" : "whole month", pct > 0 ? p.warn() : pct < 0 ? p.positive() : p.ink());
+        } else if (current) {
+            int left = month.lengthOfMonth() - day;
+            cashTile(tiles, "Days left", Integer.toString(left), left == 1 ? "day" : "days", 0);
+        } else {
+            cashTile(tiles, "To " + fund(), compact(now.saved()), "set aside", 0);
+        }
+        card.addView(tiles);
+
+        // The rest, as small tags rather than a sentence.
+        FlowLayout tags = new FlowLayout(this, dp(6));
+        if (now.fees() > 0) tags.addView(cashTag("Fees " + Money.format(now.fees()), 0xffff9d6e));
+        if (now.saved() > 0) tags.addView(cashTag(Money.format(now.saved()) + " to " + fund(), 0xff6ea8ff));
+        if (now.moved() > 0) tags.addView(cashTag(Money.format(whole(now.moved())) + " between accounts", 0xff8e8e93));
+        if (tags.getChildCount() > 0) {
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+            params.topMargin = dp(14);
+            card.addView(tags, params);
         }
     }
 
-    private void flowBar(LinearLayout parent, String label, long cents, float fraction, int color) {
-        LinearLayout row = new LinearLayout(this);
-        row.addView(text(null, label, 14, p.muted(), false), new LinearLayout.LayoutParams(0, -2, 1));
-        row.addView(text(null, Money.format(cents), 15, p.ink(), true));
-        parent.addView(row);
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, dp(8));
-        params.topMargin = dp(6);
-        parent.addView(bar(cents == 0 ? 0 : fraction, color, 0x1fffffff), params);
+    /** Short amounts for small tiles: KSh 950, KSh 14.7K, KSh 1.2M. */
+    private static String compact(long cents) {
+        long shillings = Math.round(cents / 100.0);
+        if (shillings < 10_000) return Money.format(shillings * 100);
+        if (shillings < 1_000_000) return String.format(Locale.ENGLISH, "KSh %.1fK", shillings / 1000.0).replace(".0K", "K");
+        return String.format(Locale.ENGLISH, "KSh %.1fM", shillings / 1_000_000.0).replace(".0M", "M");
     }
+
+    private static long whole(long cents) {
+        return Math.round(cents / 100.0) * 100;
+    }
+
+    /** Money in or out: an arrow, the amount, and a bar. Tapping shows that side's breakdown below. */
+    private void flowRow(LinearLayout parent, boolean in, String label, long cents, float fraction, int color) {
+        LinearLayout block = column();
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        ImageView arrow = new ImageView(this);
+        arrow.setImageResource(R.drawable.ic_arrow_up_right);
+        arrow.setImageTintList(ColorStateList.valueOf(color));
+        if (in) arrow.setRotation(180f);
+        arrow.setPadding(dp(4), dp(4), dp(4), dp(4));
+        arrow.setBackground(oval((color & 0x00ffffff) | 0x26000000));
+        LinearLayout.LayoutParams arrowParams = new LinearLayout.LayoutParams(dp(26), dp(26));
+        arrowParams.setMarginEnd(dp(10));
+        row.addView(arrow, arrowParams);
+        row.addView(text(null, label, 15, p.ink(), false), new LinearLayout.LayoutParams(0, -2, 1));
+        row.addView(text(null, Money.format(whole(cents)), 16, p.ink(), true));
+        block.addView(row);
+        LinearLayout.LayoutParams barParams = new LinearLayout.LayoutParams(-1, dp(6));
+        barParams.topMargin = dp(8);
+        barParams.setMarginStart(dp(36));
+        block.addView(bar(cents == 0 ? 0 : fraction, color, 0x1fffffff), barParams);
+        block.setContentDescription(label + ", " + Money.format(cents) + ". Tap to see the breakdown.");
+        clickable(block, () -> {
+            if (incomeMode == in) return;
+            buzz(block, HapticFeedbackConstants.CLOCK_TICK);
+            incomeMode = in; category = null; payee = null; limit = 60;
+            render(true);
+        }, 14);
+        parent.addView(block);
+    }
+
+    private void cashTile(LinearLayout parent, String label, String value, String note, int valueColor) {
+        LinearLayout tile = column();
+        tile.setBackground(rounded(p.surfaceAlt(), 0, 18));
+        tile.setPadding(dp(12), dp(10), dp(8), dp(10));
+        TextView top = text(tile, label, 12, p.muted(), false);
+        top.setSingleLine();
+        TextView amount = text(tile, value, 15, valueColor == 0 ? p.ink() : valueColor, true);
+        amount.setSingleLine();
+        amount.setEllipsize(TextUtils.TruncateAt.END);
+        if (note != null) text(tile, note, 11, p.muted(), false).setSingleLine();
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -1, 1);
+        if (parent.getChildCount() > 0) params.setMarginStart(dp(8));
+        parent.addView(tile, params);
+    }
+
+    private TextView cashTag(String label, int dot) {
+        TextView tag = new TextView(this);
+        tag.setText(label);
+        tag.setTextSize(12);
+        tag.setTextColor(p.muted());
+        tag.setTypeface(REGULAR);
+        tag.setPadding(dp(10), dp(5), dp(12), dp(5));
+        tag.setBackground(rounded(0x12ffffff, 0, 14));
+        GradientDrawable mark = oval(dot);
+        mark.setSize(dp(7), dp(7));
+        tag.setCompoundDrawablesRelativeWithIntrinsicBounds(mark, null, null, null);
+        tag.setCompoundDrawablePadding(dp(7));
+        return tag;
+    }
+
+
 
     private void trendCard(List<Entry> entries, YearMonth selectedMonth) {
         YearMonth current = YearMonth.now(NAIROBI);
@@ -3671,7 +3775,7 @@ public final class MainActivity extends Activity {
         bar.setBackground(rounded(track, 0, 4));
         View fill = new View(this);
         fill.setBackground(rounded(color, 0, 4));
-        float f = Math.max(0.02f, Math.min(1f, fraction));
+        float f = fraction <= 0 ? 0f : Math.max(0.02f, Math.min(1f, fraction));
         bar.addView(fill, new LinearLayout.LayoutParams(0, -1, f));
         bar.addView(new View(this), new LinearLayout.LayoutParams(0, -1, 1f - f + 0.0001f));
         return bar;
