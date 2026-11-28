@@ -1588,8 +1588,7 @@ public final class MainActivity extends Activity {
         long target = plan.batch() * 100L;
         long minimum = SavingPlan.ETICA_MINIMUM * 100L;
         String member = Accounts.current(this).member();
-        titleBar("Savings", "Investing with " + fund(), this::choosePlatform, null,
-                glassButton(R.drawable.ic_add, "Record a deposit", () -> recordFunding(pending)));
+        titleBar("Savings", "Investing with " + fund(), this::choosePlatform, null, null);
 
         if (!plan.active()) {
             LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, dp(200));
@@ -1601,10 +1600,10 @@ public final class MainActivity extends Activity {
             View hero = moneyCard(OCEAN, pending, "ready to invest", memberLabel(), Math.round(progress * 100) + "% of " + Money.format(target), progress);
             LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, dp(204));
             content.addView(hero, params);
-            TextView status = text(content, pending >= target ? "Batch target reached. Time to invest."
-                    : Money.format(target - pending) + " to go until your next batch", 15, p.muted(), false);
+            TextView status = text(content, pending >= target ? "Your batch is ready to invest"
+                    : Money.format(target - pending) + " more and your batch is ready", 14, p.muted(), false);
             status.setGravity(Gravity.CENTER);
-            status.setPadding(0, dp(14), 0, dp(14));
+            status.setPadding(0, dp(12), 0, dp(12));
             LinearLayout buttons = new LinearLayout(this);
             if (pending >= minimum) {
                 long amount = Math.min(PAYBILL_MAX_CENTS, pending - pending % 100L);
@@ -1641,47 +1640,57 @@ public final class MainActivity extends Activity {
             LinearLayout.LayoutParams statsParams = new LinearLayout.LayoutParams(-1, -2);
             statsParams.topMargin = dp(16);
             content.addView(stats, statsParams);
-            statTile(stats, "Invested", Money.format(confirmed));
-            statTile(stats, "Settling", Money.format(settling));
+            statTile(stats, "Invested", compact(confirmed));
+            statTile(stats, "Settling", compact(settling));
             statTile(stats, "Deposits", Integer.toString(funding.size()));
         }
 
         if (plan.active()) {
-            groupLabel("Saving rule");
-            rowCard("Rule", null, valueChevron(describeShort(plan)), () -> editPlan(plan));
-            rowCard("Most from one payment", null, valueChevron(Money.format(plan.cap() * 100L)), () -> editPlan(plan));
-            rowCard("Invest when it reaches", null, valueChevron(Money.format(target)), () -> editPlan(plan));
-            rowCard("Remind me to invest", null, valueChevron(reminderLabel(PlanAlerts.remindDays(this))), this::pickReminder);
-            rowCard("Counting since", plan.ziidi() ? "M-PESA payments skipped (Ziidi or JiPay)" : null,
-                    value(SHORT.format(Instant.ofEpochMilli(plan.start()))), null);
+            groupLabel("Your plan");
+            LinearLayout rule = group(content, p.surface());
+            settingsRow(rule, 0, 0, describeShort(plan), "Up to " + Money.format(plan.cap() * 100L) + " from one payment",
+                    chevron(), () -> editPlan(plan));
+            settingsRow(rule, 0, 0, "Invest when it reaches", null, valueChevron(Money.format(target)), () -> editPlan(plan));
+            settingsRow(rule, 0, 0, "Reminder", null, valueChevron(reminderLabel(PlanAlerts.remindDays(this))), this::pickReminder);
+            TextView since = text(content, "Counting since " + SHORT.format(Instant.ofEpochMilli(plan.start()))
+                    + (plan.ziidi() ? ". M-PESA payments are skipped, as Ziidi or JiPay saves from them." : "."), 13, p.muted(), false);
+            since.setPadding(dp(6), dp(6), dp(6), 0);
         }
 
         Accounts.Platform platform = Accounts.current(this);
         groupLabel("Your " + platform.name() + " account");
-        if (platform.byPayBill()) {
-            rowCard("PayBill", null, valueIcon(platform.paybill(), R.drawable.ic_copy),
-                    () -> { copy("PayBill", platform.paybill()); toast("PayBill " + platform.paybill() + " copied"); });
-        }
-        rowCard("Member number", member.isEmpty() ? "On your " + platform.name() + " statement, with any suffix" : null,
+        LinearLayout account = group(content, p.surface());
+        settingsRow(account, 0, 0, "Member number", member.isEmpty() ? "On your " + platform.name() + " statement" : null,
                 valueChevron(member.isEmpty() ? "Add" : member), this::editMember);
-        rowCard("Bank transfer details", platform.byBank() ? platform.bank() + " · " + platform.accountNumber()
-                        : "To invest from your bank instead of M-PESA", valueChevron(platform.byBank() ? "Edit" : "Add"),
-                () -> platformSheet(platform));
-        rowCard("Investment platform", null, valueChevron(platform.name()), this::choosePlatform);
+        List<String> ways = new ArrayList<>();
+        if (platform.byPayBill()) ways.add("PayBill " + platform.paybill());
+        if (platform.byBank()) ways.add(platform.bank() + " transfer");
+        settingsRow(account, 0, 0, "How you pay", ways.isEmpty() ? "Add a PayBill or bank details" : String.join(" · ", ways),
+                chevron(), () -> platformSheet(platform));
+        settingsRow(account, 0, 0, "Platform", null, valueChevron(platform.name()), this::choosePlatform);
 
         groupLabel("Deposits");
         if (funding.isEmpty()) {
-            emptyCard(content, "No deposits yet", "When M-PESA’s receipt for a " + fund() + " payment arrives, Rill offers to count it here. Record bank transfers with +.");
+            emptyCard(content, "No deposits yet", "When M-PESA’s receipt for a " + fund() + " payment arrives, Rill offers to count it here. Bank transfers: Record deposit.");
+            return;
         }
-        for (Ledger.Funding deposit : funding) {
+        LinearLayout deposits = group(content, p.surface());
+        int shown = showAllDeposits ? funding.size() : Math.min(5, funding.size());
+        for (Ledger.Funding deposit : funding.subList(0, shown)) {
             TextView status = smallPill(deposit.confirmed() ? "Confirmed" : "Settling", false);
             status.setTextColor(deposit.confirmed() ? p.positive() : p.warn());
             status.setBackground(rounded(deposit.confirmed() ? 0xff16301f : p.warnBg(), 0, 16));
             status.setClickable(false);
-            rowCard(Money.format(deposit.cents()), SHORT.format(Instant.ofEpochMilli(deposit.time()))
+            settingsRow(deposits, 0, 0, Money.format(deposit.cents()), SHORT.format(Instant.ofEpochMilli(deposit.time()))
                     + (deposit.reference() == null ? "" : " · " + deposit.reference()), status, () -> showDeposit(deposit));
         }
+        if (funding.size() > 5) {
+            settingsRow(deposits, 0, 0, showAllDeposits ? "Show fewer" : "Show all " + funding.size(), null, null,
+                    () -> { showAllDeposits = !showAllDeposits; render(true); });
+        }
     }
+
+    private boolean showAllDeposits;
 
     private static String describeShort(SavingPlan plan) {
         return switch (plan.mode()) {
