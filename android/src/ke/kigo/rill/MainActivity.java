@@ -1849,16 +1849,49 @@ public final class MainActivity extends Activity {
 
     private void fillCategoryPicker(LinearLayout holder, String current, Consumer<String> onPick) {
         holder.removeAllViews();
+        boolean alphabetical = prefs.getBoolean("categoriesAz", false);
+        String[] selected = {current};
+        Consumer<String> pick = choice -> { selected[0] = choice; onPick.accept(choice); };
+
+        // Most used first for speed, or A to Z for finding one by name. Remembered between payments.
+        LinearLayout sort = new LinearLayout(this);
+        sort.setGravity(Gravity.CENTER_VERTICAL);
+        sort.setPadding(dp(2), 0, 0, dp(10));
+        sort.addView(text(null, "Sort", 13, p.muted(), false), new LinearLayout.LayoutParams(0, -2, 1));
+        String[] modes = {"Most used", "A–Z"};
+        for (int i = 0; i < modes.length; i++) {
+            boolean az = i == 1;
+            boolean on = az == alphabetical;
+            TextView option = text(null, modes[i], 13, on ? p.onPrimary() : p.ink(), on);
+            option.setGravity(Gravity.CENTER);
+            option.setPadding(dp(12), dp(5), dp(12), dp(5));
+            option.setBackground(new RippleDrawable(ColorStateList.valueOf(p.ripple()),
+                    on ? rounded(p.primary(), 0, 14) : new GlassDrawable(0x14ffffff, -1, dp(1)), null));
+            option.setSelected(on);
+            option.setContentDescription("Sort categories " + (az ? "alphabetically" : "by most used"));
+            option.setOnClickListener(view -> {
+                if (on) return;
+                buzz(view, HapticFeedbackConstants.CLOCK_TICK);
+                prefs.edit().putBoolean("categoriesAz", az).apply();
+                fillCategoryPicker(holder, selected[0], onPick);
+            });
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, -2);
+            params.setMarginStart(dp(6));
+            sort.addView(option, params);
+        }
+        holder.addView(sort);
+
         Map<String, Integer> usage = ledger.categoryUsage();
         List<String> ordered = new ArrayList<>(CustomCategories.all(this));
         ordered.remove(Categories.OTHER);
-        ordered.sort((a, b) -> Integer.compare(usage.getOrDefault(b, 0), usage.getOrDefault(a, 0)));
+        if (alphabetical) ordered.sort(String.CASE_INSENSITIVE_ORDER);
+        else ordered.sort((a, b) -> Integer.compare(usage.getOrDefault(b, 0), usage.getOrDefault(a, 0)));
         ordered.add(Categories.OTHER);
-        FlowLayout flow = chips(ordered.toArray(new String[0]), current, onPick);
-        int shown = 10;
+        FlowLayout flow = chips(ordered.toArray(new String[0]), selected[0], pick);
+        int shown = alphabetical ? ordered.size() : 10;
         List<View> hidden = new ArrayList<>();
         for (int i = shown; i < ordered.size(); i++) {
-            if (ordered.get(i).equals(current)) continue;
+            if (ordered.get(i).equals(selected[0])) continue;
             View chip = flow.getChildAt(i);
             chip.setVisibility(View.GONE);
             hidden.add(chip);
@@ -1877,7 +1910,7 @@ public final class MainActivity extends Activity {
         add.setTextColor(0xff6ea8ff);
         add.setContentDescription("New category");
         add.setOnClickListener(view -> categorySheet(null, name -> {
-            onPick.accept(name);
+            pick.accept(name);
             if (holder.isAttachedToWindow()) fillCategoryPicker(holder, name, onPick);
         }));
         flow.addView(add);
