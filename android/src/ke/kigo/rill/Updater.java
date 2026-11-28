@@ -15,9 +15,6 @@ import android.content.pm.PackageInstaller;
 import android.content.pm.PackageManager;
 import android.content.pm.Signature;
 
-import org.json.JSONArray;
-import org.json.JSONException;
-import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
@@ -42,7 +39,10 @@ import java.util.concurrent.TimeUnit;
  */
 final class Updater {
     static final String ACTION_UPDATE = "ke.kigo.rill.UPDATE";
-    private static final String LATEST = "https://api.github.com/repos/KigoJomo/rill/releases/latest";
+    // Plain github.com addresses, not the API: the API allows only 60 requests an hour per network,
+    // shared by every phone and computer behind the same router. These pages aren't limited that way.
+    private static final String LATEST = "https://github.com/KigoJomo/rill/releases/latest";
+    private static final String DOWNLOADS = "https://github.com/KigoJomo/rill/releases/download/v";
     private static final String PREFS = "updates";
     private static final String CHANNEL = "updates";
     private static final int JOB_ID = 41;
@@ -53,7 +53,13 @@ final class Updater {
 
     record Ready(String version, String notes, File apk) {}
 
-    enum Outcome { UP_TO_DATE, READY, OFFLINE, FAILED }
+    enum Outcome { UP_TO_DATE, READY, OFFLINE, BUSY, FAILED }
+
+    /** GitHub answered, but not with what we asked for. */
+    private static final class Refused extends IOException {
+        final int code;
+        Refused(int code) { super("HTTP " + code); this.code = code; }
+    }
 
     private Updater() {}
 
@@ -130,23 +136,12 @@ final class Updater {
     static synchronized Outcome check(Context context) {
         tidy(context);
         try {
-            JSONObject release = new JSONObject(text(LATEST));
+            String version = latestVersion();
             prefs(context).edit().putLong("checked", System.currentTimeMillis()).apply();
-            String version = release.getString("tag_name").replaceFirst("^v", "");
-            if (release.optBoolean("draft") || release.optBoolean("prerelease")
-                    || compare(version, installedVersion(context)) <= 0) {
-                return Outcome.UP_TO_DATE;
-            }
+            if (compare(version, installedVersion(context)) <= 0) return Outcome.UP_TO_DATE;
             if (ready(context) != null && version.equals(ready(context).version())) return Outcome.READY;
-            String apkUrl = null, sumUrl = null;
-            JSONArray assets = release.getJSONArray("assets");
-            for (int i = 0; i < assets.length(); i++) {
-                JSONObject asset = assets.getJSONObject(i);
-                String name = asset.getString("name");
-                if (name.equals("rill-" + version + ".apk")) apkUrl = asset.getString("browser_download_url");
-                if (name.equals("rill-" + version + ".apk.sha256")) sumUrl = asset.getString("browser_download_url");
-            }
-            if (apkUrl == null || sumUrl == null) return Outcome.FAILED;
+            String base = DOWNLOADS + version + "/rill-" + version;
+            String apkUrl = base + ".apk", sumUrl = base + ".apk.sha256";
             String expected = text(sumUrl).trim().split("\\s+")[0].toLowerCase(Locale.ROOT);
             if (!expected.matches("[0-9a-f]{64}")) return Outcome.FAILED;
 
@@ -159,14 +154,21 @@ final class Updater {
             }
             File apk = new File(folder, "rill-update.apk");
             if (!partial.renameTo(apk)) return Outcome.FAILED;
-            String notes = release.optString("body", "");
+            String notes;
+            try {
+                notes = text(base + ".notes.txt");
+            } catch (IOException none) {
+                notes = "";
+            }
             if (notes.length() > 1200) notes = notes.substring(0, 1200) + "…";
             prefs(context).edit().putString("version", version).putString("notes", notes).apply();
             announce(context, version);
             return Outcome.READY;
+        } catch (Refused refused) {
+            return refused.code == 403 || refused.code == 429 || refused.code >= 500 ? Outcome.BUSY : Outcome.FAILED;
         } catch (IOException offline) {
             return Outcome.OFFLINE;
-        } catch (JSONException | RuntimeException | LinkageError broken) {
+        } catch (RuntimeException | LinkageError broken) {
             // Never let an update check take the app down.
             return Outcome.FAILED;
         }
@@ -258,15 +260,33 @@ final class Updater {
         return digits.isEmpty() ? 0 : Integer.parseInt(digits);
     }
 
+    /** The newest release's version, read from where /releases/latest redirects (…/tag/v1.2.3). */
+    private static String latestVersion() throws IOException {
+        HttpURLConnection connection = (HttpURLConnection) new URL(LATEST).openConnection();
+        connection.setConnectTimeout(15_000);
+        connection.setReadTimeout(30_000);
+        connection.setRequestProperty("User-Agent", "Rill-updater");
+        connection.setInstanceFollowRedirects(false);
+        try {
+            int code = connection.getResponseCode();
+            String location = connection.getHeaderField("Location");
+            if (code / 100 != 3 || location == null) throw new Refused(code);
+            java.util.regex.Matcher tag = java.util.regex.Pattern.compile("/tag/v(\\d+\\.\\d+\\.\\d+)$").matcher(location);
+            if (!tag.find()) throw new Refused(code);
+            return tag.group(1);
+        } finally {
+            connection.disconnect();
+        }
+    }
+
     private static HttpURLConnection open(String url) throws IOException {
         if (!url.startsWith("https://")) throw new IOException("Not HTTPS");
         HttpURLConnection connection = (HttpURLConnection) new URL(url).openConnection();
         connection.setConnectTimeout(15_000);
         connection.setReadTimeout(30_000);
-        connection.setRequestProperty("Accept", "application/vnd.github+json");
         connection.setRequestProperty("User-Agent", "Rill-updater");
         connection.setInstanceFollowRedirects(true);
-        if (connection.getResponseCode() != 200) throw new IOException("HTTP " + connection.getResponseCode());
+        if (connection.getResponseCode() != 200) throw new Refused(connection.getResponseCode());
         return connection;
     }
 

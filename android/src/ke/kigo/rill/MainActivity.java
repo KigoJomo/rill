@@ -248,6 +248,7 @@ public final class MainActivity extends Activity {
                     toast(switch (outcome) {
                         case UP_TO_DATE -> "Rill " + version() + " is the latest version";
                         case OFFLINE -> "Couldn’t reach GitHub. Try again when you’re online.";
+                        case BUSY -> "GitHub is busy right now. Rill will try again later by itself.";
                         default -> "Couldn’t check for updates right now";
                     });
                     render(true);

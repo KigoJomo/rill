@@ -9,7 +9,7 @@ public final class UpdateJob extends JobService {
         if (!Updater.automatic(this)) return false;
         new Thread(() -> {
             Updater.Outcome outcome = Updater.check(getApplicationContext());
-            jobFinished(params, outcome == Updater.Outcome.OFFLINE);
+            jobFinished(params, outcome == Updater.Outcome.OFFLINE || outcome == Updater.Outcome.BUSY);
         }, "update-check").start();
         return true;
     }

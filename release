@@ -27,8 +27,10 @@ fi
 RILL_RELEASE=1 ./build-apk
 apk="dist/rill-$version.apk"
 (cd dist && sha256sum "rill-$version.apk" > "rill-$version.apk.sha256")
+# The app reads what's new from this file, so it never needs GitHub's rate-limited API.
+printf '%s\n' "$notes" > "dist/rill-$version.notes.txt"
 
 git tag -a "$tag" -m "Rill $version"
 git push origin HEAD "$tag"
-gh release create "$tag" "$apk" "$apk.sha256" --title "Rill $version" --notes "$notes"
+gh release create "$tag" "$apk" "$apk.sha256" "dist/rill-$version.notes.txt" --title "Rill $version" --notes "$notes"
 printf 'Released %s\n' "$tag"
