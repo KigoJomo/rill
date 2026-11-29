@@ -91,4 +91,4 @@ To publish a release, raise `android:versionCode` and `android:versionName` in `
 
 ## License
 
-[MIT](LICENSE). The bundled [Manrope](https://github.com/googlefonts/manrope) font is under the [SIL Open Font License](licenses/Manrope-OFL.txt).
+[MIT](LICENSE). See also the [privacy policy](https://rill.kigo.ke/privacy) and [terms](https://rill.kigo.ke/terms). The bundled [Manrope](https://github.com/googlefonts/manrope) font is under the [SIL Open Font License](licenses/Manrope-OFL.txt).

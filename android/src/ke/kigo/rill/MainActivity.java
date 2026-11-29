@@ -1930,7 +1930,7 @@ public final class MainActivity extends Activity {
         settingsRow(app, R.drawable.ic_refresh, 0xff36c2e3, "Updates",
                 !Updater.automatic(this) ? "Automatic updates off" : checked == 0 ? "Automatic" : "Automatic · checked " + ago(checked),
                 chevron(), this::updatesPage);
-        settingsRow(app, R.drawable.ic_info, 0xff8e8e93, "About Rill", "Source code and licences", chevron(), this::aboutPage);
+        settingsRow(app, R.drawable.ic_info, 0xff8e8e93, "About Rill", "Source code, licences and privacy", chevron(), this::aboutPage);
     }
 
     // ---------------------------------------------------------------- settings pages
@@ -2125,6 +2125,8 @@ public final class MainActivity extends Activity {
         settingsRow(group, 0, 0, "Version", null, value(version()), null);
         settingsRow(group, 0, 0, "Source code", "github.com/KigoJomo/rill", chevron(), () -> openUrl(SOURCE));
         settingsRow(group, 0, 0, "Licence", "MIT", chevron(), () -> openUrl(SOURCE + "/blob/main/LICENSE"));
+        settingsRow(group, 0, 0, "Privacy policy", "Your data stays on your phone", chevron(), () -> openUrl("https://rill.kigo.ke/privacy"));
+        settingsRow(group, 0, 0, "Terms", null, chevron(), () -> openUrl("https://rill.kigo.ke/terms"));
         settingsRow(group, 0, 0, "Font", "Manrope, SIL Open Font License", chevron(), () -> openUrl(SOURCE + "/blob/main/licenses/Manrope-OFL.txt"));
         sheet.show();
     }
