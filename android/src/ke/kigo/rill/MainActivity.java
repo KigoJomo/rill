@@ -633,8 +633,9 @@ public final class MainActivity extends Activity {
                     "Pay with M-PESA as usual and Rill picks up the receipt. You can also bring in your past M-PESA messages.");
             content.addView(pillButton("Import past M-PESA messages", true, this::importSms), new LinearLayout.LayoutParams(-1, dp(52)));
         }
+        LinearLayout recent = entries.isEmpty() ? null : txGroup(content);
         for (Entry entry : entries.subList(0, Math.min(5, entries.size()))) {
-            content.addView(txRow(entry, plan, needsReview(entry, reviewed)));
+            addTx(recent, txRow(entry, plan, needsReview(entry, reviewed)));
         }
     }
 
@@ -774,12 +775,13 @@ public final class MainActivity extends Activity {
                 glassButton(R.drawable.ic_arrow_left, "Back", () -> { onlyReview = false; render(false); }), null);
         content.addView(pillButton("Tag them one by one", true, () -> startTagging(review)), new LinearLayout.LayoutParams(-1, dp(52)));
         gap(content, 14);
+        LinearLayout list = txGroup(content);
         for (int i = 0; i < review.size(); i++) {
             Entry entry = review.get(i);
             View row = txRow(entry, plan, true);
             List<Entry> after = new ArrayList<>(review.subList(i + 1, review.size()));
-            clickable(row, () -> edit(entry, after, null, null), 24);
-            content.addView(row);
+            clickable(row, () -> edit(entry, after, null, null), 0);
+            addTx(list, row);
         }
     }
 
@@ -892,7 +894,7 @@ public final class MainActivity extends Activity {
         LinearLayout center = column();
         center.setGravity(Gravity.CENTER);
         TextView totalText = text(center, "", 30, p.ink(), false);
-        totalText.setText(amount(selectedSlice >= 0 ? slices.get(selectedSlice).value() : total, ""));
+        totalText.setText(amount(whole(selectedSlice >= 0 ? slices.get(selectedSlice).value() : total), ""));
         totalText.setGravity(Gravity.CENTER);
         totalText.setMaxLines(1);
         TextView caption = text(center, selectedSlice >= 0 ? Names.pretty(selectedName)
@@ -1016,7 +1018,7 @@ public final class MainActivity extends Activity {
         // inside the card would be a card within a card.
         View rule = new View(this);
         rule.setBackgroundColor(0x1fffffff);
-        LinearLayout.LayoutParams ruleParams = new LinearLayout.LayoutParams(-1, Math.max(1, getResources().getDisplayMetrics().density / 2 > 1 ? 2 : 1));
+        LinearLayout.LayoutParams ruleParams = new LinearLayout.LayoutParams(-1, hair());
         ruleParams.bottomMargin = dp(14);
         card.addView(rule, ruleParams);
         LinearLayout tiles = new LinearLayout(this);
@@ -1045,15 +1047,14 @@ public final class MainActivity extends Activity {
         }
         card.addView(tiles);
 
-        // The rest, as small tags rather than a sentence.
-        FlowLayout tags = new FlowLayout(this, dp(6));
-        if (now.fees() > 0) tags.addView(cashTag("Fees " + Money.format(now.fees()), 0xffff9d6e));
-        if (now.saved() > 0) tags.addView(cashTag(Money.format(now.saved()) + " to " + fund(), 0xff6ea8ff));
-        if (now.moved() > 0) tags.addView(cashTag(Money.format(whole(now.moved())) + " between accounts", 0xff8e8e93));
-        if (tags.getChildCount() > 0) {
-            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
-            params.topMargin = dp(14);
-            card.addView(tags, params);
+        // The rest, as one quiet footnote.
+        List<String> notes = new ArrayList<>();
+        if (now.fees() > 0) notes.add(Money.format(whole(now.fees())) + " in fees");
+        if (now.saved() > 0) notes.add(Money.format(whole(now.saved())) + " to " + fund());
+        if (now.moved() > 0) notes.add(Money.format(whole(now.moved())) + " moved between accounts");
+        if (!notes.isEmpty()) {
+            TextView foot = text(card, String.join("  ·  ", notes), 12, p.muted(), false);
+            foot.setPadding(0, dp(14), 0, 0);
         }
     }
 
@@ -1104,7 +1105,7 @@ public final class MainActivity extends Activity {
         if (parent.getChildCount() > 0) {
             View divider = new View(this);
             divider.setBackgroundColor(0x1fffffff);
-            LinearLayout.LayoutParams line = new LinearLayout.LayoutParams(Math.max(1, getResources().getDisplayMetrics().density / 2 > 1 ? 2 : 1), -1);
+            LinearLayout.LayoutParams line = new LinearLayout.LayoutParams(hair(), -1);
             line.topMargin = dp(2);
             line.bottomMargin = dp(2);
             parent.addView(divider, line);
@@ -1120,20 +1121,6 @@ public final class MainActivity extends Activity {
         parent.addView(tile, new LinearLayout.LayoutParams(0, -2, 1));
     }
 
-    private TextView cashTag(String label, int dot) {
-        TextView tag = new TextView(this);
-        tag.setText(label);
-        tag.setTextSize(12);
-        tag.setTextColor(p.muted());
-        tag.setTypeface(REGULAR);
-        tag.setPadding(dp(10), dp(5), dp(12), dp(5));
-        tag.setBackground(rounded(0x12ffffff, 0, 14));
-        GradientDrawable mark = oval(dot);
-        mark.setSize(dp(7), dp(7));
-        tag.setCompoundDrawablesRelativeWithIntrinsicBounds(mark, null, null, null);
-        tag.setCompoundDrawablePadding(dp(7));
-        return tag;
-    }
 
 
 
@@ -1210,7 +1197,7 @@ public final class MainActivity extends Activity {
             String cat = categoryOf.get(name);
             breakdownRow(list, Names.pretty(name), p.tint(cat), item.getValue()[0], item.getValue()[0] / (float) biggest,
                     (count == 1 ? "1 payment" : count + " payments") + " · " + cat, null, true,
-                    name.equals(payee), () -> togglePayee(name));
+                    name.equals(payee), false, () -> togglePayee(name));
         }
     }
 
@@ -1239,6 +1226,11 @@ public final class MainActivity extends Activity {
     /** One line of a breakdown: name and amount, its share, how it moved since last month, and a bar. */
     private void breakdownRow(LinearLayout parent, String name, int color, long cents, float fraction, String detail,
                               String change, boolean spending, boolean selected, Runnable onClick) {
+        breakdownRow(parent, name, color, cents, fraction, detail, change, spending, selected, true, onClick);
+    }
+
+    private void breakdownRow(LinearLayout parent, String name, int color, long cents, float fraction, String detail,
+                              String change, boolean spending, boolean selected, boolean withBar, Runnable onClick) {
         LinearLayout row = column();
         row.setPadding(dp(14), dp(12), dp(14), dp(12));
         if (selected) row.setBackground(rounded(p.surfaceAlt(), 0, 20));
@@ -1253,10 +1245,10 @@ public final class MainActivity extends Activity {
         label.setSingleLine();
         label.setEllipsize(TextUtils.TruncateAt.END);
         top.addView(label, new LinearLayout.LayoutParams(0, -2, 1));
-        top.addView(text(null, Money.format(cents), 16, p.ink(), true));
+        top.addView(text(null, Money.format(whole(cents)), 16, p.ink(), true));
         row.addView(top);
         LinearLayout second = new LinearLayout(this);
-        second.setPadding(dp(22), dp(3), 0, dp(8));
+        second.setPadding(dp(22), dp(3), 0, withBar ? dp(8) : 0);
         TextView detailText = text(null, detail, 13, p.muted(), false);
         detailText.setSingleLine();
         detailText.setEllipsize(TextUtils.TruncateAt.END);
@@ -1267,9 +1259,11 @@ public final class MainActivity extends Activity {
             second.addView(text(null, change, 13, tone, false));
         }
         row.addView(second);
-        LinearLayout.LayoutParams barParams = new LinearLayout.LayoutParams(-1, dp(4));
-        barParams.setMarginStart(dp(22));
-        row.addView(bar(fraction, color, 0x14ffffff), barParams);
+        if (withBar) {
+            LinearLayout.LayoutParams barParams = new LinearLayout.LayoutParams(-1, dp(4));
+            barParams.setMarginStart(dp(22));
+            row.addView(bar(fraction, color, 0x14ffffff), barParams);
+        }
         row.setContentDescription(name + ", " + Money.format(cents) + ", " + detail + (change == null ? "" : ", " + change));
         clickable(row, onClick, 20);
         parent.addView(row);
@@ -1284,7 +1278,7 @@ public final class MainActivity extends Activity {
     /** "↑ 24% vs Oct", or "New" when there was none last month. */
     private static String change(long now, Long before, YearMonth previousMonth, boolean spending) {
         String vs = " vs " + previousMonth.format(DateTimeFormatter.ofPattern("MMM", Locale.ENGLISH));
-        if (before == null || before == 0) return "New" + vs;
+        if (before == null || before == 0) return "New";
         long pct = Math.round((now - before) * 100.0 / before);
         if (pct == 0) return "Same" + vs;
         return (pct > 0 ? "↑ " : "↓ ") + Math.abs(pct) + "%" + vs;
@@ -1427,6 +1421,7 @@ public final class MainActivity extends Activity {
         }
         LocalDate today = LocalDate.now(NAIROBI);
         LocalDate currentDay = null;
+        LinearLayout dayGroup = null;
         Map<LocalDate, Long> totals = new LinkedHashMap<>();
         if (!needle.isEmpty()) {
             TextView found = text(listHost, visible.size() == 1 ? "1 result" : visible.size() + " results", 14, p.muted(), false);
@@ -1444,13 +1439,14 @@ public final class MainActivity extends Activity {
                 String label = day.equals(today) ? "Today" : day.equals(today.minusDays(1)) ? "Yesterday"
                         : day.getYear() == today.getYear() ? day.format(DAY) : day.format(DAY_YEAR);
                 LinearLayout dayRow = new LinearLayout(this);
-                dayRow.setPadding(dp(6), listHost.getChildCount() == 0 ? 0 : dp(12), dp(6), dp(8));
+                dayRow.setPadding(dp(6), listHost.getChildCount() == 0 ? 0 : dp(14), dp(6), dp(8));
                 dayRow.addView(text(null, label, 14, p.muted(), false), new LinearLayout.LayoutParams(0, -2, 1));
                 Long total = totals.get(day);
                 if (total != null && total > 0) dayRow.addView(text(null, (incomeMode ? "+" : "−") + Money.format(total), 14, p.muted(), false));
                 listHost.addView(dayRow);
+                dayGroup = txGroup(listHost);
             }
-            listHost.addView(txRow(entry, plan, needsReview(entry, reviewed)));
+            addTx(dayGroup, txRow(entry, plan, needsReview(entry, reviewed)));
         }
         if (visible.size() > limit) {
             TextView more = pillButton("Show " + Math.min(60, visible.size() - limit) + " more", false, () -> { limit += 60; refreshList(); });
@@ -1463,9 +1459,8 @@ public final class MainActivity extends Activity {
     private View txRow(Entry entry, SavingPlan plan, boolean review) {
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setMinimumHeight(dp(78));
+        row.setMinimumHeight(dp(74));
         row.setPadding(dp(16), dp(12), dp(18), dp(12));
-        row.setBackground(rounded(p.surface(), 0, 24));
 
         String kind = entry.kind();
         boolean inflow = inflow(entry);
@@ -1517,11 +1512,35 @@ public final class MainActivity extends Activity {
         row.addView(right, rightParams);
         row.setContentDescription(entry.merchant() + ", " + Money.format(entry.cents()) + ", " + label
                 + (review ? ", needs a category" : ""));
-        clickable(row, () -> edit(entry), 24);
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
-        params.bottomMargin = dp(8);
-        row.setLayoutParams(params);
+        clickable(row, () -> edit(entry), 0);
         return row;
+    }
+
+    /** Transactions share one card, split by inset hairlines, rather than a card each. */
+    private LinearLayout txGroup(LinearLayout parent) {
+        LinearLayout group = column();
+        group.setBackground(rounded(p.surface(), 0, 24));
+        group.setClipToOutline(true);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.bottomMargin = dp(10);
+        parent.addView(group, params);
+        return group;
+    }
+
+    private void addTx(LinearLayout group, View row) {
+        if (group.getChildCount() > 0) {
+            View line = new View(this);
+            line.setBackgroundColor(0x14ffffff);
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, hair());
+            params.setMarginStart(dp(76));
+            group.addView(line, params);
+        }
+        group.addView(row, new LinearLayout.LayoutParams(-1, -2));
+    }
+
+    /** A hairline: one physical pixel, two on very dense screens. */
+    private int hair() {
+        return getResources().getDisplayMetrics().density / 2 > 1 ? 2 : 1;
     }
 
     private static String initials(Entry entry) {
@@ -1684,12 +1703,13 @@ public final class MainActivity extends Activity {
         }
         if (!funding.isEmpty()) {
             LinearLayout stats = new LinearLayout(this);
+            stats.setPadding(dp(8), 0, dp(8), 0);
             LinearLayout.LayoutParams statsParams = new LinearLayout.LayoutParams(-1, -2);
-            statsParams.topMargin = dp(16);
+            statsParams.topMargin = dp(22);
             content.addView(stats, statsParams);
-            statTile(stats, "Invested", compact(confirmed));
-            statTile(stats, "Settling", compact(settling));
-            statTile(stats, "Deposits", Integer.toString(funding.size()));
+            cashTile(stats, "Invested", compact(confirmed), null, 0);
+            cashTile(stats, "Settling", compact(settling), null, settling > 0 ? p.warn() : 0);
+            cashTile(stats, "Deposits", Integer.toString(funding.size()), null, 0);
         }
 
         if (plan.active()) {
@@ -1782,8 +1802,8 @@ public final class MainActivity extends Activity {
         int mine = CustomCategories.custom(this).size();
         int rules = ledger.rules().size();
         settingsRow(money, R.drawable.ic_tag, 0xffe8669c, "Categories",
-                (Categories.NAMES.length - 1) + " built in" + (mine > 0 ? " · " + mine + " yours" : "")
-                        + (rules > 0 ? " · " + rules + " remembered payees" : ""), chevron(), this::categoriesPage);
+                (Categories.NAMES.length - 1 + mine) + " categories"
+                        + (rules > 0 ? " · " + rules + (rules == 1 ? " payee" : " payees") + " remembered" : ""), chevron(), this::categoriesPage);
         int banks = Accounts.banks(this).size();
         settingsRow(money, R.drawable.ic_bank, 0xff4fd18b, "Banks & investing",
                 (banks == 1 ? "1 bank" : banks + " banks") + " · investing with " + fund(), chevron(), this::bankingPage);
@@ -1903,7 +1923,7 @@ public final class MainActivity extends Activity {
         int mine = CustomCategories.custom(this).size();
         int rules = ledger.rules().size();
         settingsRow(group, 0, 0, "Your categories", mine == 0 ? "None yet" : mine + " added", chevron(), leaving(sheet, this::manageCategories));
-        settingsRow(group, 0, 0, "Remembered payees", rules == 0 ? "Tag a payment with “Always use” on" : rules + " payees fill in by themselves",
+        settingsRow(group, 0, 0, "Remembered payees", rules == 0 ? "Tag a payment with “Always use” on" : (rules == 1 ? "1 payee fills in by itself" : rules + " payees fill in by themselves"),
                 chevron(), leaving(sheet, this::manageRules));
         boolean az = prefs.getBoolean("categoriesAz", false);
         settingsRow(group, 0, 0, "Sort when tagging", null, valueChevron(az ? "A–Z" : "Most used"), () -> {
@@ -2312,6 +2332,14 @@ public final class MainActivity extends Activity {
         sheet.body.addView(pillButton(editing == null ? "Add category" : "Save", true, () -> {
             String typed = name.getText().toString().strip();
             String problem = CustomCategories.problem(this, typed, editing);
+            String same = editing == null ? null : CustomCategories.all(this).stream()
+                    .filter(other -> other.equalsIgnoreCase(typed) && !other.equals(editing)).findFirst().orElse(null);
+            if (same != null) {
+                // Renaming to a name you already have means the two are one category.
+                sheet.dialog.dismiss();
+                confirmMerge(editing, same);
+                return;
+            }
             if (problem != null) { name.setError(problem); return; }
             if (editing == null) {
                 CustomCategories.put(this, typed, color[0]);
@@ -2324,6 +2352,13 @@ public final class MainActivity extends Activity {
             if (onSaved != null) onSaved.accept(typed);
             refreshAfterChange();
         }), new LinearLayout.LayoutParams(-1, dp(52)));
+        if (editing != null && ledger.categoryUsage().getOrDefault(editing, 0) > 0) {
+            gap(sheet.body, 8);
+            sheet.body.addView(pillButton("Move its payments into another", false, () -> {
+                sheet.dialog.dismiss();
+                mergeSheet(editing);
+            }), new LinearLayout.LayoutParams(-1, dp(52)));
+        }
         if (editing != null) {
             gap(sheet.body, 8);
             TextView delete = dangerButton("Delete category");
@@ -2352,50 +2387,78 @@ public final class MainActivity extends Activity {
 
     private void manageCategories() {
         Sheet sheet = new Sheet("Categories");
-        text(sheet.body, "Built-in categories fill themselves in for well-known payees. Add your own for anything else.", 14, p.muted(), false);
-        gap(sheet.body, 14);
+        text(sheet.body, "Tap one to rename it, or to move its payments into another when two mean the same thing.", 14, p.muted(), false);
+        gap(sheet.body, 16);
         Map<String, Integer> usage = ledger.categoryUsage();
-        Map<String, Integer> mine = CustomCategories.custom(this);
         label(sheet.body, "Yours");
-        if (mine.isEmpty()) text(sheet.body, "None yet.", 15, p.muted(), false).setPadding(dp(4), 0, 0, dp(6));
-        for (String name : mine.keySet()) {
-            LinearLayout row = new LinearLayout(this);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(dp(4), dp(12), dp(4), dp(12));
-            View dot = new View(this);
-            dot.setBackground(oval(p.tint(name)));
-            LinearLayout.LayoutParams dotParams = new LinearLayout.LayoutParams(dp(12), dp(12));
-            dotParams.setMarginEnd(dp(14));
-            row.addView(dot, dotParams);
-            row.addView(text(null, name, 16, p.ink(), false), new LinearLayout.LayoutParams(0, -2, 1));
-            int uses = usage.getOrDefault(name, 0);
-            row.addView(valueChevron(uses == 1 ? "1 payment" : uses + " payments"));
-            clickable(row, () -> { sheet.dialog.dismiss(); categorySheet(name, null); }, 16);
-            sheet.body.addView(row);
+        LinearLayout yours = group(sheet.body, p.surfaceAlt());
+        for (String name : CustomCategories.custom(this).keySet()) {
+            categoryRow(yours, name, usage.getOrDefault(name, 0), () -> { sheet.dialog.dismiss(); categorySheet(name, null); });
         }
-        gap(sheet.body, 8);
-        sheet.body.addView(pillButton("New category", true, () -> { sheet.dialog.dismiss(); categorySheet(null, null); }),
-                new LinearLayout.LayoutParams(-1, dp(52)));
-        gap(sheet.body, 18);
-        label(sheet.body, "Built in");
-        FlowLayout builtIns = new FlowLayout(this, dp(8));
+        LinearLayout add = settingsRow(yours, 0, 0, "New category", null, null, () -> { sheet.dialog.dismiss(); categorySheet(null, null); });
+        ((TextView) ((LinearLayout) add.getChildAt(0)).getChildAt(0)).setTextColor(0xff6ea8ff);
+
+        List<String> used = new ArrayList<>();
+        List<String> unused = new ArrayList<>();
         for (String name : Categories.NAMES) {
             if (name.equals(Categories.UNCATEGORIZED)) continue;
-            TextView tag = new TextView(this);
-            tag.setText(name);
-            tag.setTextSize(14);
-            tag.setTextColor(p.ink());
-            tag.setTypeface(REGULAR);
-            tag.setPadding(dp(12), dp(7), dp(14), dp(7));
-            tag.setBackground(rounded(0x14ffffff, 0, 16));
-            GradientDrawable dot = oval(p.tint(name));
-            dot.setSize(dp(8), dp(8));
-            tag.setCompoundDrawablesRelativeWithIntrinsicBounds(dot, null, null, null);
-            tag.setCompoundDrawablePadding(dp(8));
-            builtIns.addView(tag);
+            (usage.getOrDefault(name, 0) > 0 ? used : unused).add(name);
         }
-        sheet.body.addView(builtIns);
+        used.sort((a, b) -> Integer.compare(usage.get(b), usage.get(a)));
+        gap(sheet.body, 18);
+        label(sheet.body, "Built in");
+        if (!used.isEmpty()) {
+            LinearLayout builtIn = group(sheet.body, p.surfaceAlt());
+            for (String name : used) {
+                categoryRow(builtIn, name, usage.get(name), () -> { sheet.dialog.dismiss(); mergeSheet(name); });
+            }
+        }
+        if (!unused.isEmpty()) {
+            TextView rest = text(sheet.body, (used.isEmpty() ? "" : "Not used yet: ") + String.join(", ", unused), 13, p.muted(), false);
+            rest.setPadding(dp(6), dp(10), dp(6), 0);
+        }
         sheet.show();
+    }
+
+    private void categoryRow(LinearLayout group, String name, int uses, Runnable onClick) {
+        LinearLayout row = settingsRow(group, 0, 0, name, null, valueChevron(uses == 1 ? "1 payment" : uses + " payments"), onClick);
+        View dot = new View(this);
+        dot.setBackground(oval(p.tint(name)));
+        LinearLayout.LayoutParams dotParams = new LinearLayout.LayoutParams(dp(10), dp(10));
+        dotParams.setMarginEnd(dp(14));
+        row.addView(dot, 0, dotParams);
+        row.setMinimumHeight(dp(56));
+    }
+
+    /** Pick where a category's payments go, for two categories that mean the same thing. */
+    private void mergeSheet(String from) {
+        Sheet sheet = new Sheet("Move " + from + " into…");
+        boolean custom = CustomCategories.custom(this).containsKey(from);
+        text(sheet.body, "Its payments and remembered payees go to the one you pick. "
+                + (custom ? from + " is then deleted." : from + " stays, empty, as it’s built in."), 15, p.muted(), false);
+        gap(sheet.body, 16);
+        List<String> targets = new ArrayList<>(CustomCategories.all(this));
+        targets.remove(from);
+        sheet.body.addView(chips(targets.toArray(new String[0]), null, to -> {
+            sheet.dialog.dismiss();
+            confirmMerge(from, to);
+        }));
+        sheet.show();
+    }
+
+    private void confirmMerge(String from, String to) {
+        int uses = ledger.categoryUsage().getOrDefault(from, 0);
+        boolean custom = CustomCategories.custom(this).containsKey(from);
+        confirmSheet("Move " + from + " into " + to + "?",
+                (uses == 0 ? "Nothing is tagged " + from + " yet." : (uses == 1 ? "1 payment" : uses + " payments") + " become " + to + ".")
+                        + (custom ? " " + from + " is deleted." : "") + " You can’t undo this in one step.",
+                "Move into " + to, false, () -> {
+                    ledger.moveCategory(from, to);
+                    if (custom) CustomCategories.remove(this, from);
+                    if (from.equals(category)) category = to;
+                    refreshAfterChange();
+                    toast(uses == 1 ? "Moved 1 payment to " + to : "Moved " + uses + " payments to " + to);
+                });
     }
 
     private void pickReminder() {
@@ -3623,19 +3686,6 @@ public final class MainActivity extends Activity {
         params.setMarginStart(dp(6));
         box.addView(arrow, params);
         return box;
-    }
-
-    private void statTile(LinearLayout parent, String label, String value) {
-        LinearLayout tile = column();
-        tile.setBackground(rounded(p.surface(), 0, 24));
-        tile.setPadding(dp(14), dp(12), dp(10), dp(12));
-        text(tile, label, 13, p.muted(), false);
-        TextView amount = text(tile, value, 16, p.ink(), true);
-        amount.setMaxLines(1);
-        amount.setEllipsize(TextUtils.TruncateAt.END);
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -2, 1);
-        if (parent.getChildCount() > 0) params.setMarginStart(dp(8));
-        parent.addView(tile, params);
     }
 
     private void emptyCard(LinearLayout parent, String title, String detail) {
