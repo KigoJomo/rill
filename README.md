@@ -21,7 +21,7 @@ Pay for a KSh 100 matatu ride as usual. A moment later a small card pops up over
 1. On your phone, open the [latest release](https://github.com/KigoJomo/rill/releases/latest) and download `rill-<version>.apk`.
 2. Open the file and allow your browser or file manager to install apps when Android asks.
 3. Open Rill and follow the three setup steps:
-   - **Read M-PESA receipts.** Turn on Rill in notification access. Android may block this for apps installed from a file with a **Restricted setting** message. If it does, open **App info** (Rill links to it), tap **⋮ › Allow restricted settings**, then turn on notification access again.
+   - **Read M-PESA receipts.** Allow SMS access. Android may block this for apps installed from a file with a **Restricted setting** message. If it does, open **App info** (Rill links to it), tap **⋮ › Allow restricted settings**, then allow SMS again. Notification access works too, as a slower backup.
    - **Ask me after each payment.** Allow **Display over other apps** so Rill can pop up after a payment, then allow notifications. Notifications are used when your phone is locked and when it’s time to invest.
    - **Choose a saving rule.** For example 10% of each payment capped at KSh 50, a fixed amount, or round-up to the next KSh 50.
 4. In **Savings**, add your Etica member number, including its suffix.
@@ -30,8 +30,8 @@ Requires Android 13 or newer. From 0.4.0 Rill updates itself. It checks GitHub t
 
 ## What it does
 
-- **Captures M-PESA receipts automatically** from your default SMS app's notifications. Paybill, Buy Goods, Send Money, airtime, withdrawals, deposits, reversals and M-Shwari/bank transfers are recognized. Known merchants are categorized on their own.
-- **Asks only when it has to.** Payments to a person or an unknown till get a popup over the app you’re in, with your most-used categories as one-tap chips. Mark one as **Transfer** when it was just money to someone, or swipe it away to tag it later. In the app, **Tag now** walks through untagged payments one by one: tap a category and the next one opens, with **Undo** for the last. If popups are off or the phone is locked, it comes as a notification instead.
+- **Captures M-PESA receipts the moment they arrive**, even when Rill is closed: Android hands each incoming SMS to Rill directly. As a safety net Rill re-checks the last few days of your inbox whenever it changes, when you open Rill, after a reboot and every 15 minutes, so a payment is never missed and never counted twice. Your SMS app's notifications are a further backup. Paybill, Buy Goods, Send Money, airtime, withdrawals, deposits, reversals and M-Shwari/bank transfers are recognized. Known merchants are categorized on their own.
+- **Asks only when it has to.** Payments to a person or an unknown till get a popup over the app you’re in, with your most-used categories as one-tap chips. Mark one as **Transfer** when it was just money to someone, or swipe it away to tag it later. In the app, **Tag now** walks through untagged payments one by one: tap a category and the next one opens, with **Undo** for the last. If popups are off or the phone is locked, it comes as a notification instead. A payment Rill can file by itself gets a short note instead, like “KSh 518 for Glovo saved to Dining”, which you can tap to change.
 - **Reads your past M-PESA messages** when you ask (Add › Import past M-PESA messages), turns them into transactions and categorizes what it can. Only messages from MPESA are read, and their text isn't kept.
 - **22 built-in categories** for everyday Kenyan spending (Fuel, Rent, Loans, Betting, Giving, Subscriptions and more), with payee rules that fill them in. Add your own with a colour from the tagging sheet or Settings › Categories.
 - **Bank alerts.** Rill reads Equity, I&M, SBM and KCB alerts for money sent to M-PESA, live and in the SMS import, and lines each one up with M-PESA's own receipt so the move counts once and never as income. Manage your banks in Settings › Your banks.
@@ -44,7 +44,7 @@ Requires Android 13 or newer. From 0.4.0 Rill updates itself. It checks GitHub t
 - **Sets money aside for Etica** by percentage, fixed amount or round-up, with a per-payment cap. When the batch is ready it shows the PayBill (4096483), your member number and the amount, each with a copy button, and opens M-PESA.
 - **Recognizes your Etica deposit** when M-PESA's receipt arrives and offers to count it toward your plan. You can also record a deposit by hand and mark it confirmed once it shows in Etica.
 - **Bank statements and cash.** Import Equity, I&M, SBM or KCB statements as CSV, and add cash spending by hand.
-- **Your data stays on your phone.** Rill only goes online to fetch its own releases from GitHub, and that's all its internet permission is used for. SMS access is only requested when you import past messages. It keeps the amount, payee, date and fee from each receipt and discards the message text. Export everything as CSV from Settings. Screenshots and the recent-apps preview are blocked by default, and you can turn that off.
+- **Your data stays on your phone.** Rill only goes online to fetch its own releases from GitHub, and that's all its internet permission is used for. SMS access is used only to read messages from MPESA and your banks' M-PESA alerts. It keeps the amount, payee, date and fee from each receipt and discards the message text. Export everything as CSV from Settings. Screenshots and the recent-apps preview are blocked by default, and you can turn that off.
 
 If you already use Ziidi or JiPay to save from M-PESA payments, tick **Skip M-PESA payments** in the saving rule so Rill only counts your bank and cash spending.
 

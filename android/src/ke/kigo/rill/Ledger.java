@@ -23,7 +23,10 @@ final class Ledger extends SQLiteOpenHelper {
     }
 
     private Ledger(Context context) {
-        super(context, "ledger.db", null, 2);
+        super(context, "ledger.db", null, 3);
+        // Live capture, the inbox sweep and the screen all write and read at once; WAL lets reads
+        // carry on while a receipt is being saved.
+        setWriteAheadLoggingEnabled(true);
     }
 
     @Override public void onCreate(SQLiteDatabase db) {
@@ -37,21 +40,46 @@ final class Ledger extends SQLiteOpenHelper {
         db.execSQL("CREATE TABLE category_rules (merchant_key TEXT PRIMARY KEY, category TEXT NOT NULL)");
         db.execSQL("CREATE TABLE funding (id INTEGER PRIMARY KEY, time INTEGER NOT NULL, cents INTEGER NOT NULL, reference TEXT, confirmed INTEGER NOT NULL DEFAULT 1)");
         db.execSQL("CREATE UNIQUE INDEX funding_reference ON funding(reference)");
+        createDismissed(db);
     }
 
     @Override public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
-        if (oldVersion != 1 || newVersion != 2) throw new IllegalStateException("Missing ledger migration from " + oldVersion + " to " + newVersion);
-        db.execSQL("ALTER TABLE funding ADD COLUMN reference TEXT");
-        db.execSQL("ALTER TABLE funding ADD COLUMN confirmed INTEGER NOT NULL DEFAULT 1");
-        db.execSQL("CREATE UNIQUE INDEX funding_reference ON funding(reference)");
+        if (oldVersion < 1 || newVersion != 3) throw new IllegalStateException("Missing ledger migration from " + oldVersion + " to " + newVersion);
+        if (oldVersion < 2) {
+            db.execSQL("ALTER TABLE funding ADD COLUMN reference TEXT");
+            db.execSQL("ALTER TABLE funding ADD COLUMN confirmed INTEGER NOT NULL DEFAULT 1");
+            db.execSQL("CREATE UNIQUE INDEX funding_reference ON funding(reference)");
+        }
+        if (oldVersion < 3) createDismissed(db);
     }
 
+    /** Payments you deleted. Automatic capture re-reads recent messages, and must not bring these back. */
+    private static void createDismissed(SQLiteDatabase db) {
+        db.execSQL("CREATE TABLE dismissed (source TEXT NOT NULL, reference TEXT NOT NULL, PRIMARY KEY (source, reference))");
+    }
+
+    /** Adds entries you asked for (an import, a paste, a statement), including ones you deleted before. */
     int add(List<Entry> entries) {
+        return add(entries, null);
+    }
+
+    /**
+     * Adds entries Rill found by itself and returns the ones that are new. Payments you deleted stay
+     * deleted. Safe to call with the same entries any number of times, from any thread.
+     */
+    List<Entry> addAutomatic(List<Entry> entries) {
+        List<Entry> added = new ArrayList<>();
+        add(entries, added);
+        return added;
+    }
+
+    private int add(List<Entry> entries, List<Entry> automatic) {
         int added = 0;
         SQLiteDatabase db = getWritableDatabase();
         db.beginTransaction();
         try {
             for (Entry entry : entries) {
+                if (automatic != null && dismissed(db, entry)) continue;
                 String key = Categories.key(entry.merchant());
                 ContentValues row = new ContentValues();
                 row.put("source", entry.source());
@@ -74,6 +102,7 @@ final class Ledger extends SQLiteOpenHelper {
                 }
                 if (db.insertWithOnConflict("entries", null, row, SQLiteDatabase.CONFLICT_IGNORE) == -1) continue;
                 added++;
+                if (automatic != null) automatic.add(entry);
                 if (entry.source().equals("M-PESA")) applyFullReversal(db, entry);
             }
             // A bank alert and M-PESA's receipt for the same money share the M-PESA reference: the
@@ -85,6 +114,13 @@ final class Ledger extends SQLiteOpenHelper {
             db.endTransaction();
         }
         return added;
+    }
+
+    private static boolean dismissed(SQLiteDatabase db, Entry entry) {
+        try (Cursor rows = db.rawQuery("SELECT 1 FROM dismissed WHERE source = ? AND reference = ?",
+                new String[]{entry.source(), entry.reference()})) {
+            return rows.moveToFirst();
+        }
     }
 
     List<Entry> entries() {
@@ -178,6 +214,7 @@ final class Ledger extends SQLiteOpenHelper {
 
     /** Puts back an entry that was deleted, for Undo. */
     void restore(Entry entry, boolean reviewed) {
+        getWritableDatabase().delete("dismissed", "source = ? AND reference = ?", new String[]{entry.source(), entry.reference()});
         ContentValues row = new ContentValues();
         row.put("source", entry.source());
         row.put("reference", entry.reference());
@@ -243,8 +280,18 @@ final class Ledger extends SQLiteOpenHelper {
     }
 
     void remove(Entry entry) {
-        getWritableDatabase().delete("entries", "source = ? AND reference = ?",
-            new String[]{entry.source(), entry.reference()});
+        SQLiteDatabase db = getWritableDatabase();
+        db.beginTransaction();
+        try {
+            db.delete("entries", "source = ? AND reference = ?", new String[]{entry.source(), entry.reference()});
+            ContentValues gone = new ContentValues();
+            gone.put("source", entry.source());
+            gone.put("reference", entry.reference());
+            db.insertWithOnConflict("dismissed", null, gone, SQLiteDatabase.CONFLICT_IGNORE);
+            db.setTransactionSuccessful();
+        } finally {
+            db.endTransaction();
+        }
     }
 
     private static String category(SQLiteDatabase db, String key, String fallback) {

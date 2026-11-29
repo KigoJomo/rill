@@ -2,7 +2,8 @@ package ke.kigo.rill;
 
 import android.app.Notification;
 import android.app.Person;
-import android.content.Intent;
+import android.content.ComponentName;
+import android.net.Uri;
 import android.os.BadParcelableException;
 import android.os.Bundle;
 import android.os.Parcelable;
@@ -11,31 +12,49 @@ import android.service.notification.NotificationListenerService;
 import android.service.notification.StatusBarNotification;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
+/**
+ * The backup path: reads M-PESA receipts from the SMS app's notifications, for phones where SMS
+ * access is off. With SMS access on it still runs, and each M-PESA notification also triggers an
+ * inbox check. Either way receipts go through {@link Capture}, so one seen twice is saved once.
+ */
 public final class ReceiptNotifications extends NotificationListenerService {
     static final String ACTION_CHANGED = "ke.kigo.rill.LEDGER_CHANGED";
-    private static final long RECENT_WINDOW_MS = TimeUnit.MINUTES.toMillis(5);
-    private static final long CLOCK_SKEW_MS = TimeUnit.SECONDS.toMillis(30);
-    private final ExecutorService writer = Executors.newSingleThreadExecutor();
+    /**
+     * How old a message in a notification can be and still be captured. Generous on purpose: the
+     * timestamp is often the network's, and phones with a wrong clock or a delayed SMS were losing
+     * receipts to a short window. Deleted payments stay deleted, so re-reading old ones is safe.
+     */
+    private static final long CAPTURE_WINDOW_MS = TimeUnit.DAYS.toMillis(1);
+    private static final long CLOCK_SKEW_MS = TimeUnit.MINUTES.toMillis(10);
+    /** Messaging apps whose notifications are read even when Android reports no default SMS app. */
+    private static final Set<String> MESSAGING = Set.of("com.google.android.apps.messaging", "com.android.messaging",
+            "com.samsung.android.messaging", "com.android.mms");
 
     @Override public void onListenerConnected() {
         Updater.schedule(this);
         PlanAlerts.schedule(this);
-        StatusBarNotification[] active = getActiveNotifications();
-        if (active == null) {
+        Capture.start(this);
+        StatusBarNotification[] active;
+        try {
+            active = getActiveNotifications();
+        } catch (RuntimeException notYetBound) {
             return;
         }
-        long now = System.currentTimeMillis();
-        for (StatusBarNotification notification : active) {
-            if (recent(notification.getPostTime(), now)) {
-                capture(notification);
-            }
+        if (active == null) return;
+        for (StatusBarNotification notification : active) capture(notification);
+    }
+
+    @Override public void onListenerDisconnected() {
+        // Android unbinds listeners under memory pressure and doesn't always come back by itself.
+        try {
+            requestRebind(new ComponentName(this, ReceiptNotifications.class));
+        } catch (RuntimeException notAllowed) {
+            // Access was withdrawn; the SMS broadcast and the inbox sweep still apply.
         }
     }
 
@@ -43,71 +62,78 @@ public final class ReceiptNotifications extends NotificationListenerService {
         capture(notification);
     }
 
-    @Override public void onDestroy() {
-        writer.shutdown();
-        super.onDestroy();
-    }
-
     private void capture(StatusBarNotification posted) {
-        String smsPackage = Telephony.Sms.getDefaultSmsPackage(this);
-        if (posted == null || smsPackage == null || !smsPackage.equals(posted.getPackageName())) {
-            return;
-        }
-        Notification notification = posted.getNotification();
-        if (notification.extras == null || (notification.flags & Notification.FLAG_GROUP_SUMMARY) != 0) {
-            return;
-        }
-        List<Entry> entries;
         try {
-            entries = extract(notification, posted.getPostTime(), System.currentTimeMillis());
-        } catch (BadParcelableException malformedNotification) {
-            return;
-        }
-        if (!entries.isEmpty()) {
-            writer.execute(() -> save(entries));
+            if (posted == null || !fromMessagingApp(posted.getPackageName())) return;
+            Notification notification = posted.getNotification();
+            if (notification == null || notification.extras == null
+                    || (notification.flags & Notification.FLAG_GROUP_SUMMARY) != 0) {
+                return;
+            }
+            List<Entry> entries = new ArrayList<>();
+            List<Entry> askable = new ArrayList<>();
+            extract(notification, posted.getPostTime(), System.currentTimeMillis(), entries, askable);
+            if (entries.isEmpty()) return;
+            Capture.live(this, entries, askable, null);
+            // The notification is also a sign a new SMS is in the inbox: double-check it there.
+            Capture.sweep(this, 1500);
+        } catch (BadParcelableException | ClassCastException malformedNotification) {
+            // Another app's notification Rill can't read.
+        } catch (RuntimeException unexpected) {
+            // Never let one odd notification take down the listener.
         }
     }
 
-    private static List<Entry> extract(Notification notification, long postTime, long now) {
-        List<Entry> entries = new ArrayList<>();
+    private boolean fromMessagingApp(String packageName) {
+        if (packageName == null) return false;
+        String smsPackage = Telephony.Sms.getDefaultSmsPackage(this);
+        return packageName.equals(smsPackage) || (smsPackage == null && MESSAGING.contains(packageName));
+    }
+
+    private static void extract(Notification notification, long postTime, long now, List<Entry> entries, List<Entry> askable) {
         Bundle extras = notification.extras;
         Parcelable[] messages = extras.getParcelableArray(Notification.EXTRA_MESSAGES, Parcelable.class);
+        long when = notification.when > 0 ? notification.when : postTime;
+        CharSequence title = extras.getCharSequence(Notification.EXTRA_TITLE);
         if (messages != null && messages.length > 0) {
             for (Notification.MessagingStyle.Message message :
                     Notification.MessagingStyle.Message.getMessagesFromBundleArray(messages)) {
-                if (message.getText() == null || !recent(message.getTimestamp(), now)) continue;
-                if (isMpesaSender(message.getSenderPerson())) {
-                    entries.addAll(ReceiptParser.parse(message.getText().toString()));
-                } else {
-                    Entry bank = BankParser.parse(message.getText().toString(), message.getTimestamp());
-                    if (bank != null) entries.add(bank);
-                }
+                if (message.getText() == null || !within(message.getTimestamp(), now, CAPTURE_WINDOW_MS)) continue;
+                String sender = sender(message.getSenderPerson());
+                add(SmsSource.parse(sender, message.getText().toString(), message.getTimestamp()),
+                        within(message.getTimestamp(), now, Capture.ASK_WINDOW_MS), entries, askable);
             }
-        } else if (!isMpesa(extras.getCharSequence(Notification.EXTRA_TITLE))
-                && recent(notification.when > 0 ? notification.when : postTime, now)) {
-            CharSequence latest = extras.getCharSequence(Notification.EXTRA_TEXT);
-            Entry bank = latest == null ? null : BankParser.parse(latest.toString(), notification.when > 0 ? notification.when : postTime);
-            if (bank != null) entries.add(bank);
-        } else if (isMpesa(extras.getCharSequence(Notification.EXTRA_TITLE))
-                && recent(notification.when > 0 ? notification.when : postTime, now)) {
+        } else if (within(when, now, CAPTURE_WINDOW_MS)) {
+            boolean ask = within(when, now, Capture.ASK_WINDOW_MS);
             // In AOSP Messaging the regular text is the latest SMS; expanded text can include history.
             CharSequence latest = extras.getCharSequence(Notification.EXTRA_TEXT);
-            if (latest != null) {
-                entries.addAll(ReceiptParser.parse(latest.toString()));
-            }
+            String sender = SmsSource.isMpesa(title) ? "MPESA" : "";
+            if (latest != null) add(SmsSource.parse(sender, latest.toString(), when), ask, entries, askable);
             CharSequence expanded = extras.getCharSequence(Notification.EXTRA_BIG_TEXT);
-            if (entries.isEmpty() && expanded != null) {
-                List<Entry> parsed = ReceiptParser.parse(expanded.toString());
-                for (Entry entry : parsed) {
-                    if (recent(entry.time(), now)) {
-                        entries.add(entry);
+            if (entries.isEmpty() && expanded != null && !sender.isEmpty()) {
+                for (Entry entry : SmsSource.parse(sender, expanded.toString(), when)) {
+                    if (within(entry.time(), now, CAPTURE_WINDOW_MS)) {
+                        add(List.of(entry), ask && within(entry.time(), now, Capture.ASK_WINDOW_MS), entries, askable);
                     }
                 }
             }
         }
-        return entries;
     }
 
+    private static void add(List<Entry> parsed, boolean ask, List<Entry> entries, List<Entry> askable) {
+        entries.addAll(parsed);
+        if (ask) askable.addAll(parsed);
+    }
+
+    /** "MPESA" for M-PESA itself, else the sender's number when the app shares it, so forged bank alerts are dropped. */
+    private static String sender(Person person) {
+        if (isMpesaSender(person)) return "MPESA";
+        String uri = person == null ? null : person.getUri();
+        int colon = uri == null ? -1 : uri.indexOf(':');
+        return colon > 0 ? Uri.decode(uri.substring(colon + 1)) : "";
+    }
+
+    /** A contact named after M-PESA's sender is still a person: the address decides when there is one. */
     private static boolean isMpesaSender(Person sender) {
         if (sender == null) {
             return false;
@@ -127,33 +153,10 @@ public final class ReceiptNotifications extends NotificationListenerService {
     }
 
     private static boolean isMpesa(CharSequence sender) {
-        if (sender == null) {
-            return false;
-        }
-        String name = sender.toString().trim().replace('\u2010', '-').replace('\u2011', '-');
-        return name.equalsIgnoreCase("MPESA") || name.equalsIgnoreCase("M-PESA");
+        return SmsSource.isMpesa(sender);
     }
 
-    private static boolean recent(long time, long now) {
-        return time > 0 && time >= now - RECENT_WINDOW_MS && time <= now + CLOCK_SKEW_MS;
-    }
-
-    private void save(List<Entry> entries) {
-        Ledger ledger = Ledger.open(this);
-        boolean changed = false;
-        for (Entry entry : entries) {
-            if (ledger.add(Collections.singletonList(entry)) > 0) {
-                changed = true;
-                Entry stored = ledger.find(entry.source(), entry.reference());
-                if (stored != null) {
-                    ReviewAlerts.show(this, stored);
-                }
-            }
-        }
-        if (changed) {
-            ledger.markInvestments(Accounts.members(this));
-            PlanAlerts.refresh(this);
-            sendBroadcast(new Intent(ACTION_CHANGED).setPackage(getPackageName()));
-        }
+    private static boolean within(long time, long now, long window) {
+        return time > 0 && time >= now - window && time <= now + CLOCK_SKEW_MS;
     }
 }

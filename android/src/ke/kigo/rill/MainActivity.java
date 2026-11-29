@@ -37,6 +37,7 @@ import android.text.Spanned;
 import android.text.style.RelativeSizeSpan;
 import android.util.TypedValue;
 import android.text.TextUtils;
+import android.text.format.DateUtils;
 import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
@@ -93,6 +94,7 @@ public final class MainActivity extends Activity {
     private static final int ALERT_REQUEST = 92;
     private static final int EXPORT_REQUEST = 93;
     private static final int SMS_REQUEST = 94;
+    private static final int CAPTURE_REQUEST = 95;
     private static final long MAX_INPUT_BYTES = 2_000_000;
     private static final long PAYBILL_MAX_CENTS = 25_000_000;
     private static final String SOURCE = "https://github.com/KigoJomo/rill";
@@ -203,6 +205,8 @@ public final class MainActivity extends Activity {
         resumed = true;
         PlanAlerts.refresh(this);
         PlanAlerts.schedule(this);
+        // Catch up on anything that arrived while no capture path was listening.
+        Capture.start(this);
         CustomCategories.custom(this);
         if (!version().equals(prefs.getString("categorizedFor", ""))) {
             prefs.edit().putString("categorizedFor", version()).apply();
@@ -1573,9 +1577,19 @@ public final class MainActivity extends Activity {
         return !reviewed.contains(entry.source() + ":" + entry.reference()) && ReviewAlerts.needsPrompt(entry);
     }
 
+    /** Rill hears new payments one way or another. */
     private boolean captureOn() {
+        return Capture.liveOn(this) || listenerOn();
+    }
+
+    private boolean listenerOn() {
         return getSystemService(NotificationManager.class)
                 .isNotificationListenerAccessGranted(new ComponentName(this, ReceiptNotifications.class));
+    }
+
+    private String captureSummary() {
+        if (Capture.liveOn(this)) return listenerOn() ? "As each SMS arrives, plus notifications as backup" : "As each SMS arrives, with an inbox re-check";
+        return listenerOn() ? "From your SMS app’s notifications. Allow SMS for faster capture" : "Off. Rill can’t see new payments.";
     }
 
     private boolean alertsOn() {
@@ -1595,7 +1609,8 @@ public final class MainActivity extends Activity {
     }
 
     private void setupCard(SavingPlan plan) {
-        boolean capture = captureOn();
+        // Notification access alone is the slow path: keep asking until SMS capture is on.
+        boolean capture = Capture.liveOn(this);
         boolean alerts = popupOn() && alertsOn();
         if (capture && alerts && (plan.active() || prefs.getBoolean("skipPlanSetup", false))) return;
         LinearLayout card = card(content, p.surface(), 0);
@@ -1604,7 +1619,7 @@ public final class MainActivity extends Activity {
         text(card, "Three steps and your M-PESA payments log themselves.", 14, p.muted(), false);
         gap(card, 8);
         step(card, 1, capture, "Read M-PESA receipts",
-                "Rill reads M-PESA SMS notifications. Nothing leaves your phone.", "Allow", this::captureSettings);
+                "Rill reads M-PESA messages as they arrive. Nothing leaves your phone.", "Allow", this::captureSettings);
         step(card, 2, alerts, "Ask me after each payment",
                 popupOn() ? "Allow notifications for when your phone is locked and when it’s time to invest."
                         : "A popup lets you tag a payment in one tap, in any app.", "Allow",
@@ -1787,10 +1802,11 @@ public final class MainActivity extends Activity {
         head.addView(mark, 0, markParams);
 
         // Only what needs doing, with a one-tap fix each. Hidden when everything is on.
-        if (!capture || !popup || !alerts) {
+        if (!capture || !Capture.liveOn(this) || !popup || !alerts) {
             groupLabel("Needs attention");
             LinearLayout fix = group(content, p.surface());
             if (!capture) settingsRow(fix, R.drawable.ic_bell, 0xffff6b6b, "Read M-PESA receipts", "Off. Rill can’t see new payments.", smallPill("Turn on", true), this::captureSettings);
+            else if (!Capture.liveOn(this)) settingsRow(fix, R.drawable.ic_bell, 0xfff7a33b, "Faster payment capture", "Allow SMS so payments show up instantly and none are missed.", smallPill("Allow", true), this::captureSettings);
             if (!popup) settingsRow(fix, R.drawable.ic_bell, 0xfff7a33b, "Payment popups", "Off. Check-ins come as notifications instead.", smallPill("Turn on", true), this::askPopup);
             if (!alerts) settingsRow(fix, R.drawable.ic_bell, 0xfff7a33b, "Notifications", "Off. You won’t hear when it’s time to invest.", smallPill("Turn on", true), this::askAlerts);
         }
@@ -1895,7 +1911,7 @@ public final class MainActivity extends Activity {
         boolean capture = captureOn(), popup = popupOn(), alerts = alertsOn();
         Sheet sheet = page("Payments & alerts", "How Rill hears about payments and checks in with you.");
         LinearLayout group = group(sheet.body, p.surfaceAlt());
-        settingsRow(group, 0, 0, "Read M-PESA receipts", capture ? "From your SMS app’s notifications" : "Off. Rill can’t see new payments.",
+        settingsRow(group, 0, 0, "Read M-PESA receipts", captureSummary(),
                 new Toggle(this, capture, p.accent(), 0xff39393d), leaving(sheet, this::captureSettings));
         settingsRow(group, 0, 0, "Payment popups", popup ? "A card over any app after you pay" : "Off. Check-ins come as notifications.",
                 new Toggle(this, popup, p.accent(), 0xff39393d), leaving(sheet, this::askPopup));
@@ -3168,7 +3184,51 @@ public final class MainActivity extends Activity {
         getSystemService(ClipboardManager.class).setPrimaryClip(clip);
     }
 
+    /** Turns on capture: SMS access first, since it's instant and works when Rill is closed. */
     private void captureSettings() {
+        if (!Capture.liveOn(this)) {
+            askSmsCapture();
+            return;
+        }
+        long swept = Capture.lastSwept(this);
+        String checked = swept == 0 ? "" : " Last checked " + DateUtils.getRelativeTimeSpanString(swept, System.currentTimeMillis(),
+                DateUtils.MINUTE_IN_MILLIS).toString().toLowerCase(Locale.ENGLISH) + ".";
+        String message = "On. Rill reads each M-PESA message the moment it arrives, even when it’s closed, and re-checks your inbox "
+                + "every 15 minutes and whenever you open it, so a payment is never missed." + checked;
+        if (listenerOn()) {
+            confirmSheet("Read M-PESA receipts", message + "\n\nNotification access is on too, as a backup.", "Done", false, null,
+                    "Open App info", this::appInfo);
+        } else {
+            confirmSheet("Read M-PESA receipts", message + "\n\nFor a second way in, you can also turn on notification access.",
+                    "Done", false, null, "Add notification access", this::notificationAccess);
+        }
+    }
+
+    private void askSmsCapture() {
+        if (prefs.getBoolean("askedCapture", false) && !shouldShowRequestPermissionRationale(Manifest.permission.RECEIVE_SMS)) {
+            captureBlocked();
+            return;
+        }
+        confirmSheet("Read M-PESA receipts",
+                "Rill reads M-PESA messages the moment they arrive, even when it’s closed, and re-checks your inbox so none are missed. "
+                        + "Only messages from MPESA and your banks’ M-PESA alerts are read. Rill keeps the amount, payee, date and fee, "
+                        + "and throws the text away. Nothing leaves your phone.",
+                "Allow SMS access", false, () -> {
+                    prefs.edit().putBoolean("askedCapture", true).apply();
+                    requestPermissions(new String[]{Manifest.permission.RECEIVE_SMS, Manifest.permission.READ_SMS}, CAPTURE_REQUEST);
+                }, listenerOn() ? "Not now" : "Use notifications instead", listenerOn() ? null : this::notificationAccess);
+    }
+
+    private void captureBlocked() {
+        confirmSheet("Allow SMS access in App info",
+                "Android didn’t ask, or it’s set to Don’t allow. Open App info › Permissions › SMS and choose Allow. "
+                        + "If it says “Restricted setting”, tap ⋮ › Allow restricted settings first.",
+                "Open App info", false, this::appInfo, listenerOn() ? "Not now" : "Use notifications instead",
+                listenerOn() ? null : this::notificationAccess);
+    }
+
+    /** The slower backup: reading M-PESA receipts from the SMS app's notifications. */
+    private void notificationAccess() {
         confirmSheet("Read M-PESA receipts",
                 "Android calls this notification access. Rill only looks at M-PESA messages in your default SMS app. It keeps the amount, payee, date and fee, and throws the message text away.\n\nFind Rill in the list and turn it on. If Android says “Restricted setting”, open App info, tap ⋮ › Allow restricted settings, then try again.",
                 "Open settings", false, () -> launch(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)),
@@ -3188,8 +3248,18 @@ public final class MainActivity extends Activity {
 
     @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] grants) {
         super.onRequestPermissionsResult(request, permissions, grants);
+        if (request == CAPTURE_REQUEST) {
+            if (Capture.liveOn(this)) {
+                Capture.start(this);
+                toast("Rill now reads M-PESA messages as they arrive");
+            } else if (!shouldShowRequestPermissionRationale(Manifest.permission.RECEIVE_SMS)) {
+                captureBlocked();
+            }
+            refreshAfterChange();
+            return;
+        }
         if (request == SMS_REQUEST) {
-            if (grants.length > 0 && grants[0] == PackageManager.PERMISSION_GRANTED) chooseImportRange();
+            if (grants.length > 0 && grants[0] == PackageManager.PERMISSION_GRANTED) { Capture.start(this); chooseImportRange(); }
             else if (!shouldShowRequestPermissionRationale(Manifest.permission.READ_SMS)) smsBlocked();
             return;
         }

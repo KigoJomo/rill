@@ -3,7 +3,9 @@
     <uses-sdk android:minSdkVersion="33" android:targetSdkVersion="35" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
-    <!-- Only to import past M-PESA confirmations when you ask; message text is never stored. -->
+    <!-- To hear M-PESA confirmations the moment they arrive, and to re-check the inbox for any
+         that were missed. Only M-PESA and bank alerts are parsed; message text is never stored. -->
+    <uses-permission android:name="android.permission.RECEIVE_SMS" />
     <uses-permission android:name="android.permission.READ_SMS" />
     <!-- Only used to fetch Rill's own releases from GitHub. -->
     <uses-permission android:name="android.permission.INTERNET" />
@@ -35,6 +37,19 @@
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE" android:label="Rill M-PESA receipt capture">
             <intent-filter><action android:name="android.service.notification.NotificationListenerService" /></intent-filter>
         </service>
+        <!-- BROADCAST_SMS: only the phone's own SMS service can deliver here, never another app. -->
+        <receiver android:name=".SmsReceiver" android:exported="true"
+            android:permission="android.permission.BROADCAST_SMS">
+            <intent-filter android:priority="999">
+                <action android:name="android.provider.Telephony.SMS_RECEIVED" />
+            </intent-filter>
+        </receiver>
+        <receiver android:name=".CaptureBoot" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
         <receiver android:name=".ReviewActions" android:exported="false" />
         <receiver android:name=".UpdateStatus" android:exported="false" />
         <receiver android:name=".RillWidget" android:exported="true" android:label="Rill">
@@ -44,6 +59,8 @@
         <service android:name=".PlanJob" android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
         <service android:name=".UpdateJob" android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+        <service android:name=".CaptureJob" android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
     </application>
 </manifest>

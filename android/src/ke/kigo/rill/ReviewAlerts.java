@@ -17,6 +17,7 @@ final class ReviewAlerts {
     static final String ACTION_REVIEW = "ke.kigo.rill.REVIEW_RECEIPT";
     static final String EXTRA_REFERENCE = "review_reference";
     private static final String CHANNEL_ID = "receipt_review";
+    private static final String SAVED_CHANNEL_ID = "receipt_saved";
     private static final int NOTIFICATION_ID = 1;
 
     private ReviewAlerts() {}
@@ -48,18 +49,77 @@ final class ReviewAlerts {
         else notify(context, entry);
     }
 
+    /**
+     * A quick note that a payment was filed without asking, like "KSh 518 for Glovo saved to
+     * Dining": a short card over the current app, or a notification that clears itself.
+     */
+    static void saved(Context context, Entry entry) {
+        String message = savedMessage(entry);
+        String detail = savedDetail(context, entry);
+        if (CheckInPopup.available(context)) CheckInPopup.saved(context, entry, message, detail);
+        else notifySaved(context, entry, message, detail);
+    }
+
+    static String savedMessage(Entry entry) {
+        return Money.format(entry.cents()) + " for " + Names.pretty(entry.merchant()) + " saved to " + entry.category();
+    }
+
+    static String savedDetail(Context context, Entry entry) {
+        long saving = SavingPlan.load(context).contribution(entry);
+        return (saving > 0 ? Money.format(saving) + " toward " + Accounts.current(context).name() + " · " : "") + "Tap to change";
+    }
+
+    static void notifySaved(Context context, Entry entry, String message, String detail) {
+        NotificationManager notifications = context.getSystemService(NotificationManager.class);
+        if (notifications == null || !notifications.areNotificationsEnabled()
+                || context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            return;
+        }
+        NotificationChannel channel = new NotificationChannel(
+                SAVED_CHANNEL_ID, "Saved payments", NotificationManager.IMPORTANCE_DEFAULT);
+        channel.setDescription("A quick note when a payment is categorized without asking you");
+        channel.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
+        notifications.createNotificationChannel(channel);
+        Notification done = new Notification.Builder(context, SAVED_CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_stat_rill)
+                .setColor(0xff2f7cf6)
+                .setContentTitle(message)
+                .setContentText(detail)
+                .setContentIntent(open(context, entry))
+                .setVisibility(Notification.VISIBILITY_PRIVATE)
+                .setPublicVersion(new Notification.Builder(context, SAVED_CHANNEL_ID)
+                        .setSmallIcon(R.drawable.ic_stat_rill)
+                        .setContentTitle("Payment saved")
+                        .build())
+                .setOnlyAlertOnce(true)
+                .setAutoCancel(true)
+                .setTimeoutAfter(10_000)
+                .setWhen(entry.time())
+                .build();
+        try {
+            notifications.notify(entry.reference(), NOTIFICATION_ID, done);
+        } catch (SecurityException permissionChanged) {
+            // The payment is saved either way.
+        }
+    }
+
+    /** Opens the payment in Rill, to tag it or change its category. */
+    static PendingIntent open(Context context, Entry entry) {
+        Intent review = new Intent(context, MainActivity.class).setAction(ACTION_REVIEW)
+                .setData(uri(entry, "open"))
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                .putExtra(EXTRA_REFERENCE, entry.reference());
+        return PendingIntent.getActivity(context, 0, review,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
     static void notify(Context context, Entry entry) {
         if (!needsPrompt(entry)) return;
         NotificationManager notifications = manager(context);
         if (notifications == null) return;
 
         boolean transfer = ReceiptParser.isAmbiguousTransfer(entry);
-        Intent review = new Intent(context, MainActivity.class).setAction(ACTION_REVIEW)
-                .setData(uri(entry, "open"))
-                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                .putExtra(EXTRA_REFERENCE, entry.reference());
-        PendingIntent open = PendingIntent.getActivity(context, 0, review,
-                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        PendingIntent open = open(context, entry);
 
         Entry asExpense = new Entry(entry.source(), entry.reference(), entry.time(), entry.merchant(),
                 entry.cents(), entry.feeCents(), "expense", entry.category());
