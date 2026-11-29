@@ -101,7 +101,7 @@ h2 { font-size: clamp(36px, 5.4vw, 64px); line-height: 1.02; }
 h1 { font-size: clamp(46px, 6.2vw, 80px); line-height: .98; letter-spacing: -.045em; margin: 26px 0 24px; }
 h1 .w { display: inline-block; opacity: 0; transform: translateY(.35em); animation: word .7s var(--ease) forwards; }
 @keyframes word { to { opacity: 1; transform: none; } }
-h1 em { white-space: nowrap; font-style: normal; background: linear-gradient(90deg, #7fb0ff, #b9a6ff 60%, #7fb0ff); background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: word .7s var(--ease) forwards, shine 6s linear 1.5s infinite; }
+h1 em { white-space: nowrap; font-style: normal; padding-bottom: .14em; margin-bottom: -.14em; background: linear-gradient(90deg, #7fb0ff, #b9a6ff 60%, #7fb0ff); background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: word .7s var(--ease) forwards, shine 6s linear 1.5s infinite; }
 @keyframes shine { to { background-position: -200% 0; } }
 .hero .lead { margin: 0 0 34px; }
 .fade { opacity: 0; transform: translateY(14px); animation: word .7s var(--ease) forwards; }
