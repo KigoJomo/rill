@@ -346,7 +346,7 @@ public final class MainActivity extends Activity {
                     toast(switch (outcome) {
                         case UP_TO_DATE -> "Rill " + version() + " is the latest version";
                         case OFFLINE -> "Couldn’t reach GitHub. Try again when you’re online.";
-                        case BUSY -> "GitHub is busy right now. Rill will try again later by itself.";
+                        case BUSY -> "GitHub is busy. Rill will try again later.";
                         default -> "Couldn’t check for updates right now";
                     });
                     render(true);
@@ -406,7 +406,7 @@ public final class MainActivity extends Activity {
     private void startInstall(Updater.Ready ready) {
         if (!getPackageManager().canRequestPackageInstalls()) {
             confirmSheet("Allow Rill to install its updates",
-                    "Android asks once. On the next screen, turn on “Allow from this source”, then come back. Rill only installs its own updates, and you confirm each one.",
+                    "On the next screen, turn on “Allow from this source”, then come back.",
                     "Continue", false, () -> {
                         installAfterPermission = true;
                         launch(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.fromParts("package", getPackageName(), null)));
@@ -1683,7 +1683,7 @@ public final class MainActivity extends Activity {
 
     private String captureSummary() {
         if (Capture.liveOn(this)) return listenerOn() ? "As each SMS arrives, plus notifications as backup" : "As each SMS arrives, with an inbox re-check";
-        return listenerOn() ? "From your SMS app’s notifications. Allow SMS for faster capture" : "Off. Rill can’t see new payments.";
+        return listenerOn() ? "From notifications. Allow SMS for instant capture" : "Off. Rill can’t see new payments.";
     }
 
     private boolean alertsOn() {
@@ -1697,7 +1697,7 @@ public final class MainActivity extends Activity {
 
     private void askPopup() {
         confirmSheet("Pop up after each payment",
-                "When you pay with M-PESA, Rill shows a small card over whatever app you’re in so you can tag the payment in one tap. Android calls this “Display over other apps”. Find Rill and turn it on.",
+                "Tag each payment in one tap, from any app. Find Rill under “Display over other apps” and turn it on.",
                 "Open settings", false, () -> launch(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
                         Uri.fromParts("package", getPackageName(), null))), "Not now", null);
     }
@@ -1713,7 +1713,7 @@ public final class MainActivity extends Activity {
         text(card, "Three steps and your M-PESA payments log themselves.", 14, p.muted(), false);
         gap(card, 8);
         step(card, 1, capture, "Read M-PESA receipts",
-                "Rill reads M-PESA messages as they arrive. Nothing leaves your phone.", "Allow", this::captureSettings);
+                "Log payments as the SMS arrives.", "Allow", this::captureSettings);
         step(card, 2, alerts, "Ask me after each payment",
                 popupOn() ? "Allow notifications for when your phone is locked and when it’s time to invest."
                         : "A popup lets you tag a payment in one tap, in any app.", "Allow",
@@ -1900,7 +1900,7 @@ public final class MainActivity extends Activity {
             groupLabel("Needs attention");
             LinearLayout fix = group(content, p.surface());
             if (!capture) settingsRow(fix, R.drawable.ic_bell, 0xffff6b6b, "Read M-PESA receipts", "Off. Rill can’t see new payments.", smallPill("Turn on", true), this::captureSettings);
-            else if (!Capture.liveOn(this)) settingsRow(fix, R.drawable.ic_bell, 0xfff7a33b, "Faster payment capture", "Allow SMS so payments show up instantly and none are missed.", smallPill("Allow", true), this::captureSettings);
+            else if (!Capture.liveOn(this)) settingsRow(fix, R.drawable.ic_bell, 0xfff7a33b, "Faster payment capture", "Allow SMS to log payments instantly.", smallPill("Allow", true), this::captureSettings);
             if (!popup) settingsRow(fix, R.drawable.ic_bell, 0xfff7a33b, "Payment popups", "Off. Check-ins come as notifications instead.", smallPill("Turn on", true), this::askPopup);
             if (!alerts) settingsRow(fix, R.drawable.ic_bell, 0xfff7a33b, "Notifications", "Off. You won’t hear when it’s time to invest.", smallPill("Turn on", true), this::askAlerts);
         }
@@ -2093,8 +2093,8 @@ public final class MainActivity extends Activity {
             applySecure(sheet.dialog.getWindow());
         }, 0);
         gap(sheet.body, 14);
-        text(sheet.body, "Your ledger never leaves this phone. Rill keeps the amount, payee, date and fee from each message and throws the text away. "
-                + "It only goes online to check GitHub for its own updates.", 14, p.muted(), false);
+        text(sheet.body, "Your ledger is stored only on this phone. Rill keeps each message’s amount, payee, date and fee, not its text. "
+                + "It goes online only to check GitHub for updates.", 14, p.muted(), false);
         sheet.dialog.setOnDismissListener(d -> render(true));
         sheet.show();
     }
@@ -3295,13 +3295,12 @@ public final class MainActivity extends Activity {
         long swept = Capture.lastSwept(this);
         String checked = swept == 0 ? "" : " Last checked " + DateUtils.getRelativeTimeSpanString(swept, System.currentTimeMillis(),
                 DateUtils.MINUTE_IN_MILLIS).toString().toLowerCase(Locale.ENGLISH) + ".";
-        String message = "On. Rill reads each M-PESA message the moment it arrives, even when it’s closed, and re-checks your inbox "
-                + "every 15 minutes and whenever you open it, so a payment is never missed." + checked;
+        String message = "On. Payments are logged as each SMS arrives." + checked;
         if (listenerOn()) {
-            confirmSheet("Read M-PESA receipts", message + "\n\nNotification access is on too, as a backup.", "Done", false, null,
+            confirmSheet("Read M-PESA receipts", message + " Notification access is on as a backup.", "Done", false, null,
                     "Open App info", this::appInfo);
         } else {
-            confirmSheet("Read M-PESA receipts", message + "\n\nFor a second way in, you can also turn on notification access.",
+            confirmSheet("Read M-PESA receipts", message,
                     "Done", false, null, "Add notification access", this::notificationAccess);
         }
     }
@@ -3312,9 +3311,7 @@ public final class MainActivity extends Activity {
             return;
         }
         confirmSheet("Read M-PESA receipts",
-                "Rill reads M-PESA messages the moment they arrive, even when it’s closed, and re-checks your inbox so none are missed. "
-                        + "Only messages from MPESA and your banks’ M-PESA alerts are read. Rill keeps the amount, payee, date and fee, "
-                        + "and throws the text away. Nothing leaves your phone.",
+                "Rill logs each M-PESA payment as the SMS arrives, even when it’s closed.",
                 "Allow SMS access", false, () -> {
                     prefs.edit().putBoolean("askedCapture", true).apply();
                     requestPermissions(new String[]{Manifest.permission.RECEIVE_SMS, Manifest.permission.READ_SMS}, CAPTURE_REQUEST);
@@ -3323,7 +3320,7 @@ public final class MainActivity extends Activity {
 
     private void captureBlocked() {
         confirmSheet("Allow SMS access in App info",
-                "Android didn’t ask, or it’s set to Don’t allow. Open App info › Permissions › SMS and choose Allow. "
+                "Open App info › Permissions › SMS and choose Allow. "
                         + "If it says “Restricted setting”, tap ⋮ › Allow restricted settings first.",
                 "Open App info", false, this::appInfo, listenerOn() ? "Not now" : "Use notifications instead",
                 listenerOn() ? null : this::notificationAccess);
@@ -3332,7 +3329,7 @@ public final class MainActivity extends Activity {
     /** The slower backup: reading M-PESA receipts from the SMS app's notifications. */
     private void notificationAccess() {
         confirmSheet("Read M-PESA receipts",
-                "Android calls this notification access. Rill only looks at M-PESA messages in your default SMS app. It keeps the amount, payee, date and fee, and throws the message text away.\n\nFind Rill in the list and turn it on. If Android says “Restricted setting”, open App info, tap ⋮ › Allow restricted settings, then try again.",
+                "Rill reads M-PESA receipts from your SMS app’s notifications. Find Rill in the list and turn it on. If it says “Restricted setting”, open App info, tap ⋮ › Allow restricted settings, then try again.",
                 "Open settings", false, () -> launch(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)),
                 "Open App info", this::appInfo);
     }
@@ -3376,8 +3373,7 @@ public final class MainActivity extends Activity {
             return;
         }
         confirmSheet("Import past M-PESA messages",
-                "Rill reads only messages from MPESA in your inbox, turns each into a transaction and categorizes what it can. "
-                        + "The message text isn’t kept, and nothing leaves your phone. Android will ask you to allow SMS access.",
+                "Rill turns each M-PESA message in your inbox into a transaction. Android will ask for SMS access.",
                 "Continue", false, () -> {
                     prefs.edit().putBoolean("askedSms", true).apply();
                     requestPermissions(new String[]{Manifest.permission.READ_SMS}, SMS_REQUEST);
@@ -3386,8 +3382,8 @@ public final class MainActivity extends Activity {
 
     private void smsBlocked() {
         confirmSheet("Allow SMS access in App info",
-                "Android didn’t ask, or it’s set to Don’t allow. Open App info › Permissions › SMS and choose Allow. "
-                        + "If it says “Restricted setting”, tap ⋮ › Allow restricted settings first. You can also paste messages instead.",
+                "Open App info › Permissions › SMS and choose Allow. "
+                        + "If it says “Restricted setting”, tap ⋮ › Allow restricted settings first.",
                 "Open App info", false, this::appInfo, "Paste messages instead", () -> paste(""));
     }
 
