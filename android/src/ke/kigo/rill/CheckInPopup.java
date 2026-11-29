@@ -2,11 +2,14 @@ package ke.kigo.rill;
 
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
+import android.animation.ValueAnimator;
 import android.app.KeyguardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.res.ColorStateList;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Paint;
 import android.graphics.PixelFormat;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -45,8 +48,16 @@ final class CheckInPopup {
     /** +1 when the showing card sits at the bottom and leaves downwards, -1 at the top. */
     private static int edge = -1;
     private static Runnable timeout;
+    /** The "set aside" card waiting to follow a confirmation. */
+    private static Runnable batchNext;
+    /** Settings switch for the "set aside" card, in the plan's preferences. */
+    static final String BATCH_CARD = "batch_card";
 
     private CheckInPopup() {}
+
+    static boolean batchCardOn(Context context) {
+        return context.getSharedPreferences(SavingPlan.PREFS, Context.MODE_PRIVATE).getBoolean(BATCH_CARD, true);
+    }
 
     /** True when Rill may draw over other apps and the phone is unlocked to see it. */
     static boolean available(Context context) {
@@ -76,8 +87,137 @@ final class CheckInPopup {
                 buildSaved(base, entry, message, detail);
             } catch (RuntimeException failed) {
                 ReviewAlerts.notifySaved(base, entry, message, detail);
+                return;
             }
+            followWithBatch(base, entry, 1800, 1);
         });
+    }
+
+    /**
+     * What this payment added to the batch and where the batch stands, or null when there's no
+     * card to show: nothing set aside (a transfer, a payment "Skip M-PESA payments" leaves out,
+     * no saving rule) or the card is turned off in Settings.
+     */
+    private static BatchProgress batchProgress(Context context, Entry saved) {
+        if (!batchCardOn(context)) return null;
+        SavingPlan plan = SavingPlan.load(context);
+        long added = plan.contribution(saved);
+        if (added <= 0) return null;
+        Ledger ledger = Ledger.open(context);
+        return BatchProgress.of(saved, added, plan.pending(ledger.entries(), ledger.funding()), plan.batch() * 100L);
+    }
+
+    /**
+     * Shows the "set aside" card {@code delayMs} after a payment is filed, in place of the card
+     * that confirmed it. A card that's asking about another payment keeps the screen, and with
+     * no overlay there's nothing extra: the confirming notification already names the amount,
+     * and a ready batch gets its own reminder from {@link PlanAlerts}.
+     */
+    private static void followWithBatch(Context base, Entry saved, long delayMs, int side) {
+        BatchProgress progress = batchProgress(base, saved);
+        if (progress == null) return;
+        String platform = Accounts.current(base).name();
+        if (batchNext != null) MAIN.removeCallbacks(batchNext);
+        Runnable next = new Runnable() {
+            @Override public void run() {
+                if (batchNext != this) return;
+                if (showing != null && asking != null) { batchNext = null; return; }
+                if (showing != null) {
+                    // Let the confirmation slide away first, then come in.
+                    dismiss();
+                    MAIN.postDelayed(this, 300);
+                    return;
+                }
+                batchNext = null;
+                if (!available(base)) return;
+                try {
+                    buildBatch(base, progress, platform, side);
+                } catch (RuntimeException refused) {
+                    // The money is set aside either way; Savings shows it.
+                }
+            }
+        };
+        batchNext = next;
+        MAIN.postDelayed(next, delayMs);
+    }
+
+    /** Opening Rill from a card means the "set aside" card shouldn't follow over it. */
+    private static void cancelBatch() {
+        if (batchNext != null) MAIN.removeCallbacks(batchNext);
+        batchNext = null;
+    }
+
+    private static void buildBatch(Context base, BatchProgress progress, String platform, int side) {
+        Display display = base.getSystemService(DisplayManager.class).getDisplay(Display.DEFAULT_DISPLAY);
+        Context context = base.createWindowContext(display, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, null);
+        WindowManager windows = context.getSystemService(WindowManager.class);
+        dismissNow();
+        float density = context.getResources().getDisplayMetrics().density;
+        FrameLayout frame = new FrameLayout(context);
+        frame.setClipToPadding(false);
+        LinearLayout card = new LinearLayout(context);
+        card.setOrientation(LinearLayout.HORIZONTAL);
+        card.setGravity(Gravity.CENTER_VERTICAL);
+        card.setBackground(new GlassDrawable(0xfb161618, 30 * density, density));
+        card.setPadding(px(density, 14), px(density, 12), px(density, 16), px(density, 14));
+        FrameLayout.LayoutParams cardParams = new FrameLayout.LayoutParams(-1, -2);
+        cardParams.setMargins(px(density, 10), px(density, 8), px(density, 10), px(density, 20));
+        frame.addView(card, cardParams);
+        card.addView(logo(context, density, 34), new LinearLayout.LayoutParams(px(density, 34), px(density, 34)));
+        LinearLayout copy = new LinearLayout(context);
+        copy.setOrientation(LinearLayout.VERTICAL);
+        copy.setPadding(px(density, 12), 0, 0, 0);
+        TextView title = label(context, progress.title(platform), 15, Color.WHITE, Fonts.of(context, 600));
+        title.setSingleLine();
+        title.setEllipsize(TextUtils.TruncateAt.END);
+        copy.addView(title);
+        boolean ready = progress.ready();
+        copy.addView(label(context, progress.detail(), 13, ready ? 0xff4fd18b : 0xffa1a1a6, Fonts.of(context, ready ? 600 : 400)));
+        float before = progress.target() <= 0 ? 0f
+                : (float) Math.min(1.0, Math.max(0, progress.pending() - progress.added()) / (double) progress.target());
+        Bar bar = new Bar(context, ready ? 0xff4fd18b : 0xff2f7cf6, before);
+        LinearLayout.LayoutParams barParams = new LinearLayout.LayoutParams(-1, px(density, 4));
+        barParams.topMargin = px(density, 8);
+        copy.addView(bar, barParams);
+        card.addView(copy, new LinearLayout.LayoutParams(0, -2, 1));
+        card.setContentDescription(progress.title(platform) + ". " + progress.detail());
+        card.setOnClickListener(view -> {
+            dismiss();
+            context.startActivity(new Intent(context, MainActivity.class)
+                    .setAction(ready ? RillWidget.ACTION_INVEST : PlanAlerts.ACTION_PLAN)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP));
+        });
+        swipeAway(card, density, side);
+        attach(windows, frame, card, density, ready ? 6000 : 4000, side);
+        asking = null;
+        ValueAnimator fill = ValueAnimator.ofFloat(before, progress.fraction());
+        fill.setStartDelay(380);
+        fill.setDuration(700);
+        fill.setInterpolator(new DecelerateInterpolator());
+        fill.addUpdateListener(step -> bar.set((float) step.getAnimatedValue()));
+        fill.start();
+    }
+
+    /** A thin rounded progress line on a faint track. */
+    private static final class Bar extends View {
+        private final Paint track = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private float fraction;
+
+        Bar(Context context, int color, float fraction) {
+            super(context);
+            track.setColor(0x24ffffff);
+            fill.setColor(color);
+            this.fraction = fraction;
+        }
+
+        void set(float value) { fraction = value; invalidate(); }
+
+        @Override protected void onDraw(Canvas canvas) {
+            float h = getHeight(), w = getWidth(), r = h / 2f;
+            canvas.drawRoundRect(0, 0, w, h, r, r, track);
+            if (fraction > 0) canvas.drawRoundRect(0, 0, Math.max(h, w * fraction), h, r, r, fill);
+        }
     }
 
     /** A new card replaces the old one; a payment still waiting for an answer moves to a notification. */
@@ -118,6 +258,7 @@ final class CheckInPopup {
         copy.addView(label(context, detail, 13, 0xffa1a1a6, Fonts.of(context, 400)));
         card.addView(copy, new LinearLayout.LayoutParams(0, -2, 1));
         card.setOnClickListener(view -> {
+            cancelBatch();
             dismiss();
             context.startActivity(new Intent(context, MainActivity.class).setAction(ReviewAlerts.ACTION_REVIEW)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP)
@@ -251,6 +392,7 @@ final class CheckInPopup {
         if (timeout != null) MAIN.removeCallbacks(timeout);
         timeout = CheckInPopup::dismiss;
         MAIN.postDelayed(timeout, 1800);
+        if (!saved.kind().equals("transfer")) followWithBatch(context, saved, 1500, -1);
     }
 
     private static TextView chip(Context context, float density, String label, int dot, Typeface face, Runnable onClick) {
@@ -306,7 +448,8 @@ final class CheckInPopup {
     }
 
     private static void remove(View view) {
-        if (timeout != null) MAIN.removeCallbacks(timeout);
+        // A card that finishes leaving after the next one came in mustn't cancel the next one's timeout.
+        if (timeout != null && showing == view) MAIN.removeCallbacks(timeout);
         try {
             if (view.isAttachedToWindow() && showingManager != null) showingManager.removeView(view);
         } catch (IllegalArgumentException gone) {

@@ -2015,6 +2015,14 @@ public final class MainActivity extends Activity {
         if (plan.active()) {
             gap(sheet.body, 12);
             LinearLayout remind = group(sheet.body, p.surfaceAlt());
+            Toggle batchCard = new Toggle(this, CheckInPopup.batchCardOn(this), p.accent(), 0xff39393d);
+            LinearLayout batchRow = settingsRow(remind, 0, 0, "Show what’s set aside", "A card after each payment with your batch so far", batchCard, null);
+            clickable(batchRow, () -> {
+                boolean next = !batchCard.isChecked();
+                buzz(batchCard, HapticFeedbackConstants.CLOCK_TICK);
+                batchCard.setChecked(next);
+                prefs.edit().putBoolean(CheckInPopup.BATCH_CARD, next).apply();
+            }, 0);
             settingsRow(remind, 0, 0, "Remind me to invest", "While a ready batch waits", valueChevron(reminderLabel(PlanAlerts.remindDays(this))),
                     leaving(sheet, this::pickReminder));
         }

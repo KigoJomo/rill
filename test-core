@@ -7,9 +7,9 @@ trap 'rm -rf -- "$work"' EXIT
 
 src=android/src/ke/kigo/rill
 javac --release 17 -d "$work" \
-    "$src"/{BankParser,Categories,Entry,ReceiptParser,ReleaseNotes,Roundups,SmsSource,StatementCsv}.java \
-    tests/{ReceiptParserTest,RoundupsTest,StatementCsvTest,CategoriesTest,BankParserTest,ReleaseNotesTest,SmsSourceTest}.java
-for test in ReceiptParserTest RoundupsTest StatementCsvTest CategoriesTest BankParserTest ReleaseNotesTest SmsSourceTest; do
+    "$src"/{BankParser,BatchProgress,Categories,Entry,Money,ReceiptParser,ReleaseNotes,Roundups,SmsSource,StatementCsv}.java \
+    tests/{ReceiptParserTest,RoundupsTest,StatementCsvTest,CategoriesTest,BankParserTest,ReleaseNotesTest,SmsSourceTest,BatchProgressTest}.java
+for test in ReceiptParserTest RoundupsTest StatementCsvTest CategoriesTest BankParserTest ReleaseNotesTest SmsSourceTest BatchProgressTest; do
     java -cp "$work" "ke.kigo.rill.$test"
 done
 printf 'All core tests passed.\n'
