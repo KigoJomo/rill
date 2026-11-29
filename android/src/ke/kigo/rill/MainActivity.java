@@ -138,6 +138,8 @@ public final class MainActivity extends Activity {
     private boolean updateOffered;
     private boolean installAfterPermission;
     private boolean resumed;
+    /** The first resume after onCreate needs no rebuild; the splash defers the very first one. */
+    private boolean freshlyBuilt, splashing;
     private String query = "";
     private int limit = 60;
     private String bankImport;
@@ -173,8 +175,97 @@ public final class MainActivity extends Activity {
         window.setNavigationBarColor(Color.BLACK);
         window.setNavigationBarContrastEnforced(false);
         applySecure(window);
-        render(false);
+        if (state == null && Intent.ACTION_MAIN.equals(getIntent().getAction())) {
+            splash();
+        } else {
+            render(false);
+            freshlyBuilt = true;
+        }
         handleIntent(getIntent());
+    }
+
+    /**
+     * A short opening on cold start: the icon, the name, and the version at the bottom. It takes
+     * over from the system's icon splash in place, so the icon never jumps; the app is built
+     * behind it, and it lifts away once that's done.
+     */
+    private void splash() {
+        splashing = true;
+        FrameLayout overlay = new FrameLayout(this);
+        overlay.setBackgroundColor(Color.BLACK);
+        overlay.setClickable(true);
+        overlay.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+
+        LinearLayout middle = column();
+        middle.setGravity(Gravity.CENTER_HORIZONTAL);
+        ImageView mark = new ImageView(this);
+        mark.setImageDrawable(getDrawable(R.mipmap.ic_launcher));
+        middle.addView(mark, new LinearLayout.LayoutParams(dp(92), dp(92)));
+        TextView name = text(middle, "Rill", 34, p.ink(), false);
+        name.setLetterSpacing(0.02f);
+        name.setPadding(0, dp(20), 0, 0);
+        overlay.addView(middle, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
+
+        TextView version = text(null, "Version " + version(), 13, 0xff6e6e73, false);
+        version.setLetterSpacing(0.06f);
+        FrameLayout.LayoutParams versionParams = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        overlay.addView(version, versionParams);
+        overlay.setOnApplyWindowInsetsListener((view, insets) -> {
+            versionParams.bottomMargin = insets.getInsets(WindowInsets.Type.navigationBars()).bottom + dp(28);
+            version.setLayoutParams(versionParams);
+            return insets;
+        });
+        ((ViewGroup) getWindow().getDecorView()).addView(overlay, new ViewGroup.LayoutParams(-1, -1));
+        // A plain first frame; the app replaces it once built.
+        FrameLayout placeholder = new FrameLayout(this);
+        placeholder.setBackgroundColor(Color.BLACK);
+        setContentView(placeholder);
+
+        name.setAlpha(0f);
+        version.setAlpha(0f);
+        overlay.setClipChildren(false);
+        middle.setClipChildren(false);
+        // The system's icon splash goes as soon as it hands over; ours already shows the icon.
+        getSplashScreen().setOnExitAnimationListener(system -> system.remove());
+        overlay.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
+            @Override public boolean onPreDraw() {
+                overlay.getViewTreeObserver().removeOnPreDrawListener(this);
+                // Start where the system splash draws its icon (centred, about 160dp) and settle above the name.
+                float scale = dp(160) / (float) mark.getWidth();
+                mark.setScaleX(scale);
+                mark.setScaleY(scale);
+                mark.setTranslationY(overlay.getHeight() / 2f - (middle.getTop() + mark.getTop() + mark.getHeight() / 2f));
+                mark.animate().scaleX(1f).scaleY(1f).translationY(0).setStartDelay(60).setDuration(620)
+                        .setInterpolator(new android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f)).start();
+                words(name, version);
+                // Build once the icon has settled, so the work doesn't stutter its move.
+                overlay.postDelayed(() -> {
+                    render(false);
+                    splashing = false;
+                    overlay.postDelayed(leave(overlay, middle), 420);
+                }, 700);
+                return true;
+            }
+        });
+        overlay.setOnClickListener(view -> { if (!splashing) leave(overlay, middle).run(); });
+    }
+
+    private void words(View name, View version) {
+        name.setTranslationY(dp(10));
+        name.animate().alpha(1f).translationY(0).setStartDelay(240).setDuration(420).start();
+        version.animate().alpha(1f).setStartDelay(380).setDuration(420).start();
+    }
+
+    private Runnable leave(View overlay, View middle) {
+        return () -> {
+            if (overlay.getParent() == null || overlay.getTag() != null) return;
+            overlay.setTag("leaving");
+            middle.animate().scaleX(1.06f).scaleY(1.06f).translationY(-dp(12)).setDuration(320).start();
+            overlay.animate().alpha(0f).setDuration(320).withEndAction(() -> {
+                ViewGroup parent = (ViewGroup) overlay.getParent();
+                if (parent != null) parent.removeView(overlay);
+            }).start();
+        };
     }
 
     @Override protected void onSaveInstanceState(Bundle state) {
@@ -219,7 +310,9 @@ public final class MainActivity extends Activity {
         }
         Updater.tidy(this);
         Updater.schedule(this);
-        render(true);
+        // onCreate just built the page (or the splash is about to), so only later resumes refresh it.
+        if (freshlyBuilt || splashing) freshlyBuilt = false;
+        else render(true);
         if (installAfterPermission && getPackageManager().canRequestPackageInstalls()) {
             installAfterPermission = false;
             Updater.Ready ready = Updater.ready(this);
