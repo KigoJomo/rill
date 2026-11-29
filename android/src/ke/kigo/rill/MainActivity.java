@@ -203,6 +203,7 @@ public final class MainActivity extends Activity {
         middle.addView(mark, new LinearLayout.LayoutParams(dp(92), dp(92)));
         TextView name = text(middle, "Rill", 34, p.ink(), false);
         name.setLetterSpacing(0.02f);
+        name.setGravity(Gravity.CENTER_HORIZONTAL);
         name.setPadding(0, dp(20), 0, 0);
         overlay.addView(middle, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
 
