@@ -388,6 +388,13 @@ public final class MainActivity extends Activity {
     // ---------------------------------------------------------------- frame
 
     private void render(boolean preserveScroll) {
+        // Same tab, new data: rebuild only the page's contents. Swapping the whole window
+        // (scroll view, nav, glass) for a fresh one flashes the top of the page for a frame.
+        if (preserveScroll && scroll != null && content != null && scroll.isAttachedToWindow()) {
+            content.removeAllViews();
+            buildTab();
+            return;
+        }
         int position = preserveScroll && scroll != null ? scroll.getScrollY() : 0;
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(p.bg());
@@ -416,7 +423,11 @@ public final class MainActivity extends Activity {
         });
         setContentView(root);
         root.requestApplyInsets();
+        buildTab();
+        if (position > 0) scroll.post(() -> scroll.scrollTo(0, position));
+    }
 
+    private void buildTab() {
         List<Entry> entries = ledger.entries();
         SavingPlan plan = SavingPlan.load(this);
         switch (tab) {
@@ -425,7 +436,6 @@ public final class MainActivity extends Activity {
             case 3 -> settingsView();
             default -> homeView(entries, plan);
         }
-        if (position > 0) scroll.post(() -> scroll.scrollTo(0, position));
     }
 
     private View bottomNav() {
@@ -782,7 +792,7 @@ public final class MainActivity extends Activity {
 
     private void analyticsView(List<Entry> entries, SavingPlan plan) {
         YearMonth month = YearMonth.now(NAIROBI).minusMonths(monthOffset);
-        titleBar("Analytics", month.format(MONTH) + (ALL.equals(source) ? "" : " · " + source), () -> pickMonth(entries),
+        titleBar("Analytics", (searching() ? "All months" : month.format(MONTH)) + (ALL.equals(source) ? "" : " · " + source), () -> pickMonth(entries),
                 glassButton(R.drawable.ic_search, searchOpen ? "Close search" : "Search", () -> {
                     searchOpen = !searchOpen;
                     focusSearch = searchOpen;
@@ -816,6 +826,14 @@ public final class MainActivity extends Activity {
             LinearLayout.LayoutParams stripParams = new LinearLayout.LayoutParams(-1, -2);
             stripParams.bottomMargin = dp(12);
             content.addView(strip, stripParams);
+        }
+
+        if (searching()) {
+            // Results go straight under the search box; the charts would push them off screen.
+            listHost = column();
+            content.addView(listHost);
+            renderList(searchPool(entries), plan, ledger.reviewed(), month);
+            return;
         }
 
         List<Entry> inMonth = inMonth(entries, month, source);
@@ -1359,19 +1377,31 @@ public final class MainActivity extends Activity {
         return box;
     }
 
+    private boolean searching() {
+        return searchOpen || !query.isEmpty();
+    }
+
+    /** Search looks through every month, in and out, on the chosen account. */
+    private List<Entry> searchPool(List<Entry> entries) {
+        return entries.stream().filter(entry -> ALL.equals(source) || entry.source().equals(source))
+                .collect(Collectors.toList());
+    }
+
     private void refreshList() {
         if (listHost == null) return;
         YearMonth month = YearMonth.now(NAIROBI).minusMonths(monthOffset);
-        renderList(inMonth(ledger.entries(), month, source), SavingPlan.load(this), ledger.reviewed(), month);
+        List<Entry> pool = searching() ? searchPool(ledger.entries()) : inMonth(ledger.entries(), month, source);
+        renderList(pool, SavingPlan.load(this), ledger.reviewed(), month);
     }
 
     private void renderList(List<Entry> inMonth, SavingPlan plan, Set<String> reviewed, YearMonth month) {
         listHost.removeAllViews();
         String needle = query.toLowerCase(Locale.ROOT);
+        boolean searching = searching();
         List<Entry> visible = inMonth.stream()
-                .filter(entry -> incomeMode == inflow(entry))
-                .filter(entry -> category == null || (entry.kind().equals("expense") && entry.category().equals(category)))
-                .filter(entry -> payee == null || entry.merchant().equals(payee))
+                .filter(entry -> searching || incomeMode == inflow(entry))
+                .filter(entry -> searching || category == null || (entry.kind().equals("expense") && entry.category().equals(category)))
+                .filter(entry -> searching || payee == null || entry.merchant().equals(payee))
                 .filter(entry -> needle.isEmpty() || entry.merchant().toLowerCase(Locale.ROOT).contains(needle)
                         || entry.category().toLowerCase(Locale.ROOT).contains(needle)
                         || entry.reference().toLowerCase(Locale.ROOT).contains(needle))
@@ -1380,13 +1410,19 @@ public final class MainActivity extends Activity {
             boolean anything = !ledger.entries().isEmpty();
             emptyCard(listHost, !needle.isEmpty() ? "No matches for “" + query + "”"
                             : anything ? "Nothing here for " + month.format(MONTH) : "No transactions yet",
-                    anything ? "Try another month, account or search." : "Pay with M-PESA as usual and Rill picks up the receipt.");
+                    searching ? "Search covers every month. Try another word or account."
+                            : anything ? "Try another month, account or search." : "Pay with M-PESA as usual and Rill picks up the receipt.");
             return;
         }
         LocalDate today = LocalDate.now(NAIROBI);
         LocalDate currentDay = null;
         Map<LocalDate, Long> totals = new LinkedHashMap<>();
+        if (!needle.isEmpty()) {
+            TextView found = text(listHost, visible.size() == 1 ? "1 result" : visible.size() + " results", 14, p.muted(), false);
+            found.setPadding(dp(6), 0, dp(6), dp(4));
+        }
         for (Entry entry : visible) {
+            if (searching) break;  // in and out are mixed, so a day total means nothing
             boolean counts = incomeMode ? inflow(entry) : entry.kind().equals("expense") || entry.kind().equals("cash");
             if (counts) totals.merge(Instant.ofEpochMilli(entry.time()).atZone(NAIROBI).toLocalDate(), entry.cents(), Long::sum);
         }
