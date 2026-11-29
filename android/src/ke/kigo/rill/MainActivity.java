@@ -1012,7 +1012,13 @@ public final class MainActivity extends Activity {
         flowRow(card, false, "Money out", out, out / (float) max, 0xffe8e8ed);
         gap(card, 16);
 
-        // Three short answers, each a fair comparison.
+        // Three short answers, each a fair comparison. Plain columns split by hairlines: boxes
+        // inside the card would be a card within a card.
+        View rule = new View(this);
+        rule.setBackgroundColor(0x1fffffff);
+        LinearLayout.LayoutParams ruleParams = new LinearLayout.LayoutParams(-1, Math.max(1, getResources().getDisplayMetrics().density / 2 > 1 ? 2 : 1));
+        ruleParams.bottomMargin = dp(14);
+        card.addView(rule, ruleParams);
         LinearLayout tiles = new LinearLayout(this);
         long daily = day > 0 ? now.out() / day : 0;
         cashTile(tiles, "A day", compact(daily), "average", 0);
@@ -1095,18 +1101,23 @@ public final class MainActivity extends Activity {
     }
 
     private void cashTile(LinearLayout parent, String label, String value, String note, int valueColor) {
+        if (parent.getChildCount() > 0) {
+            View divider = new View(this);
+            divider.setBackgroundColor(0x1fffffff);
+            LinearLayout.LayoutParams line = new LinearLayout.LayoutParams(Math.max(1, getResources().getDisplayMetrics().density / 2 > 1 ? 2 : 1), -1);
+            line.topMargin = dp(2);
+            line.bottomMargin = dp(2);
+            parent.addView(divider, line);
+        }
         LinearLayout tile = column();
-        tile.setBackground(rounded(p.surfaceAlt(), 0, 18));
-        tile.setPadding(dp(12), dp(10), dp(8), dp(10));
+        tile.setPadding(parent.getChildCount() > 0 ? dp(14) : 0, 0, dp(8), 0);
         TextView top = text(tile, label, 12, p.muted(), false);
         top.setSingleLine();
         TextView amount = text(tile, value, 15, valueColor == 0 ? p.ink() : valueColor, true);
         amount.setSingleLine();
         amount.setEllipsize(TextUtils.TruncateAt.END);
         if (note != null) text(tile, note, 11, p.muted(), false).setSingleLine();
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -1, 1);
-        if (parent.getChildCount() > 0) params.setMarginStart(dp(8));
-        parent.addView(tile, params);
+        parent.addView(tile, new LinearLayout.LayoutParams(0, -2, 1));
     }
 
     private TextView cashTag(String label, int dot) {
@@ -2096,7 +2107,9 @@ public final class MainActivity extends Activity {
             text(categories, "Tagging it puts " + Money.format(saving) + " toward " + fund(), 14, p.positive(), false).setPadding(dp(2), 0, 0, 0);
         }
         gap(categories, 10);
-        Toggle remember = new Toggle(this, false, p.accent(), 0xff39393d);
+        // On when this payee already has a remembered category, so the switch shows what Rill will do.
+        String rule = ledger.ruleFor(entry.merchant());
+        Toggle remember = new Toggle(this, rule != null, p.accent(), 0xff39393d);
         String current = entry.kind().equals("expense") && !entry.category().equals("Uncategorized") ? entry.category() : null;
         categories.addView(categoryPicker(current, choice ->
                 saveAndContinue(sheet, entry, "expense", choice, remember.isChecked(), queue)));
@@ -2108,7 +2121,17 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams toggleParams = new LinearLayout.LayoutParams(-2, -2);
         toggleParams.setMarginStart(dp(12));
         rememberRow.addView(remember, toggleParams);
-        clickable(rememberRow, () -> { remember.setChecked(!remember.isChecked()); buzz(rememberRow, HapticFeedbackConstants.CLOCK_TICK); }, 14);
+        clickable(rememberRow, () -> {
+            boolean on = !remember.isChecked();
+            remember.setChecked(on);
+            buzz(rememberRow, HapticFeedbackConstants.CLOCK_TICK);
+            // With a category already chosen there's nothing left to tap, so the switch saves itself.
+            // Without one, it's saved with the category picked next.
+            if (current == null) return;
+            if (on) ledger.remember(entry.merchant(), current);
+            else ledger.removeRule(Categories.key(entry.merchant()));
+            refreshAfterChange();
+        }, 14);
         categories.addView(rememberRow);
         sheet.body.addView(categories);
 
@@ -2407,12 +2430,16 @@ public final class MainActivity extends Activity {
     private void saveAndContinue(Sheet sheet, Entry entry, String kind, String category, boolean remember, List<Entry> queue) {
         buzz(sheet.body, HapticFeedbackConstants.CONFIRM);
         boolean wasReviewed = ledger.reviewed().contains(entry.source() + ":" + entry.reference());
+        String previousRule = ledger.ruleFor(entry.merchant());
         sheet.dialog.dismiss();
         if (!ledger.edit(entry, kind, category, remember)) {
             toast("This payment changed. Open it again.");
             refreshAfterChange();
             return;
         }
+        String key = Categories.key(entry.merchant());
+        // Switching "Always use" off and picking a category drops the old rule.
+        if (!remember && previousRule != null && kind.equals("expense")) ledger.removeRule(key);
         if (entry.source().equals("M-PESA")) ReviewAlerts.dismiss(this, entry.reference());
         Entry saved = new Entry(entry.source(), entry.reference(), entry.time(), entry.merchant(),
                 entry.cents(), entry.feeCents(), kind, category);
@@ -2422,7 +2449,8 @@ public final class MainActivity extends Activity {
                 : "Saved as " + typeName(kind);
         Runnable undo = () -> {
             ledger.restoreTag(entry, wasReviewed);
-            if (remember) ledger.removeRule(Categories.key(entry.merchant()));
+            if (previousRule != null) ledger.addRule(key, previousRule);
+            else if (remember) ledger.removeRule(key);
             refreshAfterChange();
         };
         refreshAfterChange();

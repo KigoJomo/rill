@@ -61,8 +61,17 @@ final class Ledger extends SQLiteOpenHelper {
                 row.put("merchant_key", key);
                 row.put("cents", entry.cents());
                 row.put("fee", entry.feeCents());
-                row.put("kind", entry.kind());
-                row.put("category", entry.kind().equals("expense") ? category(db, key, entry.category()) : entry.category());
+                // A remembered payee wins, including money sent to a person, which otherwise arrives
+                // as a transfer waiting to be tagged.
+                String remembered = category(db, key, null);
+                boolean untagged = ReceiptParser.isAmbiguousTransfer(entry);
+                if (remembered != null && (entry.kind().equals("expense") || untagged)) {
+                    row.put("kind", "expense");
+                    row.put("category", remembered);
+                } else {
+                    row.put("kind", entry.kind());
+                    row.put("category", entry.category());
+                }
                 if (db.insertWithOnConflict("entries", null, row, SQLiteDatabase.CONFLICT_IGNORE) == -1) continue;
                 added++;
                 if (entry.source().equals("M-PESA")) applyFullReversal(db, entry);
@@ -143,16 +152,7 @@ final class Ledger extends SQLiteOpenHelper {
             row.put("reviewed", 1);
             if (db.update("entries", row, "source = ? AND reference = ? AND kind = ?",
                     new String[]{entry.source(), entry.reference(), entry.kind()}) == 0) return false;
-            if (remember && kind.equals("expense")) {
-                String key = Categories.key(entry.merchant());
-                ContentValues rule = new ContentValues();
-                rule.put("merchant_key", key);
-                rule.put("category", category);
-                db.insertWithOnConflict("category_rules", null, rule, SQLiteDatabase.CONFLICT_REPLACE);
-                ContentValues categoryOnly = new ContentValues();
-                categoryOnly.put("category", category);
-                db.update("entries", categoryOnly, "merchant_key = ? AND kind = 'expense'", new String[]{key});
-            }
+            if (remember && kind.equals("expense")) applyRule(db, Categories.key(entry.merchant()), category);
             db.setTransactionSuccessful();
             return true;
         } finally {
@@ -202,6 +202,39 @@ final class Ledger extends SQLiteOpenHelper {
                 new String[]{original.source(), original.reference()});
     }
 
+    /** The category a payee is remembered with, or null when it has no rule. */
+    String ruleFor(String merchant) {
+        return category(getReadableDatabase(), Categories.key(merchant), null);
+    }
+
+    /** Remembers a payee's category and gives all its expenses that category now. */
+    void remember(String merchant, String category) {
+        SQLiteDatabase db = getWritableDatabase();
+        db.beginTransaction();
+        try {
+            applyRule(db, Categories.key(merchant), category);
+            db.setTransactionSuccessful();
+        } finally {
+            db.endTransaction();
+        }
+    }
+
+    private static void applyRule(SQLiteDatabase db, String key, String category) {
+        ContentValues rule = new ContentValues();
+        rule.put("merchant_key", key);
+        rule.put("category", category);
+        db.insertWithOnConflict("category_rules", null, rule, SQLiteDatabase.CONFLICT_REPLACE);
+        ContentValues categoryOnly = new ContentValues();
+        categoryOnly.put("category", category);
+        db.update("entries", categoryOnly, "merchant_key = ? AND kind = 'expense'", new String[]{key});
+        // Untagged money sent to this person becomes that category too.
+        ContentValues tagged = new ContentValues();
+        tagged.put("kind", "expense");
+        tagged.put("category", category);
+        db.update("entries", tagged, "merchant_key = ? AND source = 'M-PESA' AND kind = 'transfer' "
+                + "AND category = 'Uncategorized' AND reviewed = 0", new String[]{key});
+    }
+
     void addRule(String merchantKey, String category) {
         ContentValues rule = new ContentValues();
         rule.put("merchant_key", merchantKey);
@@ -238,6 +271,18 @@ final class Ledger extends SQLiteOpenHelper {
                 row.put("category", guess);
                 changed += db.update("entries", row, "source = ? AND reference = ?",
                         new String[]{rows.getString(0), rows.getString(1)});
+            }
+            // Money sent to a remembered person takes that person's category.
+            try (Cursor people = db.rawQuery("SELECT e.source, e.reference, r.category FROM entries e "
+                    + "JOIN category_rules r ON r.merchant_key = e.merchant_key WHERE e.source = 'M-PESA' "
+                    + "AND e.kind = 'transfer' AND e.category = 'Uncategorized' AND e.reviewed = 0", null)) {
+                while (people.moveToNext()) {
+                    ContentValues row = new ContentValues();
+                    row.put("kind", "expense");
+                    row.put("category", people.getString(2));
+                    changed += db.update("entries", row, "source = ? AND reference = ?",
+                            new String[]{people.getString(0), people.getString(1)});
+                }
             }
             db.setTransactionSuccessful();
         } finally {
