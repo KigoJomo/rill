@@ -14,7 +14,6 @@
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/icon-180.png">
 <link rel="preload" href="/fonts/manrope.ttf" as="font" type="font/ttf" crossorigin>
-<link rel="preload" href="/shots/home.webp" as="image">
 <style>
 @font-face { font-family: Manrope; src: url(/fonts/manrope.ttf) format("truetype"); font-weight: 200 800; font-display: swap; }
 :root {
@@ -117,32 +116,83 @@ h1 em { white-space: nowrap; font-style: normal; padding-bottom: .14em; margin-b
 .screen > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .hero .phone { animation: float 7s ease-in-out infinite; }
 @keyframes float { 50% { transform: translateY(-12px) rotate(.4deg); } }
-.notif { position: absolute; left: 4%; right: 4%; top: 2.5%; z-index: 3; display: flex; gap: 10px; align-items: center; padding: 11px 12px; border-radius: 18px; background: rgba(38,38,42,.85); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); box-shadow: 0 10px 30px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.1); font-size: 11.5px; line-height: 1.35; transform: translateY(-140%); opacity: 0; transition: transform .6s var(--spring), opacity .35s; }
-.notif .app { width: 30px; height: 30px; border-radius: 9px; background: #3bb44a; display: grid; place-items: center; color: #fff; font-weight: 800; font-size: 12px; flex: none; }
-.notif b { font-weight: 600; } .notif small { color: #aeaeb2; font-size: 10.5px; }
 .pop { position: absolute; z-index: 4; width: 112%; left: -6%; bottom: 13%; border-radius: 22px; box-shadow: 0 30px 70px rgba(0,0,0,.75); opacity: 0; transform: translateY(40px) scale(.94); transition: transform .7s var(--spring), opacity .4s; }
 .pop img { border-radius: 22px; outline: 1px solid rgba(255,255,255,.12); }
-.ripple { position: absolute; left: 40%; top: 66%; width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%; background: rgba(255,255,255,.35); transform: scale(0); opacity: 0; }
-.toast { position: absolute; z-index: 5; left: 50%; top: 40%; display: flex; align-items: center; gap: 8px; padding: 10px 16px 10px 10px; border-radius: 999px; background: #0e2a1c; color: #c9f5dc; font-weight: 600; font-size: 14px; white-space: nowrap; box-shadow: 0 0 0 1px rgba(79,209,139,.35), 0 16px 40px rgba(0,0,0,.6), 0 0 40px rgba(79,209,139,.25); transform: translate(-50%, 20px) scale(.9); opacity: 0; transition: transform .6s var(--spring), opacity .35s; }
-.toast i { width: 24px; height: 24px; border-radius: 50%; background: var(--green); display: grid; place-items: center; color: #000; font-style: normal; font-weight: 800; }
-.play.s1 .notif { transform: none; opacity: 1; }
-.play.s2 .pop { transform: none; opacity: 1; }
-.play.s3 .ripple { animation: tap .6s ease-out; }
-@keyframes tap { 0% { transform: scale(0); opacity: 1; } 100% { transform: scale(2.4); opacity: 0; } }
-.play.s4 .notif { transform: translateY(-140%); opacity: 0; }
-.play.s4 .pop { transform: translateY(30px) scale(.96); opacity: 0; transition-duration: .4s; }
-.play.s4 .toast { transform: translate(-50%, 0) scale(1); opacity: 1; }
-.play.s5 .toast { transform: translate(-50%, -30px) scale(.95); opacity: 0; }
-.chipfloat { position: absolute; z-index: 2; display: inline-flex; align-items: center; gap: 8px; padding: 9px 14px; border-radius: 999px; font-size: 14px; font-weight: 600; color: #fff; background: rgba(30,30,34,.7); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); box-shadow: inset 0 0 0 1px rgba(255,255,255,.1), 0 10px 30px rgba(0,0,0,.4); animation: bob 6s ease-in-out infinite; }
-.chipfloat i { width: 10px; height: 10px; border-radius: 50%; background: var(--c); box-shadow: 0 0 10px var(--c); }
-.chipfloat.one { left: -2%; top: 18%; animation-delay: -1s; }
-.chipfloat.two { right: -4%; top: 34%; animation-delay: -3s; }
-.chipfloat.three { left: -4%; top: 47%; animation-delay: -4.5s; }
-@keyframes bob { 50% { transform: translateY(-14px); } }
+
+/* hero demo: a phone's home screen, an M-PESA PIN prompt, the receipt, then Rill */
+.os { container-type: inline-size; font-size: 4cqw; line-height: 1.35; color: #fff; user-select: none; }
+.os .wall { position: absolute; inset: 0; background: radial-gradient(120% 70% at 20% 10%, #24407e 0%, transparent 60%), radial-gradient(90% 60% at 90% 90%, #4a3a78 0%, transparent 60%), linear-gradient(170deg, #0b1630, #090b14 60%, #120c1e); }
+.sbar { position: absolute; top: 0; left: 0; right: 0; display: flex; justify-content: space-between; align-items: center; padding: 3.6cqw 7cqw 0; font-size: 3.7cqw; font-weight: 600; z-index: 1; }
+.sbar svg { height: 3.4cqw; width: auto; margin-left: 1.4cqw; }
+.cam { position: absolute; top: 2.6cqw; left: 50%; width: 3.6cqw; height: 3.6cqw; margin-left: -1.8cqw; border-radius: 50%; background: #000; box-shadow: 0 0 0 .5cqw #111; z-index: 9; }
+.clock { position: absolute; top: 18%; left: 0; right: 0; text-align: center; transition: opacity .5s, filter .5s; }
+.clock b { display: block; font-size: 19cqw; font-weight: 300; letter-spacing: -.04em; line-height: 1; }
+.clock span { font-size: 4.2cqw; color: rgba(255,255,255,.8); }
+.apps { position: absolute; left: 6cqw; right: 6cqw; bottom: 9%; display: grid; grid-template-columns: repeat(4, 1fr); gap: 5cqw 2cqw; justify-items: center; }
+.apps span { display: grid; justify-items: center; gap: 1.6cqw; font-size: 3cqw; color: rgba(255,255,255,.85); }
+.apps i { width: 13.5cqw; height: 13.5cqw; border-radius: 50%; display: grid; place-items: center; background: var(--c); font-style: normal; font-weight: 800; font-size: 5cqw; color: #fff; box-shadow: 0 1.5cqw 4cqw rgba(0,0,0,.35); }
+.apps i svg { width: 55%; height: 55%; }
+.apps .dock { grid-column: 1 / -1; display: contents; }
+.search { position: absolute; left: 7cqw; right: 7cqw; bottom: 4.4%; height: 10cqw; border-radius: 99px; background: rgba(255,255,255,.14); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+.gest { position: absolute; bottom: 1.4%; left: 50%; width: 30cqw; height: 1.2cqw; margin-left: -15cqw; border-radius: 9px; background: rgba(255,255,255,.7); z-index: 8; }
+.scrim { position: absolute; inset: 0; z-index: 2; background: rgba(0,0,0,.55); opacity: 0; transition: opacity .4s; }
+.stk { position: absolute; z-index: 3; left: 7cqw; right: 7cqw; top: 21%; padding: 6cqw 6cqw 3cqw; border-radius: 7cqw; background: #2a2b30; box-shadow: 0 6cqw 16cqw rgba(0,0,0,.6); opacity: 0; transform: scale(.92); transition: opacity .3s, transform .45s var(--spring); }
+.stk h4 { margin: 0 0 2.4cqw; font-size: 5.2cqw; font-weight: 600; }
+.stk p { margin: 0 0 4cqw; font-size: 3.7cqw; color: #d1d1d6; }
+.pin { display: flex; gap: 2.6cqw; align-items: center; height: 9cqw; padding: 0 1cqw; border-bottom: .6cqw solid #3bb44a; }
+.pin i { width: 2.4cqw; height: 2.4cqw; border-radius: 50%; background: #fff; transform: scale(0); transition: transform .25s var(--spring); }
+.pin i.on { transform: none; }
+.stk .acts { display: flex; justify-content: flex-end; gap: 2cqw; margin-top: 3cqw; font-size: 3.8cqw; font-weight: 600; color: #7fd18b; }
+.stk .acts span { position: relative; padding: 2.4cqw 3.4cqw; border-radius: 99px; overflow: hidden; }
+.keys { position: absolute; z-index: 3; left: 0; right: 0; bottom: 0; padding: 3cqw 4cqw 9cqw; display: grid; grid-template-columns: repeat(3, 1fr); gap: 2cqw; background: #1c1c20; transform: translateY(100%); transition: transform .45s var(--ease); }
+.keys span { height: 10cqw; display: grid; place-items: center; border-radius: 3cqw; background: #2e2f34; font-size: 5.4cqw; transition: background .25s; }
+.keys span.hit { background: #55565e; transition: none; }
+.sms { position: absolute; z-index: 5; left: 3.5cqw; right: 3.5cqw; top: 3cqw; display: flex; gap: 3cqw; padding: 3.6cqw; border-radius: 6cqw; background: rgba(44,44,48,.92); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); box-shadow: 0 4cqw 10cqw rgba(0,0,0,.5); font-size: 3.4cqw; transform: translateY(-130%); transition: transform .6s var(--spring); }
+.sms .ic { flex: none; width: 9cqw; height: 9cqw; border-radius: 50%; background: #2f7cf6; display: grid; place-items: center; }
+.sms .ic svg { width: 55%; height: 55%; }
+.sms b { font-weight: 600; } .sms small { color: #aeaeb2; font-size: 3.1cqw; }
+.sms p { margin: .6cqw 0 0; color: #e5e5ea; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.card { position: absolute; z-index: 6; left: 3.5cqw; right: 3.5cqw; bottom: 5.5%; padding: 4.4cqw; border-radius: 8cqw; background: rgba(22,22,24,.97); box-shadow: inset 0 0 0 .35cqw rgba(255,255,255,.1), 0 6cqw 16cqw rgba(0,0,0,.65); opacity: 0; transform: translateY(16cqw) scale(.88); transition: opacity .35s, transform .6s var(--spring); }
+.card .top { display: flex; gap: 3.4cqw; align-items: center; }
+.card .logo { flex: none; width: 10cqw; height: 10cqw; border-radius: 50%; display: grid; place-items: center; }
+.card .logo svg { width: 72%; height: 72%; }
+.card .t { font-size: 4.2cqw; font-weight: 600; line-height: 1.25; }
+.card .d { font-size: 3.5cqw; color: #a1a1a6; }
+.card .q { margin: 3.4cqw 0 3cqw; font-size: 3.6cqw; color: #c7c7cc; transition: opacity .2s; }
+.chips { display: flex; flex-wrap: wrap; gap: 2cqw; transition: opacity .2s; }
+.chips span { position: relative; overflow: hidden; display: inline-flex; align-items: center; gap: 2cqw; height: 9.5cqw; padding: 0 3.4cqw; border-radius: 99px; background: rgba(255,255,255,.12); font-size: 3.5cqw; font-weight: 600; transition: background .3s; }
+.chips span::before { content: ""; width: 2.4cqw; height: 2.4cqw; border-radius: 50%; background: var(--c, #8e8e93); }
+.tap { position: absolute; left: 50%; top: 50%; width: 12cqw; height: 12cqw; margin: -6cqw; border-radius: 50%; background: rgba(255,255,255,.45); transform: scale(0); opacity: 0; pointer-events: none; }
+.tapped > .tap { animation: tap .55s ease-out; }
+@keyframes tap { 0% { transform: scale(0); opacity: 1; } 100% { transform: scale(2.6); opacity: 0; } }
+.ask .done { display: none; }
+.bar2 { height: 2cqw; margin-top: 3.4cqw; border-radius: 9px; background: rgba(255,255,255,.1); overflow: hidden; }
+.bar2 i { display: block; height: 100%; width: 58%; border-radius: inherit; background: linear-gradient(90deg, #4a8ade, #9c84d8); }
+.batch .t { color: #c9f5dc; }
+.batch .plus { width: 10cqw; height: 10cqw; border-radius: 50%; display: grid; place-items: center; flex: none; background: var(--green); color: #000; font-weight: 800; font-size: 5cqw; }
+
+.play.is-stk .scrim { opacity: 1; }
+.play.is-stk .clock { opacity: .4; }
+.play.is-stk .stk { opacity: 1; transform: none; }
+.play.is-stk .keys { transform: none; }
+.play.is-paid .stk { opacity: 0; transform: scale(.96); }
+.play.is-paid .keys { transform: translateY(100%); }
+.play.is-paid .scrim { opacity: 0; }
+.play.is-paid .clock { opacity: 1; }
+.play.is-sms .sms { transform: none; }
+.play.is-smsgone .sms { transform: translateY(-130%); }
+.play.is-ask .ask { opacity: 1; transform: none; }
+.play.is-tag .ask .chips span:first-child { background: color-mix(in srgb, var(--c) 45%, #222); }
+.play.is-saved .ask .q, .play.is-saved .ask .chips { display: none; }
+.play.is-saved .ask .asking { display: none; }
+.play.is-saved .ask .done { display: block; }
+.play.is-batch .ask { opacity: 0; transform: translateY(10cqw) scale(.94); transition-duration: .35s; }
+.play.is-batch .batch { opacity: 1; transform: none; transition-delay: .25s; }
+.play.is-batch .bar2 i { width: 68%; transition: width 1.1s var(--ease) .7s; }
+.play.is-end .batch { opacity: 0; transform: translateY(10cqw) scale(.94); transition-delay: 0s; }
 @media (max-width: 900px) {
   .hero { min-height: 0; padding-top: 100px; }
   .hero .wrap { grid-template-columns: 1fr; gap: 56px; }
-  .chipfloat.one { left: 0; } .chipfloat.two { right: 0; }
 }
 
 /* ---------- category ribbon ---------- */
@@ -337,16 +387,43 @@ footer nav { display: flex; flex-wrap: wrap; gap: 6px 20px; }
         </div>
       </div>
       <div class="stage fade" style="animation-delay:.2s">
-        <span class="chipfloat one" style="--c:#36c2e3"><i></i>Transport</span>
-        <span class="chipfloat two" style="--c:#e8669c"><i></i>Groceries</span>
-        <span class="chipfloat three" style="--c:#f7a33b"><i></i>Dining</span>
-        <div class="phone play" id="demo">
-          <div class="screen">
-            <img src="/shots/home.webp" width="540" height="1170" alt="Rill's home screen: KSh 13,955 spent this month, savings ready for Etica and recent payments">
-            <div class="notif" aria-hidden="true"><span class="app">M</span><div><b>M-PESA</b> <small>· now</small><br>Confirmed. Ksh650.00 sent to GRACE WAMBUI</div></div>
+        <div class="phone play" id="demo" role="img" aria-label="A phone home screen. An M-PESA prompt asks for a PIN to pay KSh 650 to Mama Njeri Kiosk. The M-PESA receipt arrives, Rill asks what it was for, it's tagged Groceries, and Rill confirms KSh 50 set aside for Etica, KSh 340 of 500.">
+          <div class="screen os" aria-hidden="true">
+            <div class="wall"></div>
+            <span class="cam"></span>
+            <div class="sbar"><span>14:32</span><span><svg viewBox="0 0 18 12"><path d="M1 11h2V8H1zm4 0h2V6H5zm4 0h2V3H9zm4 0h2V0h-2z" fill="#fff"/></svg><svg viewBox="0 0 24 12"><rect x=".5" y=".5" width="20" height="11" rx="3" fill="none" stroke="#fff" opacity=".6"/><rect x="2" y="2" width="14" height="8" rx="1.6" fill="#fff"/><rect x="21.5" y="4" width="2" height="4" rx="1" fill="#fff" opacity=".6"/></svg></span></div>
+            <div class="clock"><b>14:32</b><span>Sunday, 29 November</span></div>
+            <div class="apps">
+              <span><i style="--c:#e8669c"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M9 3v4m6-4v4"/></svg></i>Calendar</span>
+              <span><i style="--c:#f7a33b"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round"><path d="m3 18 6-7 4 4 3-3 5 6z"/><circle cx="16" cy="7" r="2"/></svg></i>Photos</span>
+              <span><i style="--c:#3bb44a">M</i>M-PESA</span>
+              <span><i class="grain"><svg viewBox="33 37 42 30"><path d="M33,46Q43.5,37.5 54,46T75,46M33,62Q43.5,53.5 54,62T75,62" fill="none" stroke="#fff" stroke-width="5.6" stroke-linecap="round"/></svg></i>Rill</span>
+              <span><i style="--c:#4fd18b"><svg viewBox="0 0 24 24" fill="#fff"><path d="M7 3h3l1.5 5-2 1.5a12 12 0 0 0 5 5l1.5-2 5 1.5v3a2 2 0 0 1-2 2A17 17 0 0 1 5 5a2 2 0 0 1 2-2z"/></svg></i></span>
+              <span><i style="--c:#2f7cf6"><svg viewBox="0 0 24 24" fill="#fff"><path d="M4 5h16v11H9l-5 4z"/></svg></i></span>
+              <span><i style="--c:#5b6170"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><circle cx="12" cy="12" r="8"/><path d="M4 12h16M12 4c3 3 3 13 0 16M12 4c-3 3-3 13 0 16"/></svg></i></span>
+              <span><i style="--c:#48484a"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></i></span>
+            </div>
+            <div class="search"></div>
+            <div class="scrim"></div>
+            <div class="stk">
+              <h4>M-PESA</h4>
+              <p>Do you want to pay Ksh 650.00 to MAMA NJERI KIOSK? Enter M-PESA PIN:</p>
+              <div class="pin"><i></i><i></i><i></i><i></i></div>
+              <div class="acts"><span>Cancel</span><span class="send">Send<b class="tap"></b></span></div>
+            </div>
+            <div class="keys"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span><span>9</span><span>&#10003;</span><span>0</span><span>&#9003;</span></div>
+            <div class="sms"><span class="ic"><svg viewBox="0 0 24 24" fill="#fff"><path d="M4 5h16v11H9l-5 4z"/></svg></span><div><b>MPESA</b> <small>&middot; now</small><p>TKT4X9QZ2M Confirmed. Ksh650.00 paid to MAMA NJERI KIOSK on 29/11/26 at 2:32 PM. New M-PESA balance is Ksh4,210.50.</p></div></div>
+            <div class="card ask">
+              <div class="top"><span class="logo grain"><svg viewBox="33 37 42 30"><path d="M33,46Q43.5,37.5 54,46T75,46M33,62Q43.5,53.5 54,62T75,62" fill="none" stroke="#fff" stroke-width="5.6" stroke-linecap="round"/></svg></span><div><div class="t"><span class="asking">KSh 650 &middot; Mama Njeri Kiosk</span><span class="done">&#10003;&nbsp; Saved as Groceries</span></div><div class="d done">KSh 650 &middot; Mama Njeri Kiosk</div></div></div>
+              <div class="q">What was it for? Tag it to put KSh 50 toward Etica.</div>
+              <div class="chips"><span style="--c:#e8669c">Groceries<b class="tap"></b></span><span style="--c:#f7a33b">Dining</span><span style="--c:#d6a46b">Household</span><span>Transfer</span></div>
+            </div>
+            <div class="card batch">
+              <div class="top"><span class="plus">+</span><div><div class="t">KSh 50 set aside for Etica</div><div class="d"><span id="batched">KSh 290</span> of 500</div></div></div>
+              <div class="bar2"><i></i></div>
+            </div>
+            <span class="gest"></span>
           </div>
-          <div class="pop" aria-hidden="true"><img src="/shots/check-in.webp" width="1080" height="580" alt=""><span class="ripple"></span></div>
-          <div class="toast" aria-hidden="true"><i>+</i>KSh 50 set aside for Etica</div>
         </div>
       </div>
     </div>
@@ -551,16 +628,32 @@ addEventListener("keydown", e => { if (e.key === "Escape") setMenu(false); });
 const cats = [["Groceries","#e8669c"],["Transport","#36c2e3"],["Dining","#f7a33b"],["Rent","#c79bff"],["Bills","#8c6cf0"],["Airtime","#3fd0b6"],["Shopping","#5b7bf5"],["Fuel","#2fa7c9"],["Household","#d6a46b"],["Health","#ff6b6b"],["Education","#f5d04f"],["Family","#a6e35f"],["Giving","#ffc46b"],["Entertainment","#b7a3ff"],["Subscriptions","#7fd6ff"],["Travel","#4fd18b"],["Loans","#ff9d6e"],["Clothing","#ff8fb8"],["Personal care","#f0a8d8"],["Business","#9fb8d8"]];
 $("#track").innerHTML = [...cats, ...cats].map(([n, c]) => `<span style="--c:${c}">${n}</span>`).join("");
 
-// Hero: a payment arrives, Rill asks, it's tagged and saved. Loops while on screen.
-const demo = $("#demo");
+// Hero: pay with the M-PESA PIN, the receipt lands, Rill asks, then confirms the batch. Loops while on screen.
+const demo = $("#demo"), dots = $$(".pin i", demo), keys = $$(".keys span", demo);
 let timers = [];
-function stopDemo() { timers.forEach(clearTimeout); timers = []; demo.className = "phone play"; }
+const at = (t, f) => timers.push(setTimeout(f, t));
+const add = c => () => demo.classList.add(c);
+const tap = el => { el.classList.remove("tapped"); void el.offsetWidth; el.classList.add("tapped"); };
+function stopDemo() { timers.forEach(clearTimeout); timers = []; demo.className = "phone play"; dots.forEach(d => d.classList.remove("on")); $("#batched").textContent = "KSh 290"; }
 function runDemo() {
   stopDemo();
-  [[600, "s1"], [1700, "s2"], [3300, "s3"], [3900, "s4"], [6000, "s5"]].forEach(([t, s]) => timers.push(setTimeout(() => demo.classList.add(s), t)));
-  timers.push(setTimeout(runDemo, 7200));
+  at(900, add("is-stk"));
+  [4, 7, 1, 9].forEach((k, i) => at(1700 + i * 380, () => {
+    dots[i].classList.add("on");
+    const key = keys[k - 1]; key.classList.add("hit"); setTimeout(() => key.classList.remove("hit"), 140);
+  }));
+  at(3500, () => tap($(".send", demo)));
+  at(3800, add("is-paid"));
+  at(4500, add("is-sms"));
+  at(5500, add("is-ask"));
+  at(6900, add("is-smsgone"));
+  at(7300, () => { tap($(".chips span", demo)); demo.classList.add("is-tag"); });
+  at(7700, add("is-saved"));
+  at(9300, () => { demo.classList.add("is-batch"); at(700, () => count($("#batched"), 290, 340, 1100, n => "KSh " + ksh(n))); });
+  at(12600, add("is-end"));
+  at(13600, runDemo);
 }
-if (still) demo.classList.add("s1", "s2");
+if (still) demo.classList.add("is-ask");
 else watch(demo, e => e.isIntersecting ? runDemo() : stopDemo());
 
 // Reveal on scroll.
