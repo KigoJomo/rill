@@ -110,7 +110,7 @@ h1 em { white-space: nowrap; font-style: normal; padding-bottom: .14em; margin-b
 .meta svg { width: 16px; height: 16px; color: var(--green); }
 
 /* phone */
-.stage { position: relative; display: flex; justify-content: center; }
+.stage { position: relative; display: flex; flex-direction: column; align-items: center; gap: 30px; }
 .phone { position: relative; width: min(310px, 74vw); aspect-ratio: 540 / 1170; border-radius: 46px; padding: 9px; background: linear-gradient(160deg, #3a3a3e, #111 30%, #0b0b0c 70%, #2a2a2e); box-shadow: 0 50px 100px rgba(0,0,0,.7), 0 0 0 1px rgba(255,255,255,.12), inset 0 0 0 2px #000; }
 .screen { position: relative; width: 100%; height: 100%; border-radius: 38px; overflow: hidden; background: #000; }
 .screen > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
@@ -119,6 +119,13 @@ h1 em { white-space: nowrap; font-style: normal; padding-bottom: .14em; margin-b
 .pop { position: absolute; z-index: 4; width: 112%; left: -6%; bottom: 13%; border-radius: 22px; box-shadow: 0 30px 70px rgba(0,0,0,.75); opacity: 0; transform: translateY(40px) scale(.94); transition: transform .7s var(--spring), opacity .4s; }
 .pop img { border-radius: 22px; outline: 1px solid rgba(255,255,255,.12); }
 
+.steps-cap { text-align: center; min-height: 64px; }
+.ticks { display: flex; justify-content: center; gap: 6px; margin-bottom: 12px; }
+.ticks i { width: 26px; height: 4px; border-radius: 4px; background: rgba(255,255,255,.14); transition: background .5s, box-shadow .5s; }
+.ticks i.on { background: #7fb0ff; box-shadow: 0 0 10px rgba(127,176,255,.6); }
+#cap { margin: 0; font-size: 18px; font-weight: 600; letter-spacing: -.01em; transition: opacity .35s, transform .45s var(--ease); }
+#cap.swap { opacity: 0; transform: translateY(8px); }
+.hero .phone { width: min(290px, 72vw); }
 /* hero demo: a phone's home screen, an M-PESA PIN prompt, the receipt, then Rill */
 .os { container-type: inline-size; font-size: 4cqw; line-height: 1.35; color: #fff; user-select: none; }
 .os .wall { position: absolute; inset: 0; background: radial-gradient(120% 70% at 20% 10%, #24407e 0%, transparent 60%), radial-gradient(90% 60% at 90% 90%, #4a3a78 0%, transparent 60%), linear-gradient(170deg, #0b1630, #090b14 60%, #120c1e); }
@@ -147,12 +154,13 @@ h1 em { white-space: nowrap; font-style: normal; padding-bottom: .14em; margin-b
 .keys { position: absolute; z-index: 3; left: 0; right: 0; bottom: 0; padding: 3cqw 4cqw 9cqw; display: grid; grid-template-columns: repeat(3, 1fr); gap: 2cqw; background: #1c1c20; transform: translateY(100%); transition: transform .45s var(--ease); }
 .keys span { height: 10cqw; display: grid; place-items: center; border-radius: 3cqw; background: #2e2f34; font-size: 5.4cqw; transition: background .25s; }
 .keys span.hit { background: #55565e; transition: none; }
-.sms { position: absolute; z-index: 5; left: 3.5cqw; right: 3.5cqw; top: 3cqw; display: flex; gap: 3cqw; padding: 3.6cqw; border-radius: 6cqw; background: rgba(44,44,48,.92); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); box-shadow: 0 4cqw 10cqw rgba(0,0,0,.5); font-size: 3.4cqw; transform: translateY(-130%); transition: transform .6s var(--spring); }
+.ov { position: absolute; inset: 9px; z-index: 5; pointer-events: none; }
+.sms { position: absolute; z-index: 5; left: 3.5cqw; right: 3.5cqw; top: 3cqw; transform-origin: 50% 0; display: flex; gap: 3cqw; padding: 3.6cqw; border-radius: 6cqw; background: rgba(44,44,48,.92); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); box-shadow: 0 4cqw 10cqw rgba(0,0,0,.5); font-size: 3.4cqw; opacity: 0; transform: translateY(-40%) scale(.9); transition: opacity .4s, transform .8s var(--spring), box-shadow .6s; }
 .sms .ic { flex: none; width: 9cqw; height: 9cqw; border-radius: 50%; background: #2f7cf6; display: grid; place-items: center; }
 .sms .ic svg { width: 55%; height: 55%; }
 .sms b { font-weight: 600; } .sms small { color: #aeaeb2; font-size: 3.1cqw; }
 .sms p { margin: .6cqw 0 0; color: #e5e5ea; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-.card { position: absolute; z-index: 6; left: 3.5cqw; right: 3.5cqw; bottom: 5.5%; padding: 4.4cqw; border-radius: 8cqw; background: rgba(22,22,24,.97); box-shadow: inset 0 0 0 .35cqw rgba(255,255,255,.1), 0 6cqw 16cqw rgba(0,0,0,.65); opacity: 0; transform: translateY(16cqw) scale(.88); transition: opacity .35s, transform .6s var(--spring); }
+.card { position: absolute; z-index: 6; left: 3.5cqw; right: 3.5cqw; bottom: 5.5%; transform-origin: 50% 100%; padding: 4.4cqw; border-radius: 8cqw; background: rgba(22,22,24,.97); box-shadow: inset 0 0 0 .35cqw rgba(255,255,255,.1), 0 6cqw 16cqw rgba(0,0,0,.65); opacity: 0; transform: translateY(16cqw) scale(.88); transition: opacity .45s, transform .8s var(--spring), box-shadow .6s; }
 .card .top { display: flex; gap: 3.4cqw; align-items: center; }
 .card .logo { flex: none; width: 10cqw; height: 10cqw; border-radius: 50%; display: grid; place-items: center; }
 .card .logo svg { width: 72%; height: 72%; }
@@ -179,8 +187,8 @@ h1 em { white-space: nowrap; font-style: normal; padding-bottom: .14em; margin-b
 .play.is-paid .keys { transform: translateY(100%); }
 .play.is-paid .scrim { opacity: 0; }
 .play.is-paid .clock { opacity: 1; }
-.play.is-sms .sms { transform: none; }
-.play.is-smsgone .sms { transform: translateY(-130%); }
+.play.is-sms .sms { opacity: 1; transform: none; }
+.play.is-smsgone .sms { opacity: 0; transform: translateY(-40%) scale(.9); }
 .play.is-ask .ask { opacity: 1; transform: none; }
 .play.is-tag .ask .chips span:first-child { background: color-mix(in srgb, var(--c) 45%, #222); }
 .play.is-saved .ask .q, .play.is-saved .ask .chips { display: none; }
@@ -189,6 +197,11 @@ h1 em { white-space: nowrap; font-style: normal; padding-bottom: .14em; margin-b
 .play.is-batch .ask { opacity: 0; transform: translateY(10cqw) scale(.94); transition-duration: .35s; }
 .play.is-batch .batch { opacity: 1; transform: none; transition-delay: .25s; }
 .play.is-batch .bar2 i { width: 68%; transition: width 1.1s var(--ease) .7s; }
+.dim { position: absolute; inset: 0; z-index: 4; background: rgba(0,0,0,.6); opacity: 0; transition: opacity .7s; }
+.play[data-focus=sms] .dim, .play[data-focus=ask] .dim, .play[data-focus=batch] .dim { opacity: 1; }
+.stk { transition: opacity .3s, transform .8s var(--spring); }
+.play.is-stk[data-focus=stk] .stk { transform: scale(1.08); }
+.play.is-sms[data-focus=sms] .sms, .play.is-ask[data-focus=ask] .ask, .play.is-batch[data-focus=batch] .batch { transform: scale(1.2); box-shadow: inset 0 0 0 .35cqw rgba(255,255,255,.14), 0 8cqw 22cqw rgba(0,0,0,.8), 0 0 14cqw rgba(127,176,255,.22); }
 .play.is-end .batch { opacity: 0; transform: translateY(10cqw) scale(.94); transition-delay: 0s; }
 @media (max-width: 900px) {
   .hero { min-height: 0; padding-top: 100px; }
@@ -412,6 +425,10 @@ footer nav { display: flex; flex-wrap: wrap; gap: 6px 20px; }
               <div class="acts"><span>Cancel</span><span class="send">Send<b class="tap"></b></span></div>
             </div>
             <div class="keys"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span><span>9</span><span>&#10003;</span><span>0</span><span>&#9003;</span></div>
+            <div class="dim"></div>
+            <span class="gest"></span>
+          </div>
+          <div class="ov os" aria-hidden="true">
             <div class="sms"><span class="ic"><svg viewBox="0 0 24 24" fill="#fff"><path d="M4 5h16v11H9l-5 4z"/></svg></span><div><b>MPESA</b> <small>&middot; now</small><p>TKT4X9QZ2M Confirmed. Ksh650.00 paid to MAMA NJERI KIOSK on 29/11/26 at 2:32 PM. New M-PESA balance is Ksh4,210.50.</p></div></div>
             <div class="card ask">
               <div class="top"><span class="logo grain"><svg viewBox="33 37 42 30"><path d="M33,46Q43.5,37.5 54,46T75,46M33,62Q43.5,53.5 54,62T75,62" fill="none" stroke="#fff" stroke-width="5.6" stroke-linecap="round"/></svg></span><div><div class="t"><span class="asking">KSh 650 &middot; Mama Njeri Kiosk</span><span class="done">&#10003;&nbsp; Saved as Groceries</span></div><div class="d done">KSh 650 &middot; Mama Njeri Kiosk</div></div></div>
@@ -422,9 +439,9 @@ footer nav { display: flex; flex-wrap: wrap; gap: 6px 20px; }
               <div class="top"><span class="plus">+</span><div><div class="t">KSh 50 set aside for Etica</div><div class="d"><span id="batched">KSh 290</span> of 500</div></div></div>
               <div class="bar2"><i></i></div>
             </div>
-            <span class="gest"></span>
           </div>
         </div>
+        <div class="steps-cap" aria-hidden="true"><div class="ticks"><i></i><i></i><i></i><i></i></div><p id="cap">Pay with M-PESA as usual</p></div>
       </div>
     </div>
   </section>
@@ -628,32 +645,48 @@ addEventListener("keydown", e => { if (e.key === "Escape") setMenu(false); });
 const cats = [["Groceries","#e8669c"],["Transport","#36c2e3"],["Dining","#f7a33b"],["Rent","#c79bff"],["Bills","#8c6cf0"],["Airtime","#3fd0b6"],["Shopping","#5b7bf5"],["Fuel","#2fa7c9"],["Household","#d6a46b"],["Health","#ff6b6b"],["Education","#f5d04f"],["Family","#a6e35f"],["Giving","#ffc46b"],["Entertainment","#b7a3ff"],["Subscriptions","#7fd6ff"],["Travel","#4fd18b"],["Loans","#ff9d6e"],["Clothing","#ff8fb8"],["Personal care","#f0a8d8"],["Business","#9fb8d8"]];
 $("#track").innerHTML = [...cats, ...cats].map(([n, c]) => `<span style="--c:${c}">${n}</span>`).join("");
 
-// Hero: pay with the M-PESA PIN, the receipt lands, Rill asks, then confirms the batch. Loops while on screen.
-const demo = $("#demo"), dots = $$(".pin i", demo), keys = $$(".keys span", demo);
+// Hero: pay with the M-PESA PIN, the receipt lands, Rill asks, then confirms the batch.
+// Each step gets the focus and a caption under the phone. Loops while on screen.
+const demo = $("#demo"), dots = $$(".pin i", demo), keys = $$(".keys span", demo), ticks = $$(".ticks i"), cap = $("#cap");
+const caps = ["Pay with M-PESA as usual", "The M-PESA receipt comes in", "Rill asks what it was for. One tap.", "A little goes toward your Etica batch"];
 let timers = [];
 const at = (t, f) => timers.push(setTimeout(f, t));
 const add = c => () => demo.classList.add(c);
+const focus = f => () => { if (f) demo.dataset.focus = f; else delete demo.dataset.focus; };
 const tap = el => { el.classList.remove("tapped"); void el.offsetWidth; el.classList.add("tapped"); };
-function stopDemo() { timers.forEach(clearTimeout); timers = []; demo.className = "phone play"; dots.forEach(d => d.classList.remove("on")); $("#batched").textContent = "KSh 290"; }
+function step(n, now) {
+  ticks.forEach((t, i) => t.classList.toggle("on", i <= n));
+  if (cap.textContent === caps[n]) return;
+  if (now) { cap.textContent = caps[n]; return; }
+  cap.classList.add("swap");
+  setTimeout(() => { cap.textContent = caps[n]; cap.classList.remove("swap"); }, 350);
+}
+function stopDemo() {
+  timers.forEach(clearTimeout); timers = [];
+  demo.className = "phone play"; focus("")();
+  dots.forEach(d => d.classList.remove("on")); $("#batched").textContent = "KSh 290";
+}
 function runDemo() {
   stopDemo();
-  at(900, add("is-stk"));
-  [4, 7, 1, 9].forEach((k, i) => at(1700 + i * 380, () => {
+  at(300, () => step(0));
+  at(1200, () => { demo.classList.add("is-stk"); focus("stk")(); });
+  [4, 7, 1, 9].forEach((k, i) => at(2400 + i * 550, () => {
     dots[i].classList.add("on");
-    const key = keys[k - 1]; key.classList.add("hit"); setTimeout(() => key.classList.remove("hit"), 140);
+    const key = keys[k - 1]; key.classList.add("hit"); setTimeout(() => key.classList.remove("hit"), 160);
   }));
-  at(3500, () => tap($(".send", demo)));
-  at(3800, add("is-paid"));
-  at(4500, add("is-sms"));
-  at(5500, add("is-ask"));
-  at(6900, add("is-smsgone"));
-  at(7300, () => { tap($(".chips span", demo)); demo.classList.add("is-tag"); });
-  at(7700, add("is-saved"));
-  at(9300, () => { demo.classList.add("is-batch"); at(700, () => count($("#batched"), 290, 340, 1100, n => "KSh " + ksh(n))); });
-  at(12600, add("is-end"));
-  at(13600, runDemo);
+  at(4900, () => tap($(".send", demo)));
+  at(5300, () => { demo.classList.add("is-paid"); focus("")(); });
+  at(5900, () => step(1));
+  at(6300, () => { demo.classList.add("is-sms"); focus("sms")(); });
+  at(9000, () => { step(2); demo.classList.add("is-ask"); focus("ask")(); });
+  at(9900, add("is-smsgone"));
+  at(11600, () => { tap($(".chips span", demo)); demo.classList.add("is-tag"); });
+  at(12100, add("is-saved"));
+  at(14200, () => { step(3); demo.classList.add("is-batch"); focus("batch")(); at(900, () => count($("#batched"), 290, 340, 1500, n => "KSh " + ksh(n))); });
+  at(18800, () => { demo.classList.add("is-end"); focus("")(); });
+  at(19800, runDemo);
 }
-if (still) demo.classList.add("is-ask");
+if (still) { demo.classList.add("is-sms", "is-smsgone", "is-ask"); demo.dataset.focus = "ask"; step(2, true); }
 else watch(demo, e => e.isIntersecting ? runDemo() : stopDemo());
 
 // Reveal on scroll.
