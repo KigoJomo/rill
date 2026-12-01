@@ -1,0 +1,117 @@
+name: Release
+
+# A merge to main that raises android:versionName publishes that version: it tests, builds,
+# signs with the release key (repository secrets), and creates the GitHub release the app
+# updates from. Merges that keep the same version only run the tests.
+on:
+  push:
+    branches: [main]
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Version
+        id: version
+        run: |
+          version=$(sed -n 's/.*android:versionName="\([^"]*\)".*/\1/p' android/AndroidManifest.xml)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if gh release view "v$version" > /dev/null 2>&1; then
+            echo "v$version is already released; nothing to publish."
+            echo "new=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "new=true" >> "$GITHUB_OUTPUT"
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - name: Release notes
+        if: steps.version.outputs.new == 'true'
+        run: |
+          # release-notes.txt: a one-line summary, then up to four "- " points under 110 characters,
+          # which is what the in-app update sheet shows.
+          notes=$(cat release-notes.txt 2>/dev/null || true)
+          [ -n "$notes" ] || notes="Bug fixes and small improvements."
+          bullets=$(printf '%s\n' "$notes" | grep -c '^- ' || true)
+          long=$(printf '%s\n' "$notes" | awk 'length > 110' | head -1)
+          if [ "$bullets" -gt 4 ] || [ -n "$long" ]; then
+            echo "::error::release-notes.txt is too long for the update sheet: one summary line and up to 4 points under 110 characters."
+            exit 1
+          fi
+          printf '%s\n' "$notes" > "$RUNNER_TEMP/notes.txt"
+
+      - uses: actions/setup-java@v4
+        if: steps.version.outputs.new == 'true'
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Core tests
+        if: steps.version.outputs.new == 'true'
+        run: ./test-core
+
+      - name: Android SDK
+        if: steps.version.outputs.new == 'true'
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "platforms;android-33" "build-tools;35.0.0" > /dev/null
+
+      - name: Release key
+        if: steps.version.outputs.new == 'true'
+        env:
+          KEYSTORE_B64: ${{ secrets.RILL_KEYSTORE_B64 }}
+          KEYSTORE_PASS: ${{ secrets.RILL_KEYSTORE_PASS }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ] || [ -z "$KEYSTORE_PASS" ]; then
+            echo "::error::Add the RILL_KEYSTORE_B64 and RILL_KEYSTORE_PASS repository secrets to publish releases."
+            exit 1
+          fi
+          umask 077
+          mkdir -p "$RUNNER_TEMP/signing/credentials"
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/signing/credentials/release.p12"
+          printf '%s' "$KEYSTORE_PASS" > "$RUNNER_TEMP/signing/credentials/pass"
+
+      - name: Build
+        if: steps.version.outputs.new == 'true'
+        env:
+          RILL_SIGNING_DIR: ${{ runner.temp }}/signing
+          RILL_RELEASE: '1'
+        run: ANDROID_SDK_ROOT="$ANDROID_HOME" ./build-apk
+
+      - name: Check it's signed with Rill's key
+        if: steps.version.outputs.new == 'true'
+        run: |
+          # Installed copies only accept updates signed with this certificate.
+          expected=084715153b9f5a7d87372e4c5b65f88520c36259a560ec3dcf355cbb5207351b
+          apk="dist/rill-${{ steps.version.outputs.version }}.apk"
+          actual=$("$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$apk" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
+          if [ "$actual" != "$expected" ]; then
+            echo "::error::The APK isn't signed with Rill's release key (got $actual). Check the secrets."
+            exit 1
+          fi
+
+      - name: Publish
+        if: steps.version.outputs.new == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=${{ steps.version.outputs.version }}
+          cd dist
+          sha256sum "rill-$version.apk" > "rill-$version.apk.sha256"
+          cp "$RUNNER_TEMP/notes.txt" "rill-$version.notes.txt"
+          gh release create "v$version" "rill-$version.apk" "rill-$version.apk.sha256" "rill-$version.notes.txt" \
+            --target "$GITHUB_SHA" --title "Rill $version" --notes-file "rill-$version.notes.txt"
+
+      - name: Forget the key
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/signing"
