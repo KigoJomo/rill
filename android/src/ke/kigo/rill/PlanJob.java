@@ -8,6 +8,7 @@ public final class PlanJob extends JobService {
     @Override public boolean onStartJob(JobParameters params) {
         new Thread(() -> {
             PlanAlerts.refresh(getApplicationContext());
+            BudgetAlerts.check(getApplicationContext());
             jobFinished(params, false);
         }, "plan-reminder").start();
         return true;

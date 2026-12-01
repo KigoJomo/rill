@@ -32,17 +32,33 @@ final class SmsSource {
         return digits.length() >= 9 && digits.chars().allMatch(Character::isDigit);
     }
 
-    /** The transactions in one message. Never throws: a message Rill can't read is simply skipped. */
-    static List<Entry> parse(String address, String body, long received) {
-        if (body == null || body.isEmpty() || body.length() > MAX_BODY) return Collections.emptyList();
+    /**
+     * What Rill makes of one message: null when the sender isn't a supported institution (so a
+     * "bank alert" from a phone number, or from a bank Rill doesn't support, is never read). Never throws.
+     */
+    static Reading read(String address, String body, long received) {
+        if (body == null || body.isEmpty() || body.length() > MAX_BODY) return null;
+        Institutions.Institution institution = Institutions.from(address);
+        if (institution == null) return null;
         try {
-            if (isMpesa(address)) return ReceiptParser.parse(body);
-            if (isPersonalNumber(address)) return Collections.emptyList();
-            Entry bank = BankParser.parse(body, received);
-            return bank == null ? Collections.emptyList() : Collections.singletonList(bank);
+            Reading reading = institution.parser().read(body, received);
+            return reading == null ? Reading.UNKNOWN : reading;
         } catch (RuntimeException | StackOverflowError unreadable) {
-            return Collections.emptyList();
+            return Reading.UNKNOWN;
         }
+    }
+
+    /** Everything one message says about money: movements and echoes. */
+    static List<Fact> facts(String address, String body, long received) {
+        Reading reading = read(address, body, received);
+        return reading == null ? Collections.emptyList() : reading.facts();
+    }
+
+    /** The ledger entries for one message's movements. */
+    static List<Entry> parse(String address, String body, long received) {
+        List<Entry> entries = new ArrayList<>();
+        for (Fact fact : facts(address, body, received)) if (fact.role() == Fact.Role.MOVE) entries.add(fact.entry());
+        return entries;
     }
 
     /** One message's sender and text, put back together from the parts it arrived in. */

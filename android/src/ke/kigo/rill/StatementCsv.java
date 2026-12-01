@@ -82,7 +82,7 @@ final class StatementCsv {
             kind = amount < 0 ? "expense" : "income";
         }
         switch (kind) {
-            case "expense", "income", "transfer", "cash", "reversal", "investment" -> {}
+            case "expense", "income", "transfer", "cash", "reversal", "investment", "withdrawal", "loan", "repayment" -> {}
             default -> throw invalid(row.line(), "unknown transaction kind");
         }
         if (("expense".equals(kind) && amount > 0) || ("income".equals(kind) && amount < 0)) {

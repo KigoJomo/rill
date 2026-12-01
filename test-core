@@ -5,11 +5,15 @@ cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 
+# Everything that doesn't touch Android is tested off-device: the parsers, the ledger rules, the budget.
 src=android/src/ke/kigo/rill
-javac --release 17 -d "$work" \
-    "$src"/{BankParser,BatchProgress,Categories,Entry,Money,ReceiptParser,ReleaseNotes,Roundups,SmsSource,StatementCsv}.java \
-    tests/{ReceiptParserTest,RoundupsTest,StatementCsvTest,CategoriesTest,BankParserTest,ReleaseNotesTest,SmsSourceTest,BatchProgressTest}.java
-for test in ReceiptParserTest RoundupsTest StatementCsvTest CategoriesTest BankParserTest ReleaseNotesTest SmsSourceTest BatchProgressTest; do
-    java -cp "$work" "ke.kigo.rill.$test"
+core=()
+for file in "$src"/*.java; do
+    grep -q '^import android\.' "$file" || core+=("$file")
+done
+javac --release 17 -d "$work" "${core[@]}" tests/*.java
+for test in tests/*Test.java; do
+    name=$(basename "$test" .java)
+    java -cp "$work" "ke.kigo.rill.$name"
 done
 printf 'All core tests passed.\n'

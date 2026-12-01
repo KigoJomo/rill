@@ -57,6 +57,7 @@ final class Capture {
         return thread;
     });
     private static final AtomicBoolean sweepQueued = new AtomicBoolean();
+    private static final AtomicBoolean catchingUp = new AtomicBoolean();
     private static boolean observing;
 
     private Capture() {}
@@ -88,7 +89,7 @@ final class Capture {
      * Saves receipts that just arrived. {@code askable} are the ones recent enough to pop up a
      * check-in for. {@code done} runs once they're stored, even if saving failed.
      */
-    static void live(Context context, List<Entry> entries, Collection<Entry> askable, Runnable done) {
+    static void live(Context context, List<Fact> entries, Collection<Fact> askable, Runnable done) {
         Context app = context.getApplicationContext();
         try {
             WORKER.execute(() -> {
@@ -142,7 +143,9 @@ final class Capture {
             // min(seen, now): a message stamped in the future by a wrong clock can't push the window past today.
             long since = seen == 0 ? floor : Math.max(floor, Math.min(seen, now) - OVERLAP_MS);
             SmsImport.Result found = SmsImport.read(app, since, now - ASK_WINDOW_MS);
-            save(app, found.entries(), found.fresh());
+            save(app, found.facts(), found.fresh());
+            Ledger ledger = Ledger.open(app);
+            for (SmsImport.Unread message : found.unread()) ledger.noteUnread(message.source(), message.body(), message.time());
             SharedPreferences.Editor edit = prefs.edit().putLong("swept", now);
             if (found.newest() > seen) edit.putLong("seen", found.newest());
             edit.apply();
@@ -152,21 +155,64 @@ final class Capture {
         }
     }
 
+    /** Bumped whenever the parsers learn enough that the whole inbox is worth reading again. */
+    private static final int READERS = 1;
+
+    /**
+     * Once per parser upgrade: re-reads the whole SMS history from supported institutions, so bank
+     * alerts and receipts older versions skipped are added, and reconciles everything already saved.
+     * Payments you deleted stay deleted.
+     */
+    static void catchUp(Context context) {
+        Context app = context.getApplicationContext();
+        SharedPreferences prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        if (prefs.getInt("readers", 0) >= READERS || !inboxOn(app) || !catchingUp.compareAndSet(false, true)) return;
+        try {
+            WORKER.execute(() -> {
+                try {
+                    Ledger ledger = Ledger.open(app);
+                    ledger.reconcileAll();
+                    SmsImport.Result found = SmsImport.read(app, 0);
+                    // Nothing this old is asked about as it lands; it waits in the app to be tagged.
+                    // And the saving rule doesn't charge for it: it applies from the update on.
+                    ledger.addRecovered(found.facts());
+                    PlanAlerts.refresh(app);
+                    for (SmsImport.Unread message : found.unread()) ledger.noteUnread(message.source(), message.body(), message.time());
+                    ledger.markInvestments(Accounts.members(app));
+                    ledger.autoCategorize();
+                    prefs.edit().putInt("readers", READERS).apply();
+                    app.sendBroadcast(new Intent(ReceiptNotifications.ACTION_CHANGED).setPackage(app.getPackageName()));
+                } catch (RuntimeException failed) {
+                    Log.w(TAG, "Catch-up read failed; it runs again next time", failed);
+                } finally {
+                    catchingUp.set(false);
+                }
+            });
+        } catch (RuntimeException rejected) {
+            catchingUp.set(false);
+        }
+    }
+
     /** When the inbox was last checked, or 0 if never. */
     static long lastSwept(Context context) {
         return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong("swept", 0);
     }
 
-    private static void save(Context app, List<Entry> entries, Collection<Entry> askable) {
-        if (entries.isEmpty()) return;
+    private static void save(Context app, List<Fact> facts, Collection<Fact> askable) {
+        if (facts.isEmpty()) return;
         Ledger ledger = Ledger.open(app);
-        List<Entry> added = ledger.addAutomatic(entries);
-        if (added.isEmpty()) return;
+        List<Entry> added = ledger.addFacts(facts);
+        if (added.isEmpty()) {
+            // An echo can still change what an earlier movement was; the screen should show it.
+            app.sendBroadcast(new Intent(ReceiptNotifications.ACTION_CHANGED).setPackage(app.getPackageName()));
+            return;
+        }
         // Before any check-in, so a payment to your fund is never asked about as spending.
         ledger.markInvestments(Accounts.members(app));
-        Set<Entry> ask = new HashSet<>(askable);
+        Set<String> ask = new HashSet<>();
+        for (Fact fact : askable) if (fact.role() == Fact.Role.MOVE) ask.add(fact.source() + ":" + fact.reference());
         for (Entry entry : added) {
-            if (!ask.contains(entry)) continue;
+            if (!ask.contains(entry.source() + ":" + entry.reference())) continue;
             Entry stored = ledger.find(entry.source(), entry.reference());
             if (stored == null) continue;
             try {
@@ -186,7 +232,7 @@ final class Capture {
      * like Glovo, and so is worth a quick "saved to" note.
      */
     private static boolean filedByItself(Entry stored) {
-        return stored.source().equals("M-PESA") && stored.kind().equals("expense")
+        return stored.kind().equals("expense")
                 && !stored.category().equals(Categories.UNCATEGORIZED);
     }
 

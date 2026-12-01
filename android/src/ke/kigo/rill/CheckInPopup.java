@@ -262,7 +262,7 @@ final class CheckInPopup {
             dismiss();
             context.startActivity(new Intent(context, MainActivity.class).setAction(ReviewAlerts.ACTION_REVIEW)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP)
-                    .putExtra(ReviewAlerts.EXTRA_REFERENCE, entry.reference()));
+                    .putExtra(ReviewAlerts.EXTRA_REFERENCE, entry.reference()).putExtra(ReviewActions.EXTRA_SOURCE, entry.source()));
         });
         swipeAway(card, density, 1);
         // At the bottom: the SMS app's own banner covers the top of the screen for a few seconds.
@@ -341,7 +341,7 @@ final class CheckInPopup {
             dismiss();
             context.startActivity(new Intent(context, MainActivity.class).setAction(ReviewAlerts.ACTION_REVIEW)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP)
-                    .putExtra(ReviewAlerts.EXTRA_REFERENCE, entry.reference()));
+                    .putExtra(ReviewAlerts.EXTRA_REFERENCE, entry.reference()).putExtra(ReviewActions.EXTRA_SOURCE, entry.source()));
         }));
         card.addView(chips);
         close.setOnClickListener(view -> dismiss());
@@ -378,7 +378,7 @@ final class CheckInPopup {
     }
 
     private static void choose(Context context, Entry entry, String choice, LinearLayout card, TextView title, TextView question, FlowLayout chips) {
-        Entry saved = ReviewActions.apply(context, entry.reference(), choice);
+        Entry saved = ReviewActions.apply(context, entry.source(), entry.reference(), choice);
         asking = null;
         if (saved == null) { dismiss(); return; }
         ReviewAlerts.dismiss(context, entry.reference());

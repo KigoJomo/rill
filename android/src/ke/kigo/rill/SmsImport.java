@@ -18,7 +18,17 @@ final class SmsImport {
      * {@code freshSince} you passed, so the sweep knows which are new enough to ask about.
      * {@code newest} is the latest message date seen, 0 when there were none.
      */
-    record Result(int read, List<Entry> entries, List<Entry> fresh, long newest) {}
+    /** A message from a supported sender that Rill didn't recognise. */
+    record Unread(String source, String body, long time) {}
+
+    record Result(int read, List<Fact> facts, List<Fact> fresh, long newest, List<Unread> unread) {
+        /** The movements found, as ledger entries. */
+        List<Entry> entries() {
+            List<Entry> result = new ArrayList<>();
+            for (Fact fact : facts) if (fact.role() == Fact.Role.MOVE) result.add(fact.entry());
+            return result;
+        }
+    }
 
     private SmsImport() {}
 
@@ -28,28 +38,43 @@ final class SmsImport {
 
     /** Network-free but slow on big inboxes: call off the main thread. Oldest first. */
     static Result read(Context context, long since, long freshSince) {
-        List<Entry> entries = new ArrayList<>();
-        List<Entry> fresh = new ArrayList<>();
+        List<Fact> facts = new ArrayList<>();
+        List<Fact> fresh = new ArrayList<>();
         int read = 0;
+        List<Unread> unread = new ArrayList<>();
         long newest = 0;
         String[] projection = {Telephony.Sms.BODY, Telephony.Sms.ADDRESS, Telephony.Sms.DATE};
-        // M-PESA's own messages, plus bank alerts, which all mention M-PESA.
-        String selection = "(UPPER(" + Telephony.Sms.ADDRESS + ") IN ('MPESA', 'M-PESA') OR UPPER(" + Telephony.Sms.BODY
-                + ") LIKE '%MPESA%' OR UPPER(" + Telephony.Sms.BODY + ") LIKE '%M-PESA%') AND " + Telephony.Sms.DATE + " >= ?";
+        // Only supported institutions' own sender IDs.
+        List<String> senders = new ArrayList<>();
+        for (Institutions.Institution institution : Institutions.ALL) {
+            for (String sender : institution.senders()) {
+                String upper = sender.toUpperCase(java.util.Locale.ROOT);
+                senders.add(upper);
+                // Some phones store M-PESA's ID with a non-breaking or Unicode hyphen.
+                if (upper.contains("-")) { senders.add(upper.replace('-', '‑')); senders.add(upper.replace('-', '‐')); }
+            }
+        }
+        String selection = "UPPER(TRIM(" + Telephony.Sms.ADDRESS + ")) IN (" + String.join(",", java.util.Collections.nCopies(senders.size(), "?"))
+                + ") AND " + Telephony.Sms.DATE + " >= ?";
+        List<String> args = new ArrayList<>(senders);
+        args.add(Long.toString(since));
         try (Cursor rows = context.getContentResolver().query(Telephony.Sms.Inbox.CONTENT_URI, projection,
-                selection, new String[]{Long.toString(since)}, Telephony.Sms.DATE + " ASC")) {
-            if (rows == null) return new Result(0, entries, fresh, 0);
+                selection, args.toArray(new String[0]), Telephony.Sms.DATE + " ASC")) {
+            if (rows == null) return new Result(0, facts, fresh, 0, unread);
             while (rows.moveToNext()) {
                 long date = rows.getLong(2);
                 newest = Math.max(newest, date);
-                String address = rows.getString(1);
-                List<Entry> parsed = SmsSource.parse(address, rows.getString(0), date);
-                if (SmsSource.isMpesa(address) || !parsed.isEmpty()) read++;
-                if (parsed.isEmpty()) continue;
-                entries.addAll(parsed);
-                if (date >= freshSince) fresh.addAll(parsed);
+                Reading reading = SmsSource.read(rows.getString(1), rows.getString(0), date);
+                if (reading == null) continue;
+                read++;
+                if (!reading.understood()) {
+                    Institutions.Institution from = Institutions.from(rows.getString(1));
+                    unread.add(new Unread(from == null ? rows.getString(1) : from.name(), rows.getString(0), date));
+                }
+                facts.addAll(reading.facts());
+                if (date >= freshSince) fresh.addAll(reading.facts());
             }
         }
-        return new Result(read, entries, fresh, newest);
+        return new Result(read, facts, fresh, newest, unread);
     }
 }

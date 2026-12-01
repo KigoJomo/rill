@@ -61,6 +61,7 @@ final class CustomCategories {
         String clean = name.strip();
         if (clean.isEmpty()) return "Give it a name";
         if (clean.length() > 24) return "Keep it to 24 characters";
+        if (clean.startsWith("@")) return "Start with a letter or number";
         for (String existing : all(context)) {
             if (existing.equalsIgnoreCase(clean) && !existing.equals(renaming)) return "You already have " + existing;
         }

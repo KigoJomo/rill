@@ -17,7 +17,7 @@ final class Categories {
         "Airtime", "Shopping", "Household", "Clothing", "Health", "Personal care", "Education", "Family",
         "Giving", "Entertainment", "Subscriptions", "Travel", "Loans", "Betting", "Business", OTHER};
 
-    static final String[] KINDS = {"expense", "income", "transfer", "cash", "reversal", "investment"};
+    static final String[] KINDS = {"expense", "income", "transfer", "cash", "reversal", "investment", "withdrawal", "loan", "repayment"};
 
     /** Colours offered for a new category. */
     static final int[] SWATCHES = {0xffe8669c, 0xfff7a33b, 0xff36c2e3, 0xff8c6cf0, 0xff5b7bf5, 0xffff6b6b,
@@ -27,9 +27,9 @@ final class Categories {
     private static final String[][] RULES = {
         {"Loans", "fuliza|m-shwari|mshwari|kcb m-pesa|tala|branch international|zenka|okash|hustler fund|timiza|loan repayment"},
         {"Betting", "sportpesa|betika|odibets|mozzart|betway|1xbet|shabiki|betpawa|betlion"},
-        {"Subscriptions", "spotify|netflix|showmax|dstv|gotv|youtube|icloud|apple\\.com|google play|chatgpt|openai|microsoft|adobe|amazon prime|subscription"},
+        {"Subscriptions", "spotify|netflix|showmax|dstv|gotv|youtube|icloud|apple\\.com|google play|chatgpt|openai|anthropic|claude|microsoft|adobe|amazon prime|vercel|github|cloudflare|posthog|oracle|cursor|subscription"},
         {"Fuel", "fuel|petrol|diesel|shell|rubis|totalenergies|total energies|ola energy|vivo energy|astrol|gulf energy|hass petroleum"},
-        {"Groceries", "naivas|carrefour|quickmart|chandarana|cleanshelf|magunas|eastmatt|supermarket|grocer(?:y|ies)|greengrocer|mama mboga|butchery"},
+        {"Groceries", "naivas|carrefour|quick ?mart|chandarana|cleanshelf|magunas|eastmatt|supermarket|grocer(?:y|ies)|greengrocer|mama mboga|butchery"},
         {"Dining", "java house|artcaffe|kfc|pizza|chicken inn|galitos|restaurant|cafe|coffee|burger|glovo|uber eats|bolt food|dining|eatery|hotel and restaurant"},
         {"Transport", "uber|bolt|little cab|faras|matatu|parking|sgr|madaraka express|expressway|easy coach|modern coast|boda"},
         {"Rent", "rent|landlord|apartments|lettings|property management"},

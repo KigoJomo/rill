@@ -7,8 +7,8 @@ import java.util.List;
 public final class SmsSourceTest {
     private static final String RECEIPT = "UKQHB3P0AB Confirmed. Ksh518.00 paid to GLOVO KENYA. on 28/11/26 at 1:02 PM."
             + "New M-PESA balance is Ksh1,240.00. Transaction cost, Ksh0.00. Amount you can transact within the day is 499,482.00.";
-    private static final String BANK = "Bank to M-PESA transfer of KES 300.00 to ********0087 - FRANCIS JOMO KIGO successfully processed. "
-            + "Transaction Ref ID: 5971EZXZ8754. M-PESA Ref ID: UKNHB3AFRS.";
+    private static final String BANK = "Bank to M-PESA transfer of KES 300.00 to ********0123 - JANE WANJIRU DOE successfully processed. "
+            + "Transaction Ref ID: 1234ABCD5678. M-PESA Ref ID: UKZAB1CDEF.";
 
     public static void main(String[] args) {
         long now = 1_764_324_000_000L;
@@ -22,9 +22,15 @@ public final class SmsSourceTest {
         check(SmsSource.parse("+254712345678", RECEIPT, now).isEmpty(), "forged receipt from a number");
         check(SmsSource.parse("MPESA-PROMO", RECEIPT, now).isEmpty(), "lookalike sender");
 
-        // Bank alerts come from names and short codes, never from someone's phone number.
-        check(SmsSource.parse("I&M BANK", BANK, now).size() == 1, "bank by name");
-        check(SmsSource.parse("22966", BANK, now).size() == 1, "bank short code");
+        // Bank alerts are read only from each supported bank's own sender ID, never from a phone
+        // number or a look-alike name.
+        check(SmsSource.parse("IANDMBANK", BANK, now).size() == 1, "bank by its sender ID");
+        check(SmsSource.parse(" iandmbank ", BANK, now).size() == 1, "sender ID in any case");
+        check(SmsSource.parse("I&M BANK", BANK, now).isEmpty(), "look-alike bank name");
+        check(SmsSource.parse("22966", BANK, now).isEmpty(), "unknown short code");
+        check(SmsSource.read("SOMEBANK", BANK, now) == null, "unsupported sender is not read at all");
+        check(!SmsSource.read("IANDMBANK", "Dear Customer, our branches are closed tomorrow for the holiday.", now).facts().isEmpty() == false,
+                "a bank notice has no money in it");
         check(SmsSource.parse("+254 712 345 678", BANK, now).isEmpty(), "forged bank alert");
         check(SmsSource.parse("0712345678", BANK, now).isEmpty(), "forged bank alert, local format");
         check(SmsSource.isPersonalNumber("(071) 234-5678"), "number with punctuation");

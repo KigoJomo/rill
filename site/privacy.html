@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Privacy · Rill</title>
+<meta name="description" content="Rill keeps your data on your phone. No account, no server, no tracking.">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icon-180.png">
+<link rel="stylesheet" href="/legal.css">
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <a class="brand" href="/"><span class="mark grain"><svg viewBox="33 37 42 30"><path d="M33,46Q43.5,37.5 54,46T75,46M33,62Q43.5,53.5 54,62T75,62" fill="none" stroke="#fff" stroke-width="5.6" stroke-linecap="round"/></svg></span>Rill</a>
+    <nav><a href="/privacy" aria-current="page">Privacy</a><a href="/terms">Terms</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <h1>Privacy</h1>
+  <p class="date">Last updated 29 November 2026</p>
+
+  <div class="short grain"><b>The short version</b>Rill has no account and no server. Everything it records stays on your phone, and we never see it. The only thing it does online is check GitHub for its own updates.</div>
+
+  <h2>What Rill reads</h2>
+  <ul>
+    <li><strong>SMS.</strong> M-PESA receipts, and M-PESA alerts from the banks you turn on. From each one Rill keeps the amount, payee, date, fee and reference, then discards the message text. It ignores every other message.</li>
+    <li><strong>Notifications</strong>, only if you turn on notification access. Rill uses this as a backup to pick up the same receipts from your SMS app, and ignores every other notification.</li>
+    <li><strong>What you give it.</strong> Categories, cash entries, your fund member number, bank statements you import, and text you share to Rill.</li>
+  </ul>
+
+  <h2>Where it's kept</h2>
+  <p>In Rill's private storage on your phone, and nowhere else. It isn't included in Android or Google backups. Uninstalling Rill deletes all of it.</p>
+  <p>If you export a CSV, that file goes wherever you choose to save or send it.</p>
+
+  <h2>What leaves your phone</h2>
+  <ul>
+    <li><strong>Update checks.</strong> About twice a day Rill asks GitHub whether there's a new version, and downloads it if there is. GitHub sees your IP address, as with any download, but no personal or financial data is sent. You can turn automatic updates off in Settings. See <a href="https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement">GitHub's privacy statement</a>.</li>
+    <li><strong>Apps and links you open.</strong> When you tap to open M-PESA, your fund's app or a website, that app or site's own privacy policy applies.</li>
+  </ul>
+  <p>That's all. Rill has no analytics, ads, tracking or crash reporting, and we don't sell or share data. We don't have any to share.</p>
+
+  <h2>This website</h2>
+  <p>rill.kigo.ke uses no cookies and no analytics. It's hosted on Vercel, which keeps standard server logs, such as IP addresses, to run and protect the site. The download button sends you to GitHub.</p>
+
+  <h2>Your control</h2>
+  <ul>
+    <li>Turn off SMS, notification or popup access any time in Android settings.</li>
+    <li>Edit or delete any entry in the app, and export everything as CSV from Settings.</li>
+    <li>Uninstall Rill to erase everything it stored.</li>
+  </ul>
+  <p>Because we hold no data about you, there's nothing for us to hand over or delete on request.</p>
+
+  <h2>Changes</h2>
+  <p>If this changes, we'll update this page and the date above, and mention it in the release notes.</p>
+
+  <h2>Questions</h2>
+  <p>Open an issue on <a href="https://github.com/KigoJomo/rill/issues">GitHub</a>. Issues are public, so please don't include transaction details. The code is open too, so anyone can check what Rill does.</p>
+</main>
+
+<footer>
+  <div class="wrap"><a href="/">Rill</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="https://github.com/KigoJomo/rill">GitHub</a><span>Made in Nairobi</span></div>
+</footer>
+</body>
+</html>

@@ -9,6 +9,7 @@ public final class CaptureJob extends JobService {
         new Thread(() -> {
             Capture.ensure(getApplicationContext());
             Capture.sweepAndWait(getApplicationContext(), 60_000);
+            BudgetAlerts.check(getApplicationContext());
             jobFinished(params, false);
         }, "capture-sweep").start();
         return true;
