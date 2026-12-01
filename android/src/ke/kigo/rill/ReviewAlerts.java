@@ -27,6 +27,20 @@ final class ReviewAlerts {
                 || (entry.kind().equals("expense") && entry.category().equals("Uncategorized"));
     }
 
+    /** How long a bank's transfer gets to meet M-PESA's receipt for it before Rill asks who it was to. */
+    static final long PAIRING_GRACE_MS = 30 * 60_000L;
+
+    /**
+     * Waiting in the app to be tagged: everything a check-in asks about, plus money a bank sent to a
+     * phone or account that turned out not to be yours (no M-PESA receipt for it arrived on this phone).
+     * Those don't pop up, as the receipt usually follows within seconds; they wait quietly instead.
+     */
+    static boolean needsTag(Entry entry, long now) {
+        if (needsPrompt(entry)) return true;
+        return !Reconcile.isMpesaSide(entry.source()) && !entry.source().equals("Cash") && entry.kind().equals("transfer")
+                && entry.category().equals(Categories.UNCATEGORIZED) && entry.time() < now - PAIRING_GRACE_MS;
+    }
+
     private static NotificationManager manager(Context context) {
         NotificationManager notifications = context.getSystemService(NotificationManager.class);
         if (notifications == null || !notifications.areNotificationsEnabled()
@@ -66,6 +80,8 @@ final class ReviewAlerts {
 
     static String savedDetail(Context context, Entry entry) {
         long saving = SavingPlan.load(context).contribution(entry);
+        String budget = Budgets.afterPayment(context, entry);
+        if (budget != null) return budget + " · Tap to change";
         return (saving > 0 ? Money.format(saving) + " toward " + Accounts.current(context).name() + " · " : "") + "Tap to change";
     }
 
@@ -108,7 +124,8 @@ final class ReviewAlerts {
         Intent review = new Intent(context, MainActivity.class).setAction(ACTION_REVIEW)
                 .setData(uri(entry, "open"))
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                .putExtra(EXTRA_REFERENCE, entry.reference());
+                .putExtra(EXTRA_REFERENCE, entry.reference())
+                .putExtra(ReviewActions.EXTRA_SOURCE, entry.source());
         return PendingIntent.getActivity(context, 0, review,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
@@ -181,6 +198,7 @@ final class ReviewAlerts {
         Intent intent = new Intent(context, ReviewActions.class).setAction(ReviewActions.ACTION)
                 .setData(uri(entry, category))
                 .putExtra(ReviewActions.EXTRA_REFERENCE, entry.reference())
+                .putExtra(ReviewActions.EXTRA_SOURCE, entry.source())
                 .putExtra(ReviewActions.EXTRA_CATEGORY, category);
         PendingIntent pending = PendingIntent.getBroadcast(context, 0, intent,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
@@ -189,7 +207,7 @@ final class ReviewAlerts {
 
     private static Uri uri(Entry entry, String part) {
         return new Uri.Builder().scheme("rill").authority("review")
-                .appendPath(entry.reference()).appendPath(part).build();
+                .appendPath(entry.source()).appendPath(entry.reference()).appendPath(part).build();
     }
 
     static void dismiss(Context context, String reference) {

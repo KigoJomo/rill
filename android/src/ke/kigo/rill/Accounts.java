@@ -13,8 +13,8 @@ import java.util.Locale;
 
 /** Your banks and investment platforms. Stored on the phone, like everything else. */
 final class Accounts {
-    static final String[] DEFAULT_BANKS = {"Equity", "I&M", "SBM", "KCB"};
     static final String ETICA = "etica";
+    static final String ZIIDI = "ziidi";
 
     /**
      * Where saved money goes. The PayBill route needs a PayBill number and your member number; the
@@ -50,56 +50,66 @@ final class Accounts {
 
     // ---------------------------------------------------------------- banks
 
+    /**
+     * The banks Rill supports, in the order they're offered. Only these are read, so every alert
+     * from them is caught; they're also the choices for a cash entry or a statement import.
+     */
     static List<String> banks(Context context) {
-        String saved = prefs(context).getString("banks", null);
         List<String> result = new ArrayList<>();
-        if (saved == null) {
-            for (String bank : DEFAULT_BANKS) result.add(bank);
-            return result;
+        for (Institutions.Institution institution : Institutions.ALL) {
+            if (institution.type() == Institutions.Type.BANK) result.add(institution.name());
         }
-        try {
-            JSONArray list = new JSONArray(saved);
-            for (int i = 0; i < list.length(); i++) result.add(list.getString(i));
-        } catch (JSONException broken) {
-            for (String bank : DEFAULT_BANKS) result.add(bank);
+        // Banks you added yourself before Rill read only supported ones: still there for typing in a
+        // payment or importing a statement, though their SMS aren't read.
+        String saved = prefs(context).getString("banks", null);
+        if (saved != null) {
+            try {
+                JSONArray list = new JSONArray(saved);
+                for (int i = 0; i < list.length(); i++) {
+                    String bank = list.getString(i);
+                    boolean known = false;
+                    for (String name : result) known |= name.equalsIgnoreCase(bank);
+                    if (!known) result.add(bank);
+                }
+            } catch (JSONException broken) {
+                // Only the supported banks, then.
+            }
         }
         return result;
     }
 
-    static void setBanks(Context context, List<String> banks) {
-        prefs(context).edit().putString("banks", new JSONArray(banks).toString()).apply();
-    }
-
-    /** Why a bank name can't be used, or null. */
-    static String bankProblem(Context context, String name) {
-        String clean = name.strip();
-        if (clean.isEmpty()) return "Type the bank’s name";
-        if (clean.length() > 24) return "Keep it to 24 characters";
-        if (clean.equalsIgnoreCase("M-PESA") || clean.equalsIgnoreCase("Cash")) return "That one’s already there";
-        for (String bank : banks(context)) if (bank.equalsIgnoreCase(clean)) return "You already have " + bank;
-        return null;
-    }
-
     // ---------------------------------------------------------------- investment platforms
 
+    /**
+     * The supported investment platforms: Etica, paid by PayBill (or bank), and Ziidi, M-PESA's own
+     * fund, invested from the M-PESA app. Your member number and bank route for each are kept.
+     */
     static List<Platform> platforms(Context context) {
-        SharedPreferences prefs = prefs(context);
-        String saved = prefs.getString("platforms", null);
-        List<Platform> result = new ArrayList<>();
-        if (saved != null) {
+        List<Platform> saved = new ArrayList<>();
+        String stored = prefs(context).getString("platforms", null);
+        if (stored != null) {
             try {
-                JSONArray list = new JSONArray(saved);
-                for (int i = 0; i < list.length(); i++) result.add(Platform.of(list.getJSONObject(i)));
+                JSONArray list = new JSONArray(stored);
+                for (int i = 0; i < list.length(); i++) saved.add(Platform.of(list.getJSONObject(i)));
             } catch (JSONException broken) {
-                result.clear();
+                saved.clear();
             }
         }
-        if (result.isEmpty()) {
-            // Etica comes set up, carrying over the member number saved before platforms existed.
-            String member = context.getSharedPreferences(SavingPlan.PREFS, Context.MODE_PRIVATE).getString("member", "");
-            result.add(new Platform(ETICA, "Etica", "4096483", member, "", "", "", "com.eticacap.clients",
-                    "https://clients.eticacap.com/"));
+        // Etica carries over the member number saved before platforms existed.
+        String member = context.getSharedPreferences(SavingPlan.PREFS, Context.MODE_PRIVATE).getString("member", "");
+        Platform etica = new Platform(ETICA, "Etica", "4096483", member, "", "", "", "com.eticacap.clients", "https://clients.eticacap.com/");
+        Platform ziidi = new Platform(ZIIDI, "Ziidi", "", "", "", "", "", "com.safaricom.mpesa.lifestyle", "");
+        for (Platform platform : saved) {
+            if (platform.id().equals(ETICA)) {
+                etica = new Platform(ETICA, "Etica", "4096483", platform.member(), platform.bank(), platform.accountName(),
+                        platform.accountNumber(), etica.app(), etica.site());
+            } else if (platform.id().equals(ZIIDI)) {
+                ziidi = new Platform(ZIIDI, "Ziidi", "", platform.member(), "", "", "", ziidi.app(), "");
+            }
         }
+        List<Platform> result = new ArrayList<>();
+        result.add(etica);
+        result.add(ziidi);
         return result;
     }
 
@@ -133,18 +143,6 @@ final class Accounts {
         }
         if (!replaced) all.add(platform);
         savePlatforms(context, all);
-    }
-
-    static void remove(Context context, String id) {
-        List<Platform> all = platforms(context);
-        all.removeIf(platform -> platform.id().equals(id));
-        if (all.isEmpty()) return;
-        savePlatforms(context, all);
-        if (current(context).id().equals(id)) setCurrent(context, all.get(0).id());
-    }
-
-    static String newId(String name) {
-        return name.strip().toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", "-") + "-" + Long.toString(System.currentTimeMillis(), 36);
     }
 
     /** Member numbers of all platforms, used to spot payments into them among M-PESA receipts. */

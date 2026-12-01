@@ -10,13 +10,16 @@ public final class ReviewActions extends BroadcastReceiver {
     static final String ACTION = "ke.kigo.rill.REVIEW_ACTION";
     static final String EXTRA_REFERENCE = "reference";
     static final String EXTRA_CATEGORY = "category";
+    /** Which account the payment is in; M-PESA when absent, as before banks were read. */
+    static final String EXTRA_SOURCE = "source";
     static final String TRANSFER = "transfer";
 
     @Override public void onReceive(Context context, Intent intent) {
         String reference = intent.getStringExtra(EXTRA_REFERENCE);
         String choice = intent.getStringExtra(EXTRA_CATEGORY);
+        String source = intent.getStringExtra(EXTRA_SOURCE);
         if (reference == null || choice == null) return;
-        Entry saved = apply(context, reference, choice);
+        Entry saved = apply(context, source == null ? "M-PESA" : source, reference, choice);
         if (saved == null) {
             ReviewAlerts.dismiss(context, reference);
             return;
@@ -25,9 +28,9 @@ public final class ReviewActions extends BroadcastReceiver {
     }
 
     /** Saves the choice. Returns the updated entry, or null if the payment no longer needs it. */
-    static Entry apply(Context context, String reference, String choice) {
+    static Entry apply(Context context, String source, String reference, String choice) {
         Ledger ledger = Ledger.open(context);
-        Entry entry = ledger.find("M-PESA", reference);
+        Entry entry = ledger.find(source, reference);
         boolean transfer = TRANSFER.equals(choice);
         if (entry == null || !ReviewAlerts.needsPrompt(entry)
                 || (!transfer && !CustomCategories.exists(context, choice))) {
@@ -45,6 +48,8 @@ public final class ReviewActions extends BroadcastReceiver {
     static String message(Context context, Entry saved) {
         if (saved.kind().equals("transfer")) return "Kept as a transfer";
         long saving = SavingPlan.load(context).contribution(saved);
-        return "Saved as " + saved.category() + (saving > 0 ? " · " + Money.format(saving) + " to " + Accounts.current(context).name() : "");
+        String budget = Budgets.afterPayment(context, saved);
+        return "Saved as " + saved.category() + (budget != null ? " · " + budget
+                : saving > 0 ? " · " + Money.format(saving) + " to " + Accounts.current(context).name() : "");
     }
 }

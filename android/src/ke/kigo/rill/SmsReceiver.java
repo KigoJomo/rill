@@ -20,7 +20,7 @@ public final class SmsReceiver extends BroadcastReceiver {
         long arrived = System.currentTimeMillis();
         Context app = context.getApplicationContext();
         PendingResult pending = goAsync();
-        List<Entry> entries = new ArrayList<>();
+        List<Fact> entries = new ArrayList<>();
         try {
             SmsMessage[] parts = Telephony.Sms.Intents.getMessagesFromIntent(intent);
             List<String> addresses = new ArrayList<>();
@@ -33,7 +33,7 @@ public final class SmsReceiver extends BroadcastReceiver {
                 }
             }
             for (SmsSource.Message message : SmsSource.join(addresses, bodies)) {
-                entries.addAll(SmsSource.parse(message.address(), message.body(), arrived));
+                entries.addAll(SmsSource.facts(message.address(), message.body(), arrived));
             }
         } catch (RuntimeException malformed) {
             // A broken PDU: the inbox sweep reads the message once the SMS app has stored it.

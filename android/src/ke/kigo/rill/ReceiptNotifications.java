@@ -70,8 +70,8 @@ public final class ReceiptNotifications extends NotificationListenerService {
                     || (notification.flags & Notification.FLAG_GROUP_SUMMARY) != 0) {
                 return;
             }
-            List<Entry> entries = new ArrayList<>();
-            List<Entry> askable = new ArrayList<>();
+            List<Fact> entries = new ArrayList<>();
+            List<Fact> askable = new ArrayList<>();
             extract(notification, posted.getPostTime(), System.currentTimeMillis(), entries, askable);
             if (entries.isEmpty()) return;
             Capture.live(this, entries, askable, null);
@@ -90,7 +90,7 @@ public final class ReceiptNotifications extends NotificationListenerService {
         return packageName.equals(smsPackage) || (smsPackage == null && MESSAGING.contains(packageName));
     }
 
-    private static void extract(Notification notification, long postTime, long now, List<Entry> entries, List<Entry> askable) {
+    private static void extract(Notification notification, long postTime, long now, List<Fact> entries, List<Fact> askable) {
         Bundle extras = notification.extras;
         Parcelable[] messages = extras.getParcelableArray(Notification.EXTRA_MESSAGES, Parcelable.class);
         long when = notification.when > 0 ? notification.when : postTime;
@@ -100,27 +100,28 @@ public final class ReceiptNotifications extends NotificationListenerService {
                     Notification.MessagingStyle.Message.getMessagesFromBundleArray(messages)) {
                 if (message.getText() == null || !within(message.getTimestamp(), now, CAPTURE_WINDOW_MS)) continue;
                 String sender = sender(message.getSenderPerson());
-                add(SmsSource.parse(sender, message.getText().toString(), message.getTimestamp()),
+                add(SmsSource.facts(sender, message.getText().toString(), message.getTimestamp()),
                         within(message.getTimestamp(), now, Capture.ASK_WINDOW_MS), entries, askable);
             }
         } else if (within(when, now, CAPTURE_WINDOW_MS)) {
             boolean ask = within(when, now, Capture.ASK_WINDOW_MS);
             // In AOSP Messaging the regular text is the latest SMS; expanded text can include history.
             CharSequence latest = extras.getCharSequence(Notification.EXTRA_TEXT);
-            String sender = SmsSource.isMpesa(title) ? "MPESA" : "";
-            if (latest != null) add(SmsSource.parse(sender, latest.toString(), when), ask, entries, askable);
+            // Without a message list the title is the sender's name: M-PESA, or a supported bank's ID.
+            String sender = SmsSource.isMpesa(title) ? "MPESA" : title != null && Institutions.from(title.toString()) != null ? title.toString() : "";
+            if (latest != null) add(SmsSource.facts(sender, latest.toString(), when), ask, entries, askable);
             CharSequence expanded = extras.getCharSequence(Notification.EXTRA_BIG_TEXT);
             if (entries.isEmpty() && expanded != null && !sender.isEmpty()) {
-                for (Entry entry : SmsSource.parse(sender, expanded.toString(), when)) {
-                    if (within(entry.time(), now, CAPTURE_WINDOW_MS)) {
-                        add(List.of(entry), ask && within(entry.time(), now, Capture.ASK_WINDOW_MS), entries, askable);
+                for (Fact fact : SmsSource.facts(sender, expanded.toString(), when)) {
+                    if (within(fact.time(), now, CAPTURE_WINDOW_MS)) {
+                        add(List.of(fact), ask && within(fact.time(), now, Capture.ASK_WINDOW_MS), entries, askable);
                     }
                 }
             }
         }
     }
 
-    private static void add(List<Entry> parsed, boolean ask, List<Entry> entries, List<Entry> askable) {
+    private static void add(List<Fact> parsed, boolean ask, List<Fact> entries, List<Fact> askable) {
         entries.addAll(parsed);
         if (ask) askable.addAll(parsed);
     }
@@ -130,7 +131,10 @@ public final class ReceiptNotifications extends NotificationListenerService {
         if (isMpesaSender(person)) return "MPESA";
         String uri = person == null ? null : person.getUri();
         int colon = uri == null ? -1 : uri.indexOf(':');
-        return colon > 0 ? Uri.decode(uri.substring(colon + 1)) : "";
+        if (colon > 0) return Uri.decode(uri.substring(colon + 1));
+        // No address shared: a supported bank's sender ID shown as the name is the next best thing.
+        CharSequence name = person == null ? null : person.getName();
+        return name != null && Institutions.from(name.toString()) != null ? name.toString() : "";
     }
 
     /** A contact named after M-PESA's sender is still a person: the address decides when there is one. */

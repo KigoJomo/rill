@@ -49,7 +49,7 @@ public final class RillWidget extends AppWidgetProvider {
         int toTag = 0;
         for (Entry entry : entries) {
             if (entry.time() >= monthStart && entry.kind().equals("expense")) spent += entry.cents();
-            if (!reviewed.contains(entry.source() + ":" + entry.reference()) && ReviewAlerts.needsPrompt(entry)) toTag++;
+            if (!reviewed.contains(entry.source() + ":" + entry.reference()) && ReviewAlerts.needsTag(entry, System.currentTimeMillis())) toTag++;
         }
         SavingPlan plan = SavingPlan.load(context);
         long pending = plan.active() ? plan.pending(entries, ledger.funding()) : 0;
@@ -57,8 +57,21 @@ public final class RillWidget extends AppWidgetProvider {
 
         RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget);
         views.setTextViewText(R.id.widget_spent, Money.format(spent - spent % 100));
-        views.setTextViewText(R.id.widget_label, "Spent in " + LocalDate.now(NAIROBI).getMonth()
-                .getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.ENGLISH));
+        String label = "Spent in " + LocalDate.now(NAIROBI).getMonth()
+                .getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.ENGLISH);
+        if (Budgets.on(context)) {
+            // With a budget, what's left matters more than the month's spending.
+            Budget.Period period = Budgets.cycle(context).at(Budgets.today());
+            Budget.Plan budget = Budgets.plan(context, period);
+            Budget.Overview look = Budget.overview(budget, Budget.actuals(entries, Budgets.deposits(ledger), period, NAIROBI),
+                    period, Budgets.today());
+            if (look.planned() > 0) {
+                views.setTextViewText(R.id.widget_spent, Money.format(Math.abs(look.left()) - Math.abs(look.left()) % 100));
+                label = look.left() >= 0 ? "Left to spend · " + look.daysLeft() + (look.daysLeft() == 1 ? " day" : " days")
+                        : "Over budget";
+            }
+        }
+        views.setTextViewText(R.id.widget_label, label);
         views.setViewVisibility(R.id.widget_tag, toTag > 0 ? View.VISIBLE : View.GONE);
         views.setTextViewText(R.id.widget_tag, toTag + " to tag");
         boolean investable = plan.active() && pending >= SavingPlan.ETICA_MINIMUM * 100L;
