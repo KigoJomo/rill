@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Rill · Your money, logged by itself</title>
-<meta name="description" content="Rill is a free Android app that logs your spending on its own from M-PESA, your bank and your money market fund, keeps you to a budget, and sets a little aside every time you pay.">
+<title>Rill · Know where your money goes</title>
+<meta name="description" content="Rill is a free Android app that reads your M-PESA and bank payment texts, sorts your spending with one tap, and shows what's left to spend. No account, and it never moves your money.">
 <meta name="theme-color" content="#000000">
 <meta property="og:title" content="Rill">
-<meta property="og:description" content="Your money, logged by itself, from M-PESA, your bank and your money market fund. A budget that keeps up. A little saved every time you pay.">
+<meta property="og:description" content="Know where your money goes. Rill reads your M-PESA and bank payment texts and sorts your spending for you. Free, no account, never moves your money.">
 <meta property="og:image" content="https://rill.kigo.ke/og.jpg">
 <meta property="og:type" content="website">
 <meta name="twitter:card" content="summary_large_image">
@@ -304,8 +304,8 @@ h1 em { white-space: nowrap; font-style: normal; padding-bottom: .14em; margin-b
 .duo .front { right: 2%; bottom: 0; transform: rotate(5deg); }
 .widget { position: absolute; left: 50%; top: 48%; z-index: 3; width: min(190px, 40vw); margin-left: -110px; border-radius: 28px; box-shadow: 0 30px 60px rgba(0,0,0,.6), 0 0 0 1px rgba(255,255,255,.14); animation: bob 7s ease-in-out infinite; }
 .banks { display: flex; flex-wrap: wrap; gap: 8px; }
-.copy .label { margin: 28px 0 12px; font-size: 13px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
-.copy .also { margin-top: 14px; font-size: 14px; color: var(--muted); }
+.copy .label, .story-head .label { margin: 28px 0 12px; font-size: 13px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.copy .also, .story-head .also { margin-top: 14px; font-size: 14px; color: var(--muted); }
 .banks span { padding: 8px 14px; border-radius: 999px; font-size: 14px; font-weight: 600; color: var(--soft); box-shadow: inset 0 0 0 1px rgba(255,255,255,.14); }
 
 /* ---------- privacy ---------- */
@@ -332,6 +332,11 @@ h1 em { white-space: nowrap; font-style: normal; padding-bottom: .14em; margin-b
 .timeline li::before { content: counter(s); width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 15px; background: #000; box-shadow: inset 0 0 0 2px #2a2a2d; }
 .timeline b { display: block; font-size: 20px; font-weight: 600; letter-spacing: -.015em; margin: 6px 0; }
 .timeline span { color: var(--muted); font-size: 16px; }
+.install .ver { margin-top: 14px; color: var(--muted); font-size: 14px; }
+.faq { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 28px; margin: 24px 0 0; padding-top: 32px; border-top: 1px solid var(--line); }
+.faq dt { color: #fff; font-weight: 600; font-size: 17px; margin-bottom: 6px; }
+.faq dd { margin: 0; color: var(--muted); font-size: 15px; }
+.faq a { color: var(--soft); text-decoration: underline; text-underline-offset: 3px; }
 @media (max-width: 900px) { .install { padding: 80px 0 60px; } .install .wrap { grid-template-columns: 1fr; gap: 48px; } }
 
 footer { border-top: 1px solid var(--line); padding: 30px 0 44px; color: var(--muted); font-size: 14px; }
@@ -361,21 +366,21 @@ footer nav { display: flex; flex-wrap: wrap; gap: 6px 20px; }
     <nav class="links" aria-label="Sections">
       <span class="drop" aria-hidden="true"></span>
       <a href="#story">How it works</a>
-      <a href="#analytics">Analytics</a>
+      <a href="#spending">Spending</a>
       <a href="#budget">Budget</a>
-      <a href="#savings">Savings</a>
       <a href="#privacy">Privacy</a>
+      <a href="#savings">Savings</a>
       <a href="#install">Install</a>
     </nav>
-    <a class="btn primary get dl" href="/download" aria-label="Download Rill" title="Download Rill"><svg class="arrow" aria-hidden="true"><use href="#down"/></svg></a>
+    <a class="btn primary get dl" href="/download" aria-label="Download Rill for Android" title="Download Rill for Android"><svg class="arrow" aria-hidden="true"><use href="#down"/></svg></a>
     <button class="menu" aria-label="Open menu" aria-expanded="false" aria-controls="sheet"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path class="l1" d="M4 9c2.7-2 5.3-2 8 0s5.3 2 8 0"/><path class="l2" d="M4 16c2.7-2 5.3-2 8 0s5.3 2 8 0"/></svg></button>
   </div>
   <div class="sheet glass" id="sheet">
     <a href="#story">How it works <span>01</span></a>
-    <a href="#analytics">Analytics <span>02</span></a>
+    <a href="#spending">Spending <span>02</span></a>
     <a href="#budget">Budget <span>03</span></a>
-    <a href="#savings">Savings <span>04</span></a>
-    <a href="#privacy">Privacy <span>05</span></a>
+    <a href="#privacy">Privacy <span>04</span></a>
+    <a href="#savings">Savings <span>05</span></a>
     <a href="#install">Install <span>06</span></a>
   </div>
 </header>
@@ -392,20 +397,20 @@ footer nav { display: flex; flex-wrap: wrap; gap: 6px 20px; }
     </div>
     <div class="wrap">
       <div>
-        <h1><span class="w" style="animation-delay:.08s">Your</span> <span class="w" style="animation-delay:.14s">money,</span><br><em class="w" style="animation-delay:.24s">logged by itself.</em></h1>
-        <p class="lead fade" style="animation-delay:.2s">Pay however you pay: M-PESA, your bank card, a transfer. Rill reads the message from every supported platform, asks what it was for with one tap, keeps you to your budget, and drips a little into your money market fund every time you pay.</p>
+        <h1><span class="w" style="animation-delay:.08s">Know</span> <span class="w" style="animation-delay:.14s">where</span><br><em class="w" style="animation-delay:.24s">your money goes.</em></h1>
+        <p class="lead fade" style="animation-delay:.2s">Rill reads the payment texts from M-PESA and banks like Equity, I&amp;M and SBM. One tap says what each payment was for, and Rill shows where your money went and what's left to spend. Nothing to type.</p>
         <div class="cta fade" style="animation-delay:.42s">
-          <a class="btn primary dl" href="/download"><svg class="arrow"><use href="#down"/></svg><span>Download It</span></a>
+          <a class="btn primary dl" href="/download"><svg class="arrow"><use href="#down"/></svg><span>Download for Android</span></a>
           <a class="btn ghost" href="#story">See how it works</a>
         </div>
         <div class="meta fade" style="animation-delay:.5s">
-          <span><svg><use href="#tick"/></svg><span class="dl-meta">Latest release</span></span>
-          <span><svg><use href="#tick"/></svg>Updates itself</span>
-          <span><svg><use href="#tick"/></svg>Open source</span>
+          <span><svg><use href="#tick"/></svg>Free</span>
+          <span><svg><use href="#tick"/></svg>No account</span>
+          <span><svg><use href="#tick"/></svg>Never moves your money</span>
         </div>
       </div>
       <div class="stage fade" style="animation-delay:.2s">
-        <div class="phone play" id="demo" role="img" aria-label="An example payment. A phone home screen. An M-PESA prompt asks for a PIN to pay KSh 650 to Mama Njeri Kiosk. The M-PESA receipt arrives, Rill asks what it was for, it's tagged Groceries, and Rill confirms KSh 50 set aside for Etica, KSh 340 of 500.">
+        <div class="phone play" id="demo" role="img" aria-label="An example payment. A phone home screen. An M-PESA prompt asks for a PIN to pay KSh 650 to Mama Njeri Kiosk. The M-PESA receipt arrives, Rill asks what it was for, it's saved as Groceries, and Rill adds KSh 50 to the savings total it keeps for you, KSh 340 of 500.">
           <div class="screen os" aria-hidden="true">
             <div class="wall"></div>
             <span class="cam"></span>
@@ -437,11 +442,11 @@ footer nav { display: flex; flex-wrap: wrap; gap: 6px 20px; }
             <div class="sms"><span class="ic"><svg viewBox="0 0 24 24" fill="#fff"><path d="M4 5h16v11H9l-5 4z"/></svg></span><div><b>MPESA</b> <small>&middot; now</small><p>TKT4X9QZ2M Confirmed. Ksh650.00 paid to MAMA NJERI KIOSK on 29/11/26 at 2:32 PM. New M-PESA balance is Ksh4,210.50.</p></div></div>
             <div class="card ask">
               <div class="top"><span class="logo grain"><svg viewBox="33 37 42 30"><path d="M33,46Q43.5,37.5 54,46T75,46M33,62Q43.5,53.5 54,62T75,62" fill="none" stroke="#fff" stroke-width="5.6" stroke-linecap="round"/></svg></span><div><div class="t"><span class="asking">KSh 650 &middot; Mama Njeri Kiosk</span><span class="done">&#10003;&nbsp; Saved as Groceries</span></div><div class="d done">KSh 650 &middot; Mama Njeri Kiosk</div></div></div>
-              <div class="q">What was it for? Tag it to put KSh 50 toward Etica.</div>
+              <div class="q">What was it for? One tap and it's sorted.</div>
               <div class="chips"><span style="--c:#e8669c">Groceries<b class="tap"></b></span><span style="--c:#f7a33b">Dining</span><span style="--c:#d6a46b">Household</span><span>Transfer</span></div>
             </div>
             <div class="card batch">
-              <div class="top"><span class="plus">+</span><div><div class="t">KSh 50 set aside for Etica</div><div class="d"><span id="batched">KSh 290</span> of 500</div></div></div>
+              <div class="top"><span class="plus">+</span><div><div class="t">KSh 50 added to your savings total</div><div class="d"><span id="batched">KSh 290</span> of 500</div></div></div>
               <div class="bar2"><i></i></div>
             </div>
           </div>
@@ -460,6 +465,9 @@ footer nav { display: flex; flex-wrap: wrap; gap: 6px 20px; }
       <div class="story-head rv">
         <span class="kicker"><i></i>How it works</span>
         <h2>Three seconds a payment. Nothing to type.</h2>
+        <p class="label">Reads payment texts from</p>
+        <div class="banks"><span>M-PESA</span><span>Fuliza</span><span>M-Shwari</span><span>Ziidi</span><span>Equity</span><span>I&amp;M</span><span>SBM</span><span>Etica</span></div>
+        <p class="also">Add cash yourself, or bring in a bank statement (CSV). Full KCB support is coming.</p>
       </div>
       <div class="story-grid">
         <div class="steps">
@@ -467,26 +475,26 @@ footer nav { display: flex; flex-wrap: wrap; gap: 6px 20px; }
           <div class="step" data-shot="0" data-g="#1a4cb4">
             <div class="n">01</div>
             <h3>Pay the way you always do.</h3>
-            <p>M-PESA, your bank card, PesaLink, a deposit to your money market fund. The moment the message lands, Rill reads the <b>amount, payee and fee</b>, and throws the message text away.</p>
+            <p>With M-PESA, your bank card or a transfer. When the confirmation text arrives, Rill notes the <b>amount, who you paid and the fee</b>, and throws the message away.</p>
             <img class="inline" src="/shots/home.webp?v=0.8.2" width="540" height="1170" loading="lazy" alt="">
           </div>
           <div class="step" data-shot="1" data-g="#36c2e3">
             <div class="n">02</div>
-            <h3>One tap to say what it was.</h3>
-            <p>A small card slides up over whatever app you're in. Tap <b>Transport</b> and you're done. Shops it already knows are filled in without asking.</p>
+            <h3>One tap to say what it was for.</h3>
+            <p>A small card pops up over whatever app you're in. Tap <b>Transport</b> and you're done. Shops it already knows are filled in for you.</p>
             <img class="inline wide" src="/shots/check-in.webp?v=0.8.2" width="1080" height="580" loading="lazy" alt="">
           </div>
           <div class="step" data-shot="2" data-g="#f7a33b">
             <div class="n">03</div>
-            <h3>Catch up on a busy week in a minute.</h3>
-            <p>Missed a few? <b>Tag now</b> walks through them one by one. Tap a category and the next one opens, with Undo for the last.</p>
+            <h3>Missed a few? Catch up in a minute.</h3>
+            <p>Rill walks you through them <b>one by one</b>. Tap what each was for and the next one opens.</p>
             <img class="inline" src="/shots/tag.webp?v=0.8.2" width="540" height="1170" loading="lazy" alt="">
           </div>
           <div class="step" data-shot="3" data-g="#4fd18b">
             <div class="n">04</div>
-            <h3>Watch the savings add up.</h3>
-            <p>Every payment sets a little aside. When the batch is ready, Rill hands you the <b>PayBill, member number and amount</b> to invest it.</p>
-            <img class="inline" src="/shots/savings.webp?v=0.8.2" width="540" height="1170" loading="lazy" alt="">
+            <h3>See where it all went.</h3>
+            <p>Money in, money out, and how much went on <b>food, transport and bills</b>, this month and the last six.</p>
+            <img class="inline" src="/shots/analytics.webp?v=0.8.2" width="540" height="1170" loading="lazy" alt="">
           </div>
         </div>
         <div class="sticky" id="sticky" aria-hidden="true">
@@ -496,7 +504,7 @@ footer nav { display: flex; flex-wrap: wrap; gap: 6px 20px; }
               <img class="on" src="/shots/home.webp?v=0.8.2" width="540" height="1170" alt="">
               <img src="/shots/home.webp?v=0.8.2" width="540" height="1170" alt="">
               <img src="/shots/tag.webp?v=0.8.2" width="540" height="1170" alt="">
-              <img src="/shots/savings.webp?v=0.8.2" width="540" height="1170" alt="">
+              <img src="/shots/analytics.webp?v=0.8.2" width="540" height="1170" alt="">
             </div>
             <div class="pop"><img src="/shots/check-in.webp?v=0.8.2" width="1080" height="580" alt=""></div>
           </div>
@@ -505,16 +513,15 @@ footer nav { display: flex; flex-wrap: wrap; gap: 6px 20px; }
     </div>
   </section>
 
-  <section class="show" id="analytics">
+  <section class="show" id="spending">
     <div class="wrap">
       <div class="copy rv">
-        <span class="kicker" style="--c:#e8669c"><i></i>Analytics</span>
+        <span class="kicker" style="--c:#e8669c"><i></i>Spending</span>
         <h2>See where it comes from. And where it goes.</h2>
-        <p class="lead">Cash flow for the month, six months side by side, and every category against last month. Money moved between your own accounts never counts as spending, and a payment two platforms both tell you about counts once.</p>
+        <p class="lead">Money in and money out for the month, split into groceries, transport, bills and more, next to the months before. Moving money between your own accounts isn't spending, so Rill doesn't count it, and a payment two of your accounts both text you about counts once.</p>
         <ul class="facts">
-          <li><b>22</b>categories made for Kenyan spending, plus your own</li>
-          <li><b>8</b>supported platforms, every kind of message they send read in full</li>
-          <li><b>1 tap</b>on any slice or payee filters the list</li>
+          <li><b>22</b>ready-made categories for Kenyan life, like Matatu, Rent and Airtime. Add your own</li>
+                    <li><b>1 tap</b>on any part of the chart shows the payments behind it</li>
         </ul>
       </div>
       <div class="visual rv" style="--d:.15s">
@@ -541,59 +548,13 @@ footer nav { display: flex; flex-wrap: wrap; gap: 6px 20px; }
       </div>
       <div class="copy rv" style="--d:.15s">
         <span class="kicker" style="--c:#3fd0b6"><i></i>Budget</span>
-        <h2>Give every shilling a job.</h2>
-        <p class="lead">Say what's coming in, put savings first, and share out the rest. Rill fills in a first plan from what you usually spend, then tells you what's left and what a day can take, as the month goes.</p>
+        <h2>Know what's left to spend.</h2>
+        <p class="lead">Tell Rill what's coming in. It suggests a budget from what you usually spend, then shows what's left after every payment, and about how much you can spend a day.</p>
         <ul class="facts">
-          <li><b>Any</b>period: the calendar month, from payday, every week or your own dates</li>
-          <li><b>Live</b>after every payment: what's left in that category</li>
-          <li><b>Rent</b>paid on the 1st isn't overspending. Bills count as paid</li>
+          <li><b>Any</b>start: the 1st, your payday, every week or your own dates</li>
+          <li><b>Widget</b>on your home screen shows what's left without opening the app</li>
+          <li><b>Rent</b>paid on the 1st isn't overspending. Bills already paid are set aside</li>
         </ul>
-      </div>
-    </div>
-  </section>
-
-  <section class="show" id="savings">
-    <div class="wrap">
-      <div class="copy rv">
-        <span class="kicker" style="--c:#4fd18b"><i></i>Savings</span>
-        <h2>Every payment drips into savings.</h2>
-        <p class="lead">Pick a percentage, a fixed amount or a round-up, with a cap. Rill keeps count, nudges you every few days, and spots the deposit when Etica or Ziidi confirms it.</p>
-        <ul class="facts">
-          <li><b>Etica</b>or Ziidi, built in. Deposits and withdrawals read from their own messages</li>
-          <li><b>2 ways</b>to invest in Etica: M-PESA PayBill or a bank transfer</li>
-          <li><b>KSh 0</b>moved by Rill. You approve every deposit with your PIN</li>
-        </ul>
-      </div>
-      <div class="visual rv" style="--d:.15s">
-        <div class="drip" id="drip">
-          <div class="jar grain">
-            <small>Ready for Etica</small>
-            <div class="big"><sup>KSh</sup><span id="saved">0</span></div>
-            <div class="track2"><i id="fill"></i></div>
-            <div class="state"><span>10% of each payment, up to KSh 50</span><span class="ready">✓ Batch ready</span></div>
-          </div>
-          <div id="rows"></div>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <section class="show flip">
-    <div class="wrap">
-      <div class="visual rv">
-        <div class="duo">
-          <div class="phone back"><div class="screen"><img src="/shots/analytics.webp?v=0.8.2" width="540" height="1170" loading="lazy" alt="Analytics screen with December cash flow, filters for M-PESA, SBM and Equity, and the last six months"></div></div>
-          <div class="phone front"><div class="screen"><img src="/shots/settings.webp?v=0.8.2" width="540" height="1170" loading="lazy" alt="Settings, grouped into short sections"></div></div>
-          <img class="widget" src="/shots/widget.webp?v=0.8.2" width="380" height="320" loading="lazy" alt="Rill's home-screen widget: spent this month, payments to tag and money ready for Etica">
-        </div>
-      </div>
-      <div class="copy rv" style="--d:.15s">
-        <span class="kicker" style="--c:#c79bff"><i></i>Everything else</span>
-        <h2>The month at a glance, right on your home screen.</h2>
-        <p class="lead">The widget shows what's left to spend, payments waiting for a tag and what's ready to invest. Card purchases, loans and transfers between your own accounts are read too, and Rill keeps itself up to date.</p>
-        <p class="label">Supported platforms</p>
-        <div class="banks"><span>M-PESA</span><span>Fuliza</span><span>M-Shwari</span><span>Ziidi</span><span>I&amp;M</span><span>SBM</span><span>Equity</span><span>Etica</span></div>
-        <p class="also">Plus cash and CSV statements, typed or imported. KCB transfers to M-PESA are read today; full KCB support is coming.</p>
       </div>
     </div>
   </section>
@@ -604,10 +565,36 @@ footer nav { display: flex; flex-wrap: wrap; gap: 6px 20px; }
         <span class="kicker" style="color:rgba(255,255,255,.85);--c:#fff"><i></i>Privacy</span>
         <h2>No account. No server. <span>Your money stays your business.</span></h2>
         <div class="cols">
-          <div><b>On your phone</b>Everything lives in the app. The only thing it fetches online is its own updates.</div>
-          <div><b>Text discarded</b>It keeps the amount, payee, date and fee from each message, nothing more.</div>
-          <div><b>Money messages only</b>Rill reads the supported platforms by their official sender names. Nothing else in your inbox.</div>
-          <div><b>Yours to take</b>Export everything as CSV, any time. The code is open for anyone to check.</div>
+          <div><b>Money texts only</b>Rill reads payment texts from M-PESA and the banks above, by their official names. Your other messages are never opened.</div>
+          <div><b>On your phone</b>It keeps the amount, who you paid, the date and the fee, then throws the text away. It only goes online to check for updates.</div>
+          <div><b>Never moves money</b>No loans, no payments, no PIN. Rill can read your payment texts, and that's all.</div>
+          <div><b>Yours to take</b>Export everything to a spreadsheet any time. The code is public for anyone to check.</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="show" id="savings">
+    <div class="wrap">
+      <div class="copy rv">
+        <span class="kicker" style="--c:#4fd18b"><i></i>Savings</span>
+        <h2>Save a little every time you spend.</h2>
+        <p class="lead">If you like, pick an amount for each payment: 10%, a fixed amount, or a round-up. Rill keeps a running total. When it adds up, it shows you how to put it into Etica or Ziidi yourself, and spots the deposit when it lands.</p>
+        <ul class="facts">
+          <li><b>KSh 0</b>moved by Rill. You send every deposit yourself, with your own PIN</li>
+          <li><b>Etica</b>and Ziidi are money market funds: savings that earn interest. Pay in by M-PESA or bank</li>
+          <li><b>Optional</b>Don't invest? Skip it. Everything else works the same</li>
+        </ul>
+      </div>
+      <div class="visual rv" style="--d:.15s">
+        <div class="drip" id="drip">
+          <div class="jar grain">
+            <small>Your savings total for Etica</small>
+            <div class="big"><sup>KSh</sup><span id="saved">0</span></div>
+            <div class="track2"><i id="fill"></i></div>
+            <div class="state"><span>10% of each payment, up to KSh 50</span><span class="ready">✓ Ready to invest</span></div>
+          </div>
+          <div id="rows"></div>
         </div>
       </div>
     </div>
@@ -618,16 +605,23 @@ footer nav { display: flex; flex-wrap: wrap; gap: 6px 20px; }
       <div class="rv">
         <span class="kicker"><i></i>Install</span>
         <h2>On your phone in two minutes.</h2>
-        <p class="lead" style="margin:22px 0 32px">Rill isn't on the Play Store yet, so it installs from the file. Every release is signed with the same key and checked before it updates.</p>
-        <a class="btn primary dl" href="/download"><svg class="arrow"><use href="#down"/></svg><span>Download It</span></a>
+        <p class="lead" style="margin:22px 0 32px">Rill is free and isn't on the Play Store yet, so you install it straight from this site. Android checks that every update comes from the same developer.</p>
+        <a class="btn primary dl" href="/download"><svg class="arrow"><use href="#down"/></svg><span>Download for Android</span></a>
+        <p class="ver dl-meta">Latest release</p>
         <div class="qr"><img class="code" src="/qr.svg" alt="QR code for rill.kigo.ke" width="92" height="92"><div><b>On a computer?</b>Scan to open this page on your phone.</div></div>
       </div>
       <ol class="timeline rv" style="--d:.15s">
-        <li><div><b>Download and open the file</b><span>Allow your browser or file manager to install apps when Android asks.</span></div></li>
-        <li><div><b>Let Rill read your money messages</b><span>Allow SMS access. If Android says <i>Restricted setting</i>, open App info, tap ⋮ › Allow restricted settings, and try again. Rill then reads your past messages too.</span></div></li>
-        <li><div><b>Allow the payment popup</b><span>Display over other apps lets Rill ask right after you pay. Notifications cover the locked screen.</span></div></li>
-        <li><div><b>Pick a saving rule and a budget</b><span>10% capped at KSh 50, a fixed amount, or a round-up. Then plan your month: Rill fills in the first budget for you.</span></div></li>
+        <li><div><b>Download and open the file</b><span>Android asks to allow installs from your browser or file manager. Say yes.</span></div></li>
+        <li><div><b>Let Rill read your payment texts</b><span>This is how it sees your payments. Allow SMS access. Android says <i>Restricted setting</i> for any app from outside the Play Store: open App info, tap ⋮ › Allow restricted settings, and try again. Rill then reads your older payment texts too, so your history is there from day one.</span></div></li>
+        <li><div><b>Allow the pop-up</b><span><i>Display over other apps</i> lets Rill ask what a payment was for right after you pay, whatever app you're in.</span></div></li>
+        <li><div><b>Plan your month</b><span>Rill suggests a budget from what you already spend. Saving a little per payment is optional.</span></div></li>
       </ol>
+      <dl class="faq rv">
+        <div><dt>Does it cost anything?</dt><dd>No. Rill is free, with no ads.</dd></div>
+        <div><dt>Can it take money from my M-PESA?</dt><dd>No. It only reads payment texts. It can't send, pay or borrow.</dd></div>
+        <div><dt>iPhone?</dt><dd>Android only, for now.</dd></div>
+        <div><dt>Who made it?</dt><dd>A developer in Nairobi. The code is public on <a href="https://github.com/KigoJomo/rill">GitHub</a>.</dd></div>
+      </dl>
     </div>
   </section>
 </main>
@@ -703,7 +697,7 @@ $("#track").innerHTML = [...cats, ...cats].map(([n, c]) => `<span style="--c:${c
 // Hero: pay with the M-PESA PIN, the receipt lands, Rill asks, then confirms the batch.
 // Each step gets the focus and a caption under the phone. Loops while on screen.
 const demo = $("#demo"), dots = $$(".pin i", demo), keys = $$(".keys span", demo), ticks = $$(".ticks i"), cap = $("#cap");
-const caps = ["Pay as usual", "The receipt comes in", "Rill asks what it was for. One tap.", "A little goes toward your Etica batch"];
+const caps = ["Pay as usual", "The payment text comes in", "Rill asks what it was for. One tap.", "Rill keeps count of what you could save"];
 let timers = [];
 const at = (t, f) => timers.push(setTimeout(f, t));
 const add = c => () => demo.classList.add(c);
