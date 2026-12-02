@@ -24,6 +24,7 @@ import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.net.Uri;
@@ -936,7 +937,7 @@ public final class MainActivity extends Activity {
 
     /** Which budget period the Budget tab shows: 0 is the current one, -1 the one before, 1 the next. */
     private int budgetOffset;
-    /** The water rises once per period shown, not on every refresh. */
+    /** The gauges fill once per period shown, not on every refresh. */
     private String budgetAnimated;
     private static final int FEES_COLOR = 0xff9aa5b1;
     private static final int CALM = 0xff2f7cf6, FAST = 0xfff0a030;
@@ -985,7 +986,7 @@ public final class MainActivity extends Activity {
         budgetAnimated = key;
         budgetHero(period, plan, actual, today, past, future, animate);
         gap(content, 12);
-        jarGrid(period, plan, actual, entries, today, past, future, animate);
+        budgetGrid(period, plan, actual, entries, today, past, future, animate);
         TextView history = smallPill("Past months", false);
         history.setOnClickListener(view -> historySheet(cycle, today, entries));
         LinearLayout.LayoutParams historyParams = new LinearLayout.LayoutParams(-2, -2);
@@ -994,7 +995,7 @@ public final class MainActivity extends Activity {
         content.addView(history, historyParams);
     }
 
-    /** One big jar: everything left to spend this period, and how many days it has to last. */
+    /** Everything left to spend this period, as one wide gauge, and how many days it has to last. */
     private void budgetHero(Budget.Period period, Budget.Plan plan, Budget.Actuals actual, LocalDate today,
                             boolean past, boolean future, boolean animate) {
         Budget.Overview look = Budget.overview(plan, actual, period, today);
@@ -1020,18 +1021,18 @@ public final class MainActivity extends Activity {
             chip = look.daysLeft() == 1 ? "Last day" : look.daysLeft() + " days left";
         }
         FrameLayout hero = new FrameLayout(this);
-        Jar jar = new Jar(this, 28);
-        jar.setColor(color);
-        float level = future ? 1f : planned <= 0 ? 0f : Math.max(0, left) / (float) planned;
-        jar.setLevel(level, false);
-        if (animate) { jar.setLevel(0f, false); jar.setLevel(level, true); }
-        hero.addView(jar, new FrameLayout.LayoutParams(-1, -1));
+        Fill fill = new Fill(this, 28, true);
+        fill.setColor(color);
+        float level = future ? 1f : planned <= 0 ? 0f : left < 0 ? 1f : left / (float) planned;
+        fill.setLevel(animate ? 0f : level, false);
+        if (animate) hero.post(() -> fill.setLevel(level, true));
+        hero.addView(fill, new FrameLayout.LayoutParams(-1, -1));
         LinearLayout copy = column();
         copy.setPadding(dp(22), dp(20), dp(22), dp(18));
         TextView big = text(copy, "", 42, Color.WHITE, false);
         big.setText(amount(whole(future ? planned : Math.abs(left)), ""));
         big.setShadowLayer(dp(6), 0, dp(1), 0x40000000);
-        TextView sub = text(copy, label, 16, 0xf0ffffff, false);
+        TextView sub = text(copy, label + (future || past ? "" : " of " + Money.plain(whole(planned))), 16, 0xf0ffffff, false);
         sub.setShadowLayer(dp(4), 0, 0, 0x40000000);
         hero.addView(copy, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
         LinearLayout foot = new LinearLayout(this);
@@ -1047,50 +1048,56 @@ public final class MainActivity extends Activity {
         foot.addView(pill);
         hero.addView(foot, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
         hero.setContentDescription(Money.format(Math.abs(left)) + " " + label + ". " + chip);
-        content.addView(hero, new LinearLayout.LayoutParams(-1, dp(196)));
+        content.addView(hero, new LinearLayout.LayoutParams(-1, dp(180)));
     }
 
-    /** The jars, two to a row: savings first, then spending (what needs attention first), then the extras. */
-    private void jarGrid(Budget.Period period, Budget.Plan plan, Budget.Actuals actual, List<Entry> entries,
-                         LocalDate today, boolean past, boolean future, boolean animate) {
+    /** The plan's tiles, two to a row: savings first, then spending (what needs attention first), then the extras. */
+    private void budgetGrid(Budget.Period period, Budget.Plan plan, Budget.Actuals actual, List<Entry> entries,
+                            LocalDate today, boolean past, boolean future, boolean animate) {
         List<View> tiles = new ArrayList<>();
         Runnable savings = () -> savingsSheet(period, plan, actual, past);
         if (plan.save() > 0) {
             long saved = Math.max(0, actual.invested());
             boolean met = saved >= plan.save();
-            tiles.add(jarTile("Savings", p.positive(), Math.min(1f, saved / (float) plan.save()), false,
+            tiles.add(budgetTile(R.drawable.cat_savings, "Savings", p.positive(), Math.min(1f, saved / (float) plan.save()), false,
                     Money.plain(whole(saved)), met ? "✓ Goal met" : "of " + Money.plain(plan.save()),
-                    met ? Color.WHITE : 0xddffffff, animate, savings));
+                    met ? p.positive() : p.muted(), animate, savings));
         } else if (!past) {
-            tiles.add(jarTile("Savings", 0, 0, true, "+", "Set a goal", p.muted(), false, savings));
+            tiles.add(budgetTile(R.drawable.cat_savings, "Savings", p.positive(), 0, true, "+", "Set a goal", p.muted(), false, savings));
         }
         for (Budget.Track t : Budget.tracks(plan, actual, period, today)) {
-            tiles.add(lineTile(t, past, future, animate, () -> jarSheet(period, Budgets.plan(this, period), t.line(), actual, past)));
+            String paid = null;
+            Map<String, Long> items = plan.items(t.line());
+            if (!items.isEmpty() && !future) {
+                int done = Budget.paid(items, linePayments(plan, t.line(), period, entries), actual.spent()).size();
+                if (done > 0) paid = done == items.size() ? "✓ All paid" : done + " of " + items.size() + " paid";
+            }
+            tiles.add(lineTile(t, paid, past, future, animate, () -> lineSheet(period, Budgets.plan(this, period), t.line(), actual, past)));
         }
         long outside = actual.spent(Categories.UNCATEGORIZED);
         for (Map.Entry<String, Long> item : Budget.unplanned(plan, actual)) outside += item.getValue();
         if (outside > 0) {
-            tiles.add(jarTile("Not in a jar", FEES_COLOR, 1f, false, Money.plain(whole(outside)), "spent", 0xddffffff, animate,
+            tiles.add(budgetTile(R.drawable.cat_unknown, "Not planned", FEES_COLOR, 1f, false, Money.plain(whole(outside)), "spent", p.muted(), animate,
                     () -> outsideSheet(period, plan, actual, entries, past)));
         }
         if (!past && plan.income() > 0 && plan.unassigned() != 0) {
             long free = plan.unassigned();
             tiles.add(free > 0
-                    ? jarTile("No job yet", 0, 0, true, Money.plain(whole(free)), "Share it out", 0xff6ea8ff, false,
+                    ? budgetTile(R.drawable.cat_coins, "No job yet", 0xff6ea8ff, 0, true, Money.plain(whole(free)), "Share it out", 0xff6ea8ff, false,
                         () -> shareSheet(period))
-                    : jarTile("Planned too much", p.danger(), 1f, false, Money.plain(whole(-free)), "over income", Color.WHITE, animate,
+                    : budgetTile(R.drawable.cat_percent, "Planned too much", p.danger(), 1f, false, Money.plain(whole(-free)), "over income", p.danger(), animate,
                         () -> budgetSetup(period, Budgets.plan(this, period), false)));
         }
         if (!past) {
-            tiles.add(jarTile("", 0, 0, true, "+", "Add a jar", p.muted(), false,
-                    () -> pickBudgetLine(Budgets.plan(this, period), line -> jarSheet(period, Budgets.plan(this, period), line, actual, false))));
+            tiles.add(budgetTile(R.drawable.ic_add, "", p.muted(), 0, true, "+", "Add a category", p.muted(), false,
+                    () -> pickBudgetLine(Budgets.plan(this, period), line -> lineSheet(period, Budgets.plan(this, period), line, actual, false))));
         }
         for (int i = 0; i < tiles.size(); i += 2) {
             LinearLayout row = new LinearLayout(this);
-            LinearLayout.LayoutParams first = new LinearLayout.LayoutParams(0, dp(150), 1);
+            LinearLayout.LayoutParams first = new LinearLayout.LayoutParams(0, dp(148), 1);
             first.setMarginEnd(dp(6));
             row.addView(tiles.get(i), first);
-            LinearLayout.LayoutParams second = new LinearLayout.LayoutParams(0, dp(150), 1);
+            LinearLayout.LayoutParams second = new LinearLayout.LayoutParams(0, dp(148), 1);
             second.setMarginStart(dp(6));
             row.addView(i + 1 < tiles.size() ? tiles.get(i + 1) : new View(this), second);
             LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(-1, -2);
@@ -1099,80 +1106,127 @@ public final class MainActivity extends Activity {
         }
     }
 
-    private View lineTile(Budget.Track t, boolean past, boolean future, boolean animate, Runnable onClick) {
+    /** The payments in a period that count in a line: its own category's, and those of categories it takes in. */
+    private List<Entry> linePayments(Budget.Plan plan, String line, Budget.Period period, List<Entry> entries) {
+        List<Entry> payments = new ArrayList<>();
+        for (Entry entry : entries) {
+            if (!period.contains(Budget.day(entry.time(), NAIROBI))) continue;
+            boolean matches = Budget.FEES.equals(line) ? entry.feeCents() > 0
+                    : entry.kind().equals("expense") && plan.counts(line, entry.category());
+            if (matches) payments.add(entry);
+        }
+        return payments;
+    }
+
+    private View lineTile(Budget.Track t, String paid, boolean past, boolean future, boolean animate, Runnable onClick) {
         String name = Budget.name(t.line());
         int color = lineColor(t.line());
-        if (future) return jarTile(name, color, 1f, false, Money.plain(whole(t.planned())), "planned", 0xddffffff, animate, onClick);
+        int icon = Icons.category(t.line());
+        if (future) return budgetTile(icon, name, color, 1f, false, Money.plain(whole(t.planned())), "planned", p.muted(), animate, onClick);
         long left = t.left();
         float level = t.planned() <= 0 ? 0f : Math.max(0, left) / (float) t.planned();
         return switch (t.state()) {
-            case OVER -> jarTile(name, p.danger(), 1f, false, Money.plain(whole(-left)), "over", Color.WHITE, animate, onClick);
-            case PAID -> jarTile(name, color, 0f, false, Money.plain(whole(t.spent())), "✓ Paid", p.positive(), animate, onClick);
-            case DUE -> jarTile(name, color, 1f, false, Money.plain(whole(t.planned())), past ? "Not paid" : "To pay", 0xddffffff, animate, onClick);
-            case AHEAD -> jarTile(name, color, level, false, Money.plain(whole(left)), "Going fast", FAST, animate, onClick);
-            default -> jarTile(name, color, level, false, Money.plain(whole(left)),
-                    "left of " + Money.plain(whole(t.planned())), level < 0.15f && !past ? FAST : 0xddffffff, animate, onClick);
+            case OVER -> budgetTile(icon, name, p.danger(), 1f, false, Money.plain(whole(-left)), "over", p.danger(), animate, onClick);
+            case PAID -> budgetTile(icon, name, color, 0f, false, Money.plain(whole(t.spent())), paid != null ? paid : "✓ Paid", p.positive(), animate, onClick);
+            case DUE -> budgetTile(icon, name, color, 1f, false, Money.plain(whole(t.planned())),
+                    paid != null ? paid : past ? "Not paid" : "To pay", p.muted(), animate, onClick);
+            case AHEAD -> budgetTile(icon, name, color, level, false, Money.plain(whole(left)), "Going fast", FAST, animate, onClick);
+            default -> budgetTile(icon, name, color, level, false, Money.plain(whole(left)),
+                    paid != null ? paid : "left of " + Money.plain(whole(t.planned())), level < 0.15f && !past ? FAST : p.muted(), animate, onClick);
         };
     }
 
-    /** A jar with its name, a big number and a few words over the water. */
-    private View jarTile(String name, int color, float level, boolean dashed, String figure, String note, int noteColor,
-                         boolean animate, Runnable onClick) {
+    /** A tile: an icon, a name, a big number, a few words, and a bar of what's left. */
+    private View budgetTile(int icon, String name, int color, float level, boolean dashed, String figure, String note, int noteColor,
+                            boolean animate, Runnable onClick) {
         FrameLayout tile = new FrameLayout(this);
-        Jar jar = new Jar(this, 24);
-        if (dashed) jar.dashed(); else jar.setColor(color);
-        jar.setLevel(animate ? 0f : level, false);
-        if (animate && !dashed) tile.post(() -> jar.setLevel(level, true));
-        tile.addView(jar, new FrameLayout.LayoutParams(-1, -1));
+        if (dashed) tile.addView(new Fill(this, 24, false).dashed(), new FrameLayout.LayoutParams(-1, -1));
+        else tile.setBackground(rounded(p.surface(), 0, 24));
         LinearLayout copy = column();
-        copy.setPadding(dp(14), dp(12), dp(12), dp(12));
+        copy.setPadding(dp(14), dp(14), dp(14), dp(14));
+        LinearLayout top = new LinearLayout(this);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        top.addView(iconBadge(icon, dashed ? 0x1fffffff : color, dashed ? p.ink() : Color.WHITE, 32));
         if (!name.isEmpty()) {
-            TextView title = text(copy, name, 14, dashed ? p.ink() : 0xeeffffff, false);
+            TextView title = text(null, name, 14, p.ink(), false);
             title.setSingleLine();
             title.setEllipsize(TextUtils.TruncateAt.END);
-            title.setShadowLayer(dp(3), 0, 0, 0x40000000);
+            title.setPadding(dp(10), 0, 0, 0);
+            top.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
         }
-        TextView big = text(copy, figure, figure.equals("+") ? 30 : 24, dashed ? p.ink() : Color.WHITE, figure.equals("+"));
+        copy.addView(top);
+        View spacer = new View(this);
+        copy.addView(spacer, new LinearLayout.LayoutParams(1, 0, 1));
+        TextView big = text(copy, figure, figure.equals("+") ? 26 : 22, p.ink(), figure.equals("+"));
         big.setSingleLine();
-        big.setShadowLayer(dp(4), 0, dp(1), 0x40000000);
-        TextView small = text(copy, note, 13, noteColor, !dashed && noteColor != 0xddffffff);
+        TextView small = text(copy, note, 13, noteColor, noteColor != p.muted());
         small.setSingleLine();
         small.setEllipsize(TextUtils.TruncateAt.END);
-        small.setShadowLayer(dp(3), 0, 0, 0x40000000);
-        tile.addView(copy, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
+        if (!dashed) {
+            Fill bar = new Fill(this, 3, true);
+            bar.setTrack(0xff2c2c2e);
+            bar.setColor(color);
+            bar.setLevel(animate ? 0f : level, false);
+            if (animate) tile.post(() -> bar.setLevel(level, true));
+            LinearLayout.LayoutParams barParams = new LinearLayout.LayoutParams(-1, dp(6));
+            barParams.topMargin = dp(10);
+            copy.addView(bar, barParams);
+        }
+        tile.addView(copy, new FrameLayout.LayoutParams(-1, -1));
         tile.setContentDescription((name.isEmpty() ? "" : name + ", ") + figure + " " + note);
         clickable(tile, () -> { buzz(tile, HapticFeedbackConstants.CLOCK_TICK); onClick.run(); }, 24);
         pressable(tile);
         return tile;
     }
 
-    /** First visit: three jars filling up, and one button. */
+    /** A category's icon, white on its colour, in a circle. */
+    private ImageView iconBadge(int icon, int color, int tint, int sizeDp) {
+        ImageView badge = new ImageView(this);
+        badge.setImageResource(icon);
+        badge.setImageTintList(ColorStateList.valueOf(tint));
+        int pad = Math.round(sizeDp * 0.22f);
+        badge.setPadding(dp(pad), dp(pad), dp(pad), dp(pad));
+        badge.setBackground(oval(color));
+        badge.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        badge.setLayoutParams(new LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp)));
+        return badge;
+    }
+
+    /** First visit: three categories filling up, and one button. */
     private void budgetWelcome(List<Entry> entries, SavingPlan rule, Budget.Cycle cycle, LocalDate today) {
-        LinearLayout jars = new LinearLayout(this);
-        jars.setGravity(Gravity.BOTTOM);
+        LinearLayout demo = column();
         int[] colors = {p.positive(), p.tint("Groceries"), p.tint("Transport")};
+        int[] icons = {R.drawable.cat_savings, R.drawable.cat_basket, R.drawable.cat_bus};
         float[] levels = {0.45f, 0.8f, 0.6f};
         String[] names = {"Savings", "Food", "Transport"};
         for (int i = 0; i < 3; i++) {
-            FrameLayout holder = new FrameLayout(this);
-            Jar jar = new Jar(this, 22);
-            jar.setColor(colors[i]);
-            jar.setLevel(0f, false);
+            LinearLayout row = new LinearLayout(this);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(14), dp(12), dp(16), dp(12));
+            row.setBackground(rounded(p.surface(), 0, 20));
+            row.addView(iconBadge(icons[i], colors[i], Color.WHITE, 36));
+            LinearLayout middle = column();
+            middle.setPadding(dp(12), 0, 0, 0);
+            text(middle, names[i], 15, p.ink(), false);
+            Fill bar = new Fill(this, 3, true);
+            bar.setTrack(0xff2c2c2e);
+            bar.setColor(colors[i]);
+            bar.setLevel(0f, false);
+            LinearLayout.LayoutParams barParams = new LinearLayout.LayoutParams(-1, dp(6));
+            barParams.topMargin = dp(8);
+            middle.addView(bar, barParams);
+            row.addView(middle, new LinearLayout.LayoutParams(0, -2, 1));
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+            params.bottomMargin = dp(10);
+            demo.addView(row, params);
             float level = levels[i];
-            holder.addView(jar, new FrameLayout.LayoutParams(-1, -1));
-            TextView name = text(null, names[i], 13, Color.WHITE, true);
-            name.setPadding(dp(12), dp(10), dp(8), 0);
-            holder.addView(name, new FrameLayout.LayoutParams(-2, -2, Gravity.TOP));
-            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, dp(i == 1 ? 170 : 140), 1);
-            if (i > 0) params.setMarginStart(dp(10));
-            jars.addView(holder, params);
-            holder.postDelayed(() -> jar.setLevel(level, true), 150L + i * 180L);
+            row.postDelayed(() -> bar.setLevel(level, true), 150L + i * 180L);
         }
-        LinearLayout.LayoutParams jarsParams = new LinearLayout.LayoutParams(-1, -2);
-        jarsParams.topMargin = dp(12);
-        jarsParams.bottomMargin = dp(28);
-        content.addView(jars, jarsParams);
-        TextView title = text(content, "Give every shilling a jar", 26, p.ink(), false);
+        LinearLayout.LayoutParams demoParams = new LinearLayout.LayoutParams(-1, -2);
+        demoParams.topMargin = dp(12);
+        demoParams.bottomMargin = dp(22);
+        content.addView(demo, demoParams);
+        TextView title = text(content, "Give every shilling a job", 26, p.ink(), false);
         title.setGravity(Gravity.CENTER);
         TextView sub = text(content, "Save first. Spend from the rest.", 16, p.muted(), false);
         sub.setGravity(Gravity.CENTER);
@@ -1230,19 +1284,21 @@ public final class MainActivity extends Activity {
         };
     }
 
-    /** A big jar in a sheet that you drag up and down to set an amount, with − and + either side. */
+    /** A tall gauge in a sheet that you drag up and down to set an amount, with − and + either side. */
     private final class Dial {
         final FrameLayout view;
-        final Jar jar;
+        final Fill fill;
         final TextView figure, note;
         final long[] amount;
+        /** The least it can be set to. */
+        long floor;
 
         Dial(int color, long start, LongConsumer onChange) {
             amount = new long[]{start};
             view = new FrameLayout(MainActivity.this);
-            jar = new Jar(MainActivity.this, 30);
-            jar.setColor(color);
-            view.addView(jar, new FrameLayout.LayoutParams(-1, -1));
+            fill = new Fill(MainActivity.this, 30, false);
+            fill.setColor(color);
+            view.addView(fill, new FrameLayout.LayoutParams(-1, -1));
             LinearLayout copy = column();
             copy.setGravity(Gravity.CENTER_HORIZONTAL);
             copy.setPadding(dp(8), dp(22), dp(8), 0);
@@ -1273,6 +1329,7 @@ public final class MainActivity extends Activity {
             long size = step(amount[0] + (direction < 0 ? -1 : 0));
             long next = Math.max(0, amount[0] + direction * size);
             next = next - next % size;
+            if (direction < 0 && next < floor) next = floor;
             if (next == amount[0]) return;
             amount[0] = next;
             buzz(view, HapticFeedbackConstants.CLOCK_TICK);
@@ -1295,44 +1352,52 @@ public final class MainActivity extends Activity {
         }
     }
 
-    /** One jar up close: drag to change its budget, cover it if it's over, see what went out of it. */
-    private void jarSheet(Budget.Period period, Budget.Plan start, String line, Budget.Actuals actual, boolean past) {
+    /**
+     * One category up close: drag to change what it may take, list the expenses you expect in it,
+     * cover it if it's over, and see what went out of it.
+     */
+    private void lineSheet(Budget.Period period, Budget.Plan start, String line, Budget.Actuals actual, boolean past) {
         LocalDate today = Budgets.today();
-        long spent = actual.spent(line);
         List<Entry> entries = ledger.entries();
-        long usual = Budget.averages(entries, Budgets.deposits(ledger), Budgets.cycle(this), today, NAIROBI).getOrDefault(line, 0L);
-        long planned = start.lines().getOrDefault(line, 0L);
+        Map<String, Long> averages = Budget.averages(entries, Budgets.deposits(ledger), Budgets.cycle(this), today, NAIROBI);
+        long usual = averages.getOrDefault(line, 0L);
         Budget.Plan[] plan = {start};
-        boolean fresh = planned == 0;
-        if (fresh) planned = Math.max(10_000, Budget.roundUp(Math.max(spent, usual)));
+        long spent = start.fold(actual).spent(line);
+        boolean fresh = !start.lines().containsKey(line);
+        long[] budget = {fresh ? Math.max(10_000, Budget.roundUp(Math.max(spent, usual))) : start.lines().get(line)};
+        boolean[] saved = {!fresh};
         Sheet sheet = new Sheet(Budget.name(line));
+        TextView heading = (TextView) sheet.body.getChildAt(0);
+        Drawable headIcon = getDrawable(Icons.category(line)).mutate();
+        headIcon.setTint(lineColor(line));
+        headIcon.setBounds(0, 0, dp(26), dp(26));
+        heading.setCompoundDrawablesRelative(headIcon, null, null, null);
+        heading.setCompoundDrawablePadding(dp(12));
         int color = lineColor(line);
         TextView[] status = new TextView[1];
-        long[] budget = {planned};
         Dial[] dial = new Dial[1];
         Runnable draw = () -> {
             long left = budget[0] - spent;
-            dial[0].jar.setColor(left < 0 ? p.danger() : color);
-            dial[0].jar.setLevel(budget[0] <= 0 ? 0f : Math.max(0, left) / (float) budget[0], true);
+            dial[0].fill.setColor(left < 0 ? p.danger() : color);
+            dial[0].fill.setLevel(budget[0] <= 0 ? 0f : Math.max(0, left) / (float) budget[0], true);
             dial[0].figure.setText(amount(whole(Math.abs(left)), ""));
             dial[0].note.setText(left >= 0 ? "left of " + Money.plain(whole(budget[0])) : "over " + Money.plain(whole(budget[0])));
-            if (status[0] != null) {
-                Budget.Track t = Budget.track(line, budget[0], spent, period, today);
-                long perDay = shillings(t.perDay());
-                status[0].setText(switch (t.state()) {
-                    case OVER -> "Over by " + Money.format(whole(-t.left()));
-                    case PAID -> "✓ Paid";
-                    case DUE -> past ? "Not paid" : "Not paid yet";
-                    case AHEAD -> "Going fast · " + (perDay >= 5_000 ? "≈ " + Money.format(perDay) + " a day" : "nearly used up");
-                    default -> past || Budget.fixed(line) || perDay < 5_000 ? Money.format(whole(spent)) + " spent" : "≈ " + Money.format(perDay) + " a day";
-                });
-                status[0].setTextColor(t.state() == Budget.State.OVER ? p.danger() : t.state() == Budget.State.AHEAD ? FAST : p.muted());
-            }
+            dial[0].floor = plan[0].itemized(line);
+            Budget.Track t = Budget.track(line, budget[0], spent, period, today);
+            long perDay = shillings(t.perDay());
+            status[0].setText(switch (t.state()) {
+                case OVER -> "Over by " + Money.format(whole(-t.left()));
+                case PAID -> "✓ Paid";
+                case DUE -> past ? "Not paid" : "Not paid yet";
+                case AHEAD -> "Going fast · " + (perDay >= 5_000 ? "≈ " + Money.format(perDay) + " a day" : "nearly used up");
+                default -> past || Budget.fixed(line) || perDay < 5_000 ? Money.format(whole(spent)) + " spent" : "≈ " + Money.format(perDay) + " a day";
+            });
+            status[0].setTextColor(t.state() == Budget.State.OVER ? p.danger() : t.state() == Budget.State.AHEAD ? FAST : p.muted());
         };
         LongConsumer changed = next -> { budget[0] = next; draw.run(); };
-        dial[0] = new Dial(color, planned, changed);
+        dial[0] = new Dial(color, budget[0], changed);
         if (past) dial[0].view.setOnTouchListener(null);
-        LinearLayout.LayoutParams dialParams = new LinearLayout.LayoutParams(dp(190), dp(240));
+        LinearLayout.LayoutParams dialParams = new LinearLayout.LayoutParams(dp(190), dp(232));
         dialParams.gravity = Gravity.CENTER_HORIZONTAL;
         dialParams.topMargin = dp(6);
         sheet.body.addView(dial[0].view, dialParams);
@@ -1341,10 +1406,10 @@ public final class MainActivity extends Activity {
         status[0].setPadding(0, dp(12), 0, dp(6));
         draw.run();
         if (!past) {
-            sheet.body.addView(dial[0].steppers(changed, "Drag the jar"));
-            if (usual > 0 && usual != budget[0]) {
+            sheet.body.addView(dial[0].steppers(changed, "Drag to change"));
+            if (usual > 0 && usual != budget[0] && plan[0].items(line).isEmpty()) {
                 TextView usualPick = smallPill("Usually " + Money.plain(usual), false);
-                usualPick.setOnClickListener(view -> changed.accept(usual));
+                usualPick.setOnClickListener(view -> { dial[0].amount[0] = usual; changed.accept(usual); });
                 LinearLayout.LayoutParams usualParams = new LinearLayout.LayoutParams(-2, -2);
                 usualParams.gravity = Gravity.CENTER_HORIZONTAL;
                 usualParams.topMargin = dp(8);
@@ -1352,22 +1417,82 @@ public final class MainActivity extends Activity {
             }
             if (spent > budget[0]) {
                 gap(sheet.body, 12);
-                sheet.body.addView(pillButton("Cover it from another jar", true, () -> {
+                sheet.body.addView(pillButton("Cover it from another category", true, () -> {
                     plan[0] = plan[0].with(line, budget[0]);
                     Budgets.save(this, period, plan[0]);
+                    saved[0] = true;
                     sheet.dialog.dismiss();
                     coverSheet(period, line, spent - budget[0], actual);
                 }), new LinearLayout.LayoutParams(-1, dp(50)));
             }
         }
-        List<Entry> payments = new ArrayList<>();
-        for (Entry entry : entries) {
-            if (!period.contains(Budget.day(entry.time(), NAIROBI))) continue;
-            boolean matches = Budget.FEES.equals(line) ? entry.feeCents() > 0 : entry.kind().equals("expense") && entry.category().equals(line);
-            if (matches) payments.add(entry);
+
+        // What you expect to pay in it: internet and electricity in Bills, fuel in Transport.
+        if (!Budget.FEES.equals(line)) {
+            List<Entry> payments = linePayments(plan[0], line, period, entries);
+            LinearLayout itemsHost = column();
+            Runnable[] showItems = new Runnable[1];
+            showItems[0] = () -> {
+                itemsHost.removeAllViews();
+                Map<String, Long> items = plan[0].items(line);
+                if (items.isEmpty() && past) return;
+                gap(itemsHost, 20);
+                label(itemsHost, items.isEmpty() ? "Break it down" : "Expected");
+                LinearLayout group = group(itemsHost, p.surfaceAlt());
+                Set<String> paid = Budget.paid(items, payments, actual.spent());
+                for (Map.Entry<String, Long> item : items.entrySet()) {
+                    boolean done = paid.contains(item.getKey());
+                    TextView trailing = text(null, done ? "✓ " + Money.plain(whole(item.getValue())) : Money.plain(whole(item.getValue())),
+                            15, done ? p.positive() : p.ink(), done);
+                    LinearLayout row = settingsRow(group, 0, 0, item.getKey(), null, trailing, past ? null : () -> itemSheet(line, item.getKey(),
+                            item.getValue(), averages.getOrDefault(item.getKey(), 0L), plan[0], (name, cents) -> {
+                                if (!saved[0] || budget[0] != plan[0].lines().getOrDefault(line, 0L)) plan[0] = plan[0].with(line, budget[0]);
+                                plan[0] = plan[0].withItem(line, name, cents);
+                                Budgets.save(this, period, plan[0]);
+                                saved[0] = true;
+                                budget[0] = plan[0].lines().getOrDefault(line, 0L);
+                                dial[0].amount[0] = budget[0];
+                                draw.run();
+                                showItems[0].run();
+                            }));
+                    row.addView(iconBadge(Icons.item(item.getKey()), 0x1fffffff, color, 34), 0);
+                    ((LinearLayout.LayoutParams) row.getChildAt(0).getLayoutParams()).setMarginEnd(dp(14));
+                }
+                long loose = plan[0].loose(line);
+                if (!items.isEmpty() && saved[0] && loose > 0) {
+                    LinearLayout row = settingsRow(group, 0, 0, "Anything else", null, text(null, Money.plain(whole(loose)), 15, p.muted(), false), null);
+                    row.addView(iconBadge(R.drawable.cat_more, 0x1fffffff, p.muted(), 34), 0);
+                    ((LinearLayout.LayoutParams) row.getChildAt(0).getLayoutParams()).setMarginEnd(dp(14));
+                }
+                if (!past) {
+                    LinearLayout add = settingsRow(group, 0, 0, items.isEmpty() ? "Add an expected expense" : "Add another", null, null,
+                            () -> itemSheet(line, null, 0, 0, plan[0], (name, cents) -> {
+                                boolean first = plan[0].items(line).isEmpty();
+                                // The first expense replaces a guess; after that, what's beyond the expenses stays.
+                                if (!first) plan[0] = plan[0].with(line, budget[0]);
+                                else plan[0] = plan[0].with(line, 0);
+                                plan[0] = plan[0].withItem(line, name, cents);
+                                Budgets.save(this, period, plan[0]);
+                                saved[0] = true;
+                                budget[0] = plan[0].lines().getOrDefault(line, 0L);
+                                dial[0].amount[0] = budget[0];
+                                buzz(itemsHost, HapticFeedbackConstants.CONFIRM);
+                                draw.run();
+                                showItems[0].run();
+                            }));
+                    ((TextView) ((LinearLayout) add.getChildAt(0)).getChildAt(0)).setTextColor(0xff6ea8ff);
+                    add.addView(iconBadge(R.drawable.ic_add, 0x1fffffff, 0xff6ea8ff, 34), 0);
+                    ((LinearLayout.LayoutParams) add.getChildAt(0).getLayoutParams()).setMarginEnd(dp(14));
+                }
+            };
+            showItems[0].run();
+            sheet.body.addView(itemsHost);
         }
+
+        List<Entry> payments = linePayments(plan[0], line, period, entries);
         if (!payments.isEmpty()) {
             gap(sheet.body, 18);
+            label(sheet.body, "Paid");
             SavingPlan rule = SavingPlan.load(this);
             LinearLayout list = txGroup(sheet.body);
             list.setBackground(rounded(p.surfaceAlt(), 0, 24));
@@ -1384,7 +1509,7 @@ public final class MainActivity extends Activity {
             }
         }
         if (!past && !fresh) {
-            TextView remove = text(sheet.body, "Remove jar", 15, p.danger(), false);
+            TextView remove = text(sheet.body, "Remove from budget", 15, p.danger(), false);
             remove.setGravity(Gravity.CENTER);
             remove.setPadding(0, dp(18), 0, dp(4));
             clickable(remove, () -> {
@@ -1395,18 +1520,136 @@ public final class MainActivity extends Activity {
             }, 14);
         }
         sheet.dialog.setOnDismissListener(d -> {
-            if (!past && budget[0] >= 0 && (fresh || budget[0] != start.lines().getOrDefault(line, 0L)) && budget[0] > 0) {
+            if (!past && budget[0] > 0 && (!saved[0] || budget[0] != plan[0].lines().getOrDefault(line, 0L))) {
                 Budgets.save(this, period, Budgets.plan(this, period).with(line, budget[0]));
-                quiet(Budget.name(line) + ": " + Money.format(whole(budget[0])));
+                quiet(Budget.name(line) + ": " + Money.format(whole(Math.max(budget[0], plan[0].itemized(line)))));
             }
             refreshAfterChange();
         });
         sheet.show();
     }
 
-    /** An overspent jar: pick a jar with room (or the money with no job) to cover it in one tap. */
+    /** Ideas for what a line holds, by its name. */
+    private static final Map<String, String[]> ITEM_IDEAS = Map.ofEntries(
+            Map.entry("Bills", new String[]{"Internet", "Electricity", "Water", "Gas", "TV", "Garbage"}),
+            Map.entry("Rent", new String[]{"Rent", "Service charge"}),
+            Map.entry("Transport", new String[]{"Matatu", "Parking", "Uber", "Boda"}),
+            Map.entry("Groceries", new String[]{"Supermarket", "Market", "Butchery"}),
+            Map.entry("Health", new String[]{"Insurance", "Gym", "Pharmacy"}),
+            Map.entry("Education", new String[]{"School fees", "Books", "Courses"}),
+            Map.entry("Family", new String[]{"Parents", "Kids", "Siblings"}),
+            Map.entry("Subscriptions", new String[]{"Netflix", "Spotify", "YouTube", "iCloud"}),
+            Map.entry("Household", new String[]{"Cleaning", "Repairs", "House help"}),
+            Map.entry("Giving", new String[]{"Tithe", "Offering", "Harambee"}),
+            Map.entry("Personal care", new String[]{"Salon", "Barber"}),
+            Map.entry("Loans", new String[]{"Loan repayment"}));
+
+    /**
+     * One expected expense: a name (or a category to bring in, like Fuel into Transport) and an
+     * amount. Saving with no amount removes it.
+     */
+    private void itemSheet(String line, String editing, long cents, long usual, Budget.Plan plan, java.util.function.BiConsumer<String, Long> onSave) {
+        Sheet sheet = new Sheet(editing == null ? "Expected in " + Budget.name(line) : editing);
+        Map<String, Long> averages = editing == null
+                ? Budget.averages(ledger.entries(), Budgets.deposits(ledger), Budgets.cycle(this), Budgets.today(), NAIROBI) : Map.of();
+        Map<String, Integer> usage = ledger.categoryUsage();
+        EditText name = null;
+        String[] chosen = {editing};
+        long[] value = {cents};
+        if (editing == null) {
+            name = field(sheet.body, null, "", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+            name.setHint("e.g. Internet, Electricity");
+            EditText typed = name;
+            List<String> ideas = new ArrayList<>();
+            for (String idea : ITEM_IDEAS.getOrDefault(line, new String[0])) if (!plan.items(line).containsKey(idea)) ideas.add(idea);
+            // Other categories can come in too: their spending then counts here.
+            for (String category : CustomCategories.all(this)) {
+                if (category.equals(line) || category.equals(Categories.OTHER) || plan.items(line).containsKey(category)) continue;
+                if (plan.parentOf(category) != null || !plan.items(category).isEmpty()) continue;
+                if (usage.getOrDefault(category, 0) == 0 && !plan.lines().containsKey(category)) continue;
+                ideas.add(category);
+            }
+            if (!ideas.isEmpty()) {
+                gap(sheet.body, 4);
+                HorizontalScrollView strip = new HorizontalScrollView(this);
+                strip.setHorizontalScrollBarEnabled(false);
+                LinearLayout row = new LinearLayout(this);
+                strip.addView(row);
+                List<TextView> views = new ArrayList<>();
+                for (String idea : ideas) {
+                    TextView chip = chip(idea, false);
+                    Drawable icon = getDrawable(Icons.item(idea)).mutate();
+                    icon.setTint(CustomCategories.exists(this, idea) ? p.tint(idea) : p.muted());
+                    icon.setBounds(0, 0, dp(18), dp(18));
+                    chip.setCompoundDrawablesRelative(icon, null, null, null);
+                    chip.setCompoundDrawablePadding(dp(8));
+                    chip.setOnClickListener(view -> {
+                        buzz(view, HapticFeedbackConstants.CLOCK_TICK);
+                        for (TextView other : views) styleChip(other, other == chip);
+                        typed.setText(idea);
+                        typed.setSelection(idea.length());
+                    });
+                    views.add(chip);
+                    LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, -2);
+                    params.setMarginEnd(dp(8));
+                    row.addView(chip, params);
+                }
+                sheet.body.addView(strip);
+            }
+        }
+        EditText field = bigAmount(sheet.body, cents, next -> value[0] = next);
+        if (editing != null) field.post(field::requestFocus);
+        TextView hint = hint(sheet.body, "");
+        Runnable explain = () -> {
+            String current = chosen[0];
+            boolean category = current != null && !current.equals(line) && CustomCategories.exists(this, current);
+            hint.setText(category ? current + " payments will count in " + Budget.name(line)
+                    : usual > 0 ? "Usually " + Money.plain(usual) : "");
+        };
+        if (name != null) {
+            EditText typed = name;
+            name.addTextChangedListener(onType(() -> {
+                String text = typed.getText().toString().strip();
+                // Match a category's name whatever the case, so its spending is brought in.
+                String match = text;
+                for (String category : CustomCategories.all(this)) if (category.equalsIgnoreCase(text)) match = category;
+                chosen[0] = match;
+                Long average = averages.get(match);
+                if (average != null && value[0] == 0) field.setText(Long.toString(average / 100));
+                explain.run();
+            }));
+        }
+        explain.run();
+        gap(sheet.body, 18);
+        EditText nameField = name;
+        sheet.body.addView(pillButton(editing == null ? "Add" : "Save", true, () -> {
+            String picked = chosen[0] == null ? "" : chosen[0].strip();
+            if (picked.isEmpty() || picked.length() > 32) {
+                if (nameField != null) nameField.setError(picked.isEmpty() ? "Give it a name" : "Keep it to 32 characters");
+                return;
+            }
+            if (picked.startsWith("@") || picked.contains(Budget.ITEM)) { if (nameField != null) nameField.setError("Start with a letter or number"); return; }
+            if (editing == null && value[0] <= 0) { field.setError("How much?"); return; }
+            sheet.dialog.dismiss();
+            onSave.accept(picked, value[0]);
+        }), new LinearLayout.LayoutParams(-1, dp(52)));
+        if (editing != null) {
+            TextView remove = text(sheet.body, "Remove", 15, p.danger(), false);
+            remove.setGravity(Gravity.CENTER);
+            remove.setPadding(0, dp(16), 0, dp(4));
+            clickable(remove, () -> { sheet.dialog.dismiss(); onSave.accept(editing, 0L); }, 14);
+        }
+        sheet.show();
+        if (nameField != null) nameField.post(() -> {
+            nameField.requestFocus();
+            getSystemService(android.view.inputmethod.InputMethodManager.class).showSoftInput(nameField, 0);
+        });
+    }
+
+    /** An overspent category: pick one with room (or the money with no job) to cover it in one tap. */
     private void coverSheet(Budget.Period period, String line, long need, Budget.Actuals actual) {
         Budget.Plan plan = Budgets.plan(this, period);
+        Budget.Actuals folded = plan.fold(actual);
         Sheet sheet = new Sheet("Cover " + Money.format(whole(need)));
         FlowLayout options = new FlowLayout(this, dp(8));
         long free = plan.income() > 0 ? plan.unassigned() : 0;
@@ -1423,12 +1666,14 @@ public final class MainActivity extends Activity {
         }
         for (Map.Entry<String, Long> other : plan.lines().entrySet()) {
             if (other.getKey().equals(line)) continue;
-            long spare = other.getValue() - actual.spent(other.getKey());
+            // Only what isn't spent, and isn't set aside for an expected expense, can move.
+            long spare = Math.min(other.getValue() - folded.spent(other.getKey()), plan.loose(other.getKey()));
             if (spare <= 0) continue;
             TextView chip = chip(Budget.name(other.getKey()) + " · " + Money.plain(whole(spare)), false);
-            GradientDrawable dot = oval(lineColor(other.getKey()));
-            dot.setSize(dp(9), dp(9));
-            chip.setCompoundDrawablesRelativeWithIntrinsicBounds(dot, null, null, null);
+            Drawable icon = getDrawable(Icons.category(other.getKey())).mutate();
+            icon.setTint(lineColor(other.getKey()));
+            icon.setBounds(0, 0, dp(18), dp(18));
+            chip.setCompoundDrawablesRelative(icon, null, null, null);
             chip.setCompoundDrawablePadding(dp(8));
             chip.setOnClickListener(view -> {
                 long move = Math.min(need, spare);
@@ -1444,26 +1689,26 @@ public final class MainActivity extends Activity {
             });
             options.addView(chip);
         }
-        if (options.getChildCount() == 0) text(sheet.body, "No jar has money to spare.", 15, p.muted(), false);
+        if (options.getChildCount() == 0) text(sheet.body, "Nothing has money to spare.", 15, p.muted(), false);
         else sheet.body.addView(options);
         sheet.show();
     }
 
-    /** The savings jar: it fills up as you invest. Drag to change the goal. */
+    /** Savings: it fills up as you invest. Drag to change the goal. */
     private void savingsSheet(Budget.Period period, Budget.Plan start, Budget.Actuals actual, boolean past) {
         long saved = Math.max(0, actual.invested());
         long[] goal = {start.save() > 0 ? start.save() : Math.max(100_000, Budget.roundUp(start.income() / 10))};
         Sheet sheet = new Sheet("Savings");
         Dial[] dial = new Dial[1];
         Runnable draw = () -> {
-            dial[0].jar.setLevel(goal[0] <= 0 ? 0f : Math.min(1f, saved / (float) goal[0]), true);
+            dial[0].fill.setLevel(goal[0] <= 0 ? 0f : Math.min(1f, saved / (float) goal[0]), true);
             dial[0].figure.setText(amount(whole(saved), ""));
             dial[0].note.setText(saved >= goal[0] ? "✓ of " + Money.plain(whole(goal[0])) : "of " + Money.plain(whole(goal[0])));
         };
         LongConsumer changed = next -> { goal[0] = next; draw.run(); };
         dial[0] = new Dial(p.positive(), goal[0], changed);
         if (past) dial[0].view.setOnTouchListener(null);
-        LinearLayout.LayoutParams dialParams = new LinearLayout.LayoutParams(dp(190), dp(240));
+        LinearLayout.LayoutParams dialParams = new LinearLayout.LayoutParams(dp(190), dp(232));
         dialParams.gravity = Gravity.CENTER_HORIZONTAL;
         sheet.body.addView(dial[0].view, dialParams);
         draw.run();
@@ -1475,7 +1720,7 @@ public final class MainActivity extends Activity {
                 for (int percent : new int[]{10, 20, 30}) {
                     long value = Budget.roundUp(start.income() * percent / 100);
                     TextView pick = smallPill(percent + "%", false);
-                    pick.setOnClickListener(view -> changed.accept(value));
+                    pick.setOnClickListener(view -> { dial[0].amount[0] = value; changed.accept(value); });
                     picks.addView(pick);
                 }
                 gap(sheet.body, 8);
@@ -1501,7 +1746,17 @@ public final class MainActivity extends Activity {
         sheet.show();
     }
 
-    /** Money with no job: pick an amount, tap jars to drop it in. */
+    /** A row in a list of plan lines: its icon, its name and its amount. */
+    private LinearLayout planRow(LinearLayout group, String line, String name, long cents, Runnable onClick) {
+        LinearLayout row = settingsRow(group, 0, 0, name, null, text(null, Money.plain(whole(cents)), 16, p.ink(), false), onClick);
+        int color = Budget.SAVE.equals(line) ? p.positive() : lineColor(line);
+        row.addView(iconBadge(Icons.category(line), color, Color.WHITE, 34), 0);
+        ((LinearLayout.LayoutParams) row.getChildAt(0).getLayoutParams()).setMarginEnd(dp(14));
+        row.setMinimumHeight(dp(58));
+        return row;
+    }
+
+    /** Money with no job: pick an amount, tap where it goes. */
     private void shareSheet(Budget.Period period) {
         Budget.Plan[] plan = {Budgets.plan(this, period)};
         Sheet sheet = new Sheet("Share it out");
@@ -1518,46 +1773,33 @@ public final class MainActivity extends Activity {
         chunkParams.topMargin = dp(14);
         chunkParams.bottomMargin = dp(14);
         sheet.body.addView(chunks, chunkParams);
-        LinearLayout grid = column();
-        sheet.body.addView(grid);
+        LinearLayout list = column();
+        sheet.body.addView(list);
         Runnable[] draw = new Runnable[1];
         draw[0] = () -> {
             long left = plan[0].unassigned();
             free.setText(amount(whole(Math.max(0, left)), ""));
             freeNote.setText(left > 0 ? "no job yet" : "✓ All shared");
             freeNote.setTextColor(left > 0 ? p.muted() : p.positive());
-            grid.removeAllViews();
+            list.removeAllViews();
+            LinearLayout group = group(list, p.surfaceAlt());
             List<String> lines = new ArrayList<>();
             lines.add(Budget.SAVE);
             lines.addAll(plan[0].lines().keySet());
-            for (int i = 0; i < lines.size(); i += 2) {
-                LinearLayout row = new LinearLayout(this);
-                for (int j = i; j < Math.min(i + 2, lines.size()); j++) {
-                    String line = lines.get(j);
-                    boolean save = line.equals(Budget.SAVE);
-                    long has = save ? plan[0].save() : plan[0].lines().get(line);
-                    View tile = jarTile(save ? "Savings" : Budget.name(line), save ? p.positive() : lineColor(line), 0.6f, false,
-                            Money.plain(whole(has)), "", 0xddffffff, false, () -> {
-                                long room = plan[0].unassigned();
-                                if (room <= 0) return;
-                                long add = chunk[0] < 0 ? room : Math.min(chunk[0], room);
-                                plan[0] = plan[0].with(line, has + add);
-                                Budgets.save(this, period, plan[0]);
-                                draw[0].run();
-                                if (plan[0].unassigned() <= 0) free.postDelayed(sheet.dialog::dismiss, 700);
-                            });
-                    LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, dp(108), 1);
-                    if (j > i) params.setMarginStart(dp(10));
-                    row.addView(tile, params);
-                }
-                if (lines.size() - i == 1) {
-                    LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, dp(108), 1);
-                    params.setMarginStart(dp(10));
-                    row.addView(new View(this), params);
-                }
-                LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(-1, -2);
-                rowParams.bottomMargin = dp(10);
-                grid.addView(row, rowParams);
+            for (String line : lines) {
+                boolean save = line.equals(Budget.SAVE);
+                long has = save ? plan[0].save() : plan[0].lines().get(line);
+                LinearLayout row = planRow(group, line, save ? "Savings" : Budget.name(line), has, () -> {
+                    long room = plan[0].unassigned();
+                    if (room <= 0) return;
+                    long add = chunk[0] < 0 ? room : Math.min(chunk[0], room);
+                    plan[0] = plan[0].with(line, has + add);
+                    Budgets.save(this, period, plan[0]);
+                    buzz(list, HapticFeedbackConstants.CLOCK_TICK);
+                    draw[0].run();
+                    if (plan[0].unassigned() <= 0) free.postDelayed(sheet.dialog::dismiss, 700);
+                });
+                row.setContentDescription("Add to " + (save ? "Savings" : Budget.name(line)));
             }
         };
         draw[0].run();
@@ -1565,21 +1807,18 @@ public final class MainActivity extends Activity {
         sheet.show();
     }
 
-    /** Spending that isn't in a jar: make a jar for it, or tag it. */
+    /** Spending that isn't in the plan: plan for it, or tag it. */
     private void outsideSheet(Budget.Period period, Budget.Plan plan, Budget.Actuals actual, List<Entry> entries, boolean past) {
-        Sheet sheet = new Sheet("Not in a jar");
+        Sheet sheet = new Sheet("Not planned");
         LinearLayout group = group(sheet.body, p.surfaceAlt());
         for (Map.Entry<String, Long> item : Budget.unplanned(plan, actual)) {
             String line = item.getKey();
-            TextView make = smallPill("Make a jar", true);
+            TextView make = smallPill("Plan it", true);
             make.setClickable(false);
             LinearLayout row = settingsRow(group, 0, 0, Budget.name(line), Money.format(whole(item.getValue())), past ? null : make,
-                    past ? null : () -> { sheet.dialog.dismiss(); jarSheet(period, Budgets.plan(this, period), line, actual, false); });
-            View dot = new View(this);
-            dot.setBackground(oval(lineColor(line)));
-            LinearLayout.LayoutParams dotParams = new LinearLayout.LayoutParams(dp(10), dp(10));
-            dotParams.setMarginEnd(dp(14));
-            row.addView(dot, 0, dotParams);
+                    past ? null : () -> { sheet.dialog.dismiss(); lineSheet(period, Budgets.plan(this, period), line, actual, false); });
+            row.addView(iconBadge(Icons.category(line), lineColor(line), Color.WHITE, 34), 0);
+            ((LinearLayout.LayoutParams) row.getChildAt(0).getLayoutParams()).setMarginEnd(dp(14));
         }
         long untagged = actual.spent(Categories.UNCATEGORIZED);
         if (untagged > 0) {
@@ -1587,35 +1826,42 @@ public final class MainActivity extends Activity {
             List<Entry> review = entries.stream().filter(entry -> needsReview(entry, reviewed)).collect(Collectors.toList());
             TextView tag = smallPill("Tag", true);
             tag.setClickable(false);
-            settingsRow(group, 0, 0, "Untagged", Money.format(whole(untagged)), review.isEmpty() ? null : tag,
+            LinearLayout row = settingsRow(group, 0, 0, "Untagged", Money.format(whole(untagged)), review.isEmpty() ? null : tag,
                     review.isEmpty() ? null : () -> { sheet.dialog.dismiss(); startTagging(review); });
+            row.addView(iconBadge(R.drawable.cat_unknown, lineColor(Categories.UNCATEGORIZED), Color.WHITE, 34), 0);
+            ((LinearLayout.LayoutParams) row.getChildAt(0).getLayoutParams()).setMarginEnd(dp(14));
         }
         sheet.show();
     }
 
-    /** Pick a category (or fees) that isn't a jar yet. */
+    /** Pick a category (or fees) that isn't in the plan yet. */
     private void pickBudgetLine(Budget.Plan plan, Consumer<String> onPick) {
-        Sheet sheet = new Sheet("Add a jar");
+        Sheet sheet = new Sheet("Add a category");
         List<String> options = new ArrayList<>();
-        for (String name : CustomCategories.all(this)) if (!plan.lines().containsKey(name)) options.add(name);
-        boolean fees = !plan.lines().containsKey(Budget.FEES);
-        String feesLabel = "M-PESA & bank fees";
-        List<String> labels = new ArrayList<>(options);
-        if (fees) labels.add(feesLabel);
-        if (labels.isEmpty()) {
-            text(sheet.body, "Every category already has a jar.", 15, p.muted(), false);
+        for (String name : CustomCategories.all(this)) {
+            if (!plan.lines().containsKey(name) && plan.parentOf(name) == null) options.add(name);
+        }
+        if (!plan.lines().containsKey(Budget.FEES)) options.add(Budget.FEES);
+        if (options.isEmpty()) {
+            text(sheet.body, "Every category is already planned.", 15, p.muted(), false);
         } else {
-            sheet.body.addView(chips(labels.toArray(new String[0]), null, choice -> {
-                sheet.dialog.dismiss();
-                onPick.accept(fees && choice.equals(feesLabel) ? Budget.FEES : choice);
-            }));
+            LinearLayout group = group(sheet.body, p.surfaceAlt());
+            for (String option : options) {
+                LinearLayout row = settingsRow(group, 0, 0, Budget.FEES.equals(option) ? "M-PESA & bank fees" : option, null, null, () -> {
+                    sheet.dialog.dismiss();
+                    onPick.accept(option);
+                });
+                row.addView(iconBadge(Icons.category(option), lineColor(option), Color.WHITE, 34), 0);
+                ((LinearLayout.LayoutParams) row.getChildAt(0).getLayoutParams()).setMarginEnd(dp(14));
+                row.setMinimumHeight(dp(56));
+            }
         }
         sheet.show();
     }
 
     /**
-     * Planning in three short steps, one question each: what comes in, what you save, then the jars.
-     * Each step slides in; back goes back.
+     * Planning in three short steps, one question each: what comes in, what you save, then what
+     * each kind of spending gets. Each step slides in; back goes back.
      */
     private void budgetSetup(Budget.Period period, Budget.Plan start, boolean first) {
         long[] income = {start.income()};
@@ -1632,7 +1878,11 @@ public final class MainActivity extends Activity {
         int[] at = {first ? 0 : 2};
         Runnable[] show = new Runnable[1];
         Runnable done = () -> {
-            Budgets.save(this, period, new Budget.Plan(income[0], save[0], lines));
+            // Expected expenses stay with their lines; a line is never set below them.
+            Budget.Plan result = start;
+            for (String old : start.lines().keySet()) if (!lines.containsKey(old)) result = result.with(old, 0);
+            for (Map.Entry<String, Long> line : lines.entrySet()) result = result.with(line.getKey(), line.getValue());
+            Budgets.save(this, period, result.with(Budget.INCOME, income[0]).with(Budget.SAVE, save[0]));
             Budgets.setOff(this, false);
             toast("Budget set for " + period.label());
             buzz(sheet.body, HapticFeedbackConstants.CONFIRM);
@@ -1687,14 +1937,14 @@ public final class MainActivity extends Activity {
                     stepButtons(page, () -> { at[0] = 0; show[0].run(); }, () -> { at[0] = 2; show[0].run(); }, "Next");
                 }
                 default -> {
-                    heading.setText("Fill your jars");
+                    heading.setText("Plan your spending");
                     TextView left = text(page, "", 30, p.ink(), false);
                     left.setGravity(Gravity.CENTER);
                     TextView leftNote = text(page, "", 14, p.muted(), false);
                     leftNote.setGravity(Gravity.CENTER);
                     leftNote.setPadding(0, 0, 0, dp(14));
-                    LinearLayout grid = column();
-                    page.addView(grid);
+                    LinearLayout list = column();
+                    page.addView(list);
                     Runnable[] fill = new Runnable[1];
                     fill[0] = () -> {
                         long spend = 0;
@@ -1702,32 +1952,24 @@ public final class MainActivity extends Activity {
                         long rest = income[0] - save[0] - spend;
                         if (income[0] <= 0) { left.setText(amount(whole(spend), "")); leftNote.setText("planned"); leftNote.setTextColor(p.muted()); }
                         else if (rest > 0) { left.setText(amount(whole(rest), "")); leftNote.setText("left to share"); leftNote.setTextColor(p.muted()); }
-                        else if (rest == 0) { left.setText("✓"); leftNote.setText("Every shilling has a jar"); leftNote.setTextColor(p.positive()); }
+                        else if (rest == 0) { left.setText("✓"); leftNote.setText("Every shilling has a job"); leftNote.setTextColor(p.positive()); }
                         else { left.setText(amount(whole(-rest), "")); leftNote.setText("more than comes in"); leftNote.setTextColor(p.danger()); }
-                        grid.removeAllViews();
-                        List<String> keys = new ArrayList<>(lines.keySet());
-                        keys.add("");
-                        for (int i = 0; i < keys.size(); i += 2) {
-                            LinearLayout row = new LinearLayout(this);
-                            for (int j = i; j < i + 2; j++) {
-                                LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, dp(96), 1);
-                                if (j > i) params.setMarginStart(dp(10));
-                                if (j >= keys.size()) { row.addView(new View(this), params); continue; }
-                                String line = keys.get(j);
-                                View tile = line.isEmpty()
-                                        ? jarTile("", 0, 0, true, "+", "Add a jar", p.muted(), false, () -> pickBudgetLine(new Budget.Plan(0, 0, lines),
-                                            picked -> amountSheet(Budget.name(picked), Math.max(10_000, Budget.roundUp(usual.getOrDefault(picked, 0L))),
-                                                    usual.getOrDefault(picked, 0L), value -> { lines.put(picked, value); fill[0].run(); }, null)))
-                                        : jarTile(Budget.name(line), lineColor(line), 0.7f, false, Money.plain(whole(lines.get(line))), "", 0, false,
-                                            () -> amountSheet(Budget.name(line), lines.get(line), usual.getOrDefault(line, 0L),
-                                                    value -> { lines.put(line, value); fill[0].run(); },
-                                                    () -> { lines.remove(line); fill[0].run(); }));
-                                row.addView(tile, params);
-                            }
-                            LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(-1, -2);
-                            rowParams.bottomMargin = dp(10);
-                            grid.addView(row, rowParams);
+                        list.removeAllViews();
+                        LinearLayout group = group(list, p.surfaceAlt());
+                        for (String line : new ArrayList<>(lines.keySet())) {
+                            long floor = start.itemized(line);
+                            planRow(group, line, Budget.name(line), lines.get(line),
+                                    () -> amountSheet(Budget.name(line), lines.get(line), usual.getOrDefault(line, 0L),
+                                            value -> { lines.put(line, Math.max(value, floor)); fill[0].run(); },
+                                            () -> { lines.remove(line); fill[0].run(); }));
                         }
+                        LinearLayout add = settingsRow(group, 0, 0, "Add a category", null, null,
+                                () -> pickBudgetLine(new Budget.Plan(0, 0, lines, start.items()),
+                                        picked -> amountSheet(Budget.name(picked), Math.max(10_000, Budget.roundUp(usual.getOrDefault(picked, 0L))),
+                                                usual.getOrDefault(picked, 0L), value -> { lines.put(picked, value); fill[0].run(); }, null)));
+                        ((TextView) ((LinearLayout) add.getChildAt(0)).getChildAt(0)).setTextColor(0xff6ea8ff);
+                        add.addView(iconBadge(R.drawable.ic_add, 0x1fffffff, 0xff6ea8ff, 34), 0);
+                        ((LinearLayout.LayoutParams) add.getChildAt(0).getLayoutParams()).setMarginEnd(dp(14));
                     };
                     fill[0].run();
                     stepButtons(page, () -> { at[0] = 1; show[0].run(); }, done, "Done");
@@ -1811,7 +2053,7 @@ public final class MainActivity extends Activity {
             sheet.dialog.dismiss();
         }), new LinearLayout.LayoutParams(-1, dp(52)));
         if (onRemove != null) {
-            TextView remove = text(sheet.body, "Remove jar", 15, p.danger(), false);
+            TextView remove = text(sheet.body, "Remove", 15, p.danger(), false);
             remove.setGravity(Gravity.CENTER);
             remove.setPadding(0, dp(16), 0, dp(4));
             clickable(remove, () -> { onRemove.run(); sheet.dialog.dismiss(); }, 14);
@@ -2018,10 +2260,10 @@ public final class MainActivity extends Activity {
             default -> CALM;
         };
         FrameLayout card = new FrameLayout(this);
-        Jar jar = new Jar(this, 26);
-        jar.setColor(color);
-        jar.setLevel(Math.max(0, look.left()) / (float) look.planned(), false);
-        card.addView(jar, new FrameLayout.LayoutParams(-1, -1));
+        Fill fill = new Fill(this, 26, true);
+        fill.setColor(color);
+        fill.setLevel(look.left() < 0 ? 1f : look.left() / (float) look.planned(), false);
+        card.addView(fill, new FrameLayout.LayoutParams(-1, -1));
         LinearLayout copy = new LinearLayout(this);
         copy.setGravity(Gravity.CENTER_VERTICAL);
         copy.setPadding(dp(20), 0, dp(18), 0);
@@ -2493,11 +2735,8 @@ public final class MainActivity extends Activity {
         if (selected) row.setBackground(rounded(p.surfaceAlt(), 0, 20));
         LinearLayout top = new LinearLayout(this);
         top.setGravity(Gravity.CENTER_VERTICAL);
-        View dot = new View(this);
-        dot.setBackground(oval(color));
-        LinearLayout.LayoutParams dotParams = new LinearLayout.LayoutParams(dp(10), dp(10));
-        dotParams.setMarginEnd(dp(12));
-        top.addView(dot, dotParams);
+        top.addView(mark(name, color, 22), 0);
+        ((LinearLayout.LayoutParams) top.getChildAt(0).getLayoutParams()).setMarginEnd(dp(12));
         TextView label = text(null, name, 16, p.ink(), false);
         label.setSingleLine();
         label.setEllipsize(TextUtils.TruncateAt.END);
@@ -2505,7 +2744,7 @@ public final class MainActivity extends Activity {
         top.addView(text(null, Money.format(whole(cents)), 16, p.ink(), true));
         row.addView(top);
         LinearLayout second = new LinearLayout(this);
-        second.setPadding(dp(22), dp(3), 0, withBar ? dp(8) : 0);
+        second.setPadding(dp(34), dp(3), 0, withBar ? dp(8) : 0);
         TextView detailText = text(null, detail, 13, p.muted(), false);
         detailText.setSingleLine();
         detailText.setEllipsize(TextUtils.TruncateAt.END);
@@ -2518,12 +2757,51 @@ public final class MainActivity extends Activity {
         row.addView(second);
         if (withBar) {
             LinearLayout.LayoutParams barParams = new LinearLayout.LayoutParams(-1, dp(4));
-            barParams.setMarginStart(dp(22));
+            barParams.setMarginStart(dp(34));
             row.addView(bar(fraction, color, 0x14ffffff), barParams);
         }
         row.setContentDescription(name + ", " + Money.format(cents) + ", " + detail + (change == null ? "" : ", " + change));
         clickable(row, onClick, 20);
         parent.addView(row);
+    }
+
+    /**
+     * What stands beside a name in a list: an institution's own logo, a category's icon in its
+     * colour, or a plain dot of {@code color}.
+     */
+    private View mark(String name, int color, int sizeDp) {
+        int logo = Icons.logo(name);
+        if (logo != 0) {
+            ImageView view = new ImageView(this);
+            view.setImageDrawable(Icons.round(this, logo));
+            view.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            view.setLayoutParams(new LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp)));
+            return view;
+        }
+        if (CustomCategories.exists(this, name) || Categories.UNCATEGORIZED.equals(name)) {
+            ImageView view = new ImageView(this);
+            view.setImageResource(Icons.category(name));
+            view.setImageTintList(ColorStateList.valueOf(color));
+            view.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            view.setLayoutParams(new LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp)));
+            return view;
+        }
+        View dot = new View(this);
+        dot.setBackground(oval(color));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(dp(10), dp(10));
+        int margin = (sizeDp - 10) / 2;
+        params.setMarginStart(dp(margin));
+        params.setMarginEnd(dp(margin));
+        dot.setLayoutParams(params);
+        return dot;
+    }
+
+    /** Puts an institution's logo at the start of a settings row. */
+    private void withLogo(LinearLayout row, String name) {
+        if (Icons.logo(name) == 0) return;
+        View logo = mark(name, 0, 34);
+        ((LinearLayout.LayoutParams) logo.getLayoutParams()).setMarginEnd(dp(14));
+        row.addView(logo, 0);
     }
 
     private static String percent(long part, long whole) {
@@ -2722,17 +3000,7 @@ public final class MainActivity extends Activity {
         String kind = entry.kind();
         boolean inflow = inflow(entry);
         int tint = kind.equals("expense") ? p.tint(entry.category()) : inflow ? p.positive() : 0xff48484a;
-        TextView avatar = new TextView(this);
-        avatar.setText(initials(entry));
-        avatar.setTextColor(luminance(tint) > 0.34 ? 0xff000000 : 0xffffffff);
-        avatar.setTextSize(Character.isLetterOrDigit(avatar.getText().charAt(0)) ? 15 : 24);
-        avatar.setTypeface(medium());
-        avatar.setGravity(Gravity.CENTER);
-        avatar.setBackground(oval(tint));
-        avatar.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        LinearLayout.LayoutParams avatarParams = new LinearLayout.LayoutParams(dp(46), dp(46));
-        avatarParams.setMarginEnd(dp(14));
-        row.addView(avatar, avatarParams);
+        row.addView(avatar(entry, tint), avatarParams());
 
         LinearLayout middle = column();
         TextView merchant = text(middle, Names.pretty(entry.merchant()), 16, p.ink(), true);
@@ -2803,6 +3071,53 @@ public final class MainActivity extends Activity {
     /** A hairline: one physical pixel, two on very dense screens. */
     private int hair() {
         return getResources().getDisplayMetrics().density / 2 > 1 ? 2 : 1;
+    }
+
+    private LinearLayout.LayoutParams avatarParams() {
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(dp(46), dp(46));
+        params.setMarginEnd(dp(14));
+        return params;
+    }
+
+    /**
+     * Who or what a payment was: the institution's logo when it's a bank or Etica, the category's
+     * icon for tagged spending, or initials. A payment read from a bank wears that bank's mark.
+     */
+    private View avatar(Entry entry, int tint) {
+        FrameLayout holder = new FrameLayout(this);
+        holder.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        int logo = Icons.logo(entry.merchant());
+        boolean tagged = entry.kind().equals("expense") && !entry.category().equals(Categories.UNCATEGORIZED);
+        if (logo != 0 && !tagged) {
+            ImageView mark = new ImageView(this);
+            mark.setImageDrawable(Icons.round(this, logo));
+            holder.addView(mark, new FrameLayout.LayoutParams(-1, -1));
+        } else if (tagged) {
+            ImageView icon = new ImageView(this);
+            icon.setImageResource(Icons.category(entry.category()));
+            icon.setImageTintList(ColorStateList.valueOf(luminance(tint) > 0.6 ? 0xff000000 : 0xffffffff));
+            icon.setPadding(dp(11), dp(11), dp(11), dp(11));
+            icon.setBackground(oval(tint));
+            holder.addView(icon, new FrameLayout.LayoutParams(-1, -1));
+        } else {
+            TextView letters = new TextView(this);
+            letters.setText(initials(entry));
+            letters.setTextColor(luminance(tint) > 0.34 ? 0xff000000 : 0xffffffff);
+            letters.setTextSize(Character.isLetterOrDigit(letters.getText().charAt(0)) ? 15 : 24);
+            letters.setTypeface(medium());
+            letters.setGravity(Gravity.CENTER);
+            letters.setBackground(oval(tint));
+            holder.addView(letters, new FrameLayout.LayoutParams(-1, -1));
+        }
+        int source = Icons.logo(entry.source());
+        if (source != 0 && source != logo && source != R.drawable.logo_mpesa) {
+            ImageView badge = new ImageView(this);
+            badge.setImageDrawable(Icons.round(this, source));
+            badge.setBackground(oval(p.bg()));
+            badge.setPadding(dp(2), dp(2), dp(2), dp(2));
+            holder.addView(badge, new FrameLayout.LayoutParams(dp(20), dp(20), Gravity.BOTTOM | Gravity.END));
+        }
+        return holder;
     }
 
     private static String initials(Entry entry) {
@@ -3254,8 +3569,9 @@ public final class MainActivity extends Activity {
                 ? unread + (unread == 1 ? " message" : " messages") + " Rill couldn’t read" : "M-PESA, I&M, SBM, Equity, KCB, Etica, Ziidi",
                 unread > 0 ? smallPill("Look", true) : chevron(), leaving(sheet, this::supportedPage));
         Accounts.Platform platform = Accounts.current(this);
-        settingsRow(group, R.drawable.nav_save, 0xff2f7cf6, "Investment platform", platform.name()
+        LinearLayout investing = settingsRow(group, Icons.logo(platform.name()) != 0 ? 0 : R.drawable.nav_save, 0xff2f7cf6, "Investment platform", platform.name()
                 + (platform.member().isEmpty() ? " · add your member number" : " · " + platform.member()), chevron(), leaving(sheet, this::choosePlatform));
+        if (Icons.logo(platform.name()) != 0) withLogo(investing, platform.name());
         SavingPlan plan = SavingPlan.load(this);
         settingsRow(group, R.drawable.ic_pen, 0xfff7a33b, "Saving rule", plan.active() ? describeShort(plan) : "Not set up",
                 chevron(), leaving(sheet, () -> editPlan(plan)));
@@ -3332,6 +3648,7 @@ public final class MainActivity extends Activity {
         settingsRow(group, 0, 0, "Privacy policy", "Your data stays on your phone", chevron(), () -> openUrl("https://rill.kigo.ke/privacy"));
         settingsRow(group, 0, 0, "Terms", null, chevron(), () -> openUrl("https://rill.kigo.ke/terms"));
         settingsRow(group, 0, 0, "Font", "Manrope, SIL Open Font License", chevron(), () -> openUrl(SOURCE + "/blob/main/licenses/Manrope-OFL.txt"));
+        settingsRow(group, 0, 0, "Category icons", "Lucide, ISC licence", chevron(), () -> openUrl(SOURCE + "/blob/main/licenses/Lucide-ISC.txt"));
         sheet.show();
     }
 
@@ -3655,6 +3972,47 @@ public final class MainActivity extends Activity {
             swatches.addView(circle, new ViewGroup.LayoutParams(dp(38), dp(38)));
         }
         sheet.body.addView(swatches);
+        // An icon to know it by: guessed from the name until you pick one yourself.
+        label(sheet.body, "Icon");
+        String mine = editing == null ? null : CustomCategories.customIcon(editing);
+        String[] icon = {mine != null ? mine : Icons.suggest(editing == null ? "" : editing)};
+        boolean[] picked = {mine != null};
+        FlowLayout icons = new FlowLayout(this, dp(10));
+        List<ImageView> tiles = new ArrayList<>();
+        Runnable styleIcons = () -> {
+            for (ImageView tile : tiles) {
+                boolean on = tile.getTag().equals(icon[0]);
+                tile.setBackground(on ? oval(color[0]) : oval(0x14ffffff));
+                tile.setImageTintList(ColorStateList.valueOf(on ? Color.WHITE : p.muted()));
+                tile.setSelected(on);
+            }
+        };
+        for (Map.Entry<String, Integer> option : Icons.ALL.entrySet()) {
+            ImageView tile = new ImageView(this);
+            tile.setImageResource(option.getValue());
+            tile.setTag(option.getKey());
+            tile.setPadding(dp(9), dp(9), dp(9), dp(9));
+            tile.setContentDescription(option.getKey() + " icon");
+            tile.setOnClickListener(view -> {
+                buzz(view, HapticFeedbackConstants.CLOCK_TICK);
+                icon[0] = option.getKey();
+                picked[0] = true;
+                styleIcons.run();
+            });
+            tiles.add(tile);
+            icons.addView(tile, new ViewGroup.LayoutParams(dp(42), dp(42)));
+        }
+        styleIcons.run();
+        for (View circle : circles) {
+            Runnable before = (Runnable) circle.getTag();
+            circle.setTag((Runnable) () -> { before.run(); styleIcons.run(); });
+        }
+        if (editing == null) name.addTextChangedListener(onType(() -> {
+            if (picked[0]) return;
+            icon[0] = Icons.suggest(name.getText().toString());
+            styleIcons.run();
+        }));
+        sheet.body.addView(icons);
         gap(sheet.body, 20);
         sheet.body.addView(pillButton(editing == null ? "Add category" : "Save", true, () -> {
             String typed = name.getText().toString().strip();
@@ -3669,10 +4027,10 @@ public final class MainActivity extends Activity {
             }
             if (problem != null) { name.setError(problem); return; }
             if (editing == null) {
-                CustomCategories.put(this, typed, color[0]);
+                CustomCategories.put(this, typed, color[0], icon[0]);
                 quiet("Added " + typed);
             } else {
-                CustomCategories.rename(this, editing, typed, color[0]);
+                CustomCategories.rename(this, editing, typed, color[0], icon[0]);
                 if (!typed.equals(editing)) ledger.moveCategory(editing, typed);
                 quiet(typed.equals(editing) ? "Saved " + typed : "Renamed to " + typed);
             }
@@ -3751,11 +4109,8 @@ public final class MainActivity extends Activity {
 
     private void categoryRow(LinearLayout group, String name, int uses, Runnable onClick) {
         LinearLayout row = settingsRow(group, 0, 0, name, null, valueChevron(uses == 1 ? "1 payment" : uses + " payments"), onClick);
-        View dot = new View(this);
-        dot.setBackground(oval(p.tint(name)));
-        LinearLayout.LayoutParams dotParams = new LinearLayout.LayoutParams(dp(10), dp(10));
-        dotParams.setMarginEnd(dp(14));
-        row.addView(dot, 0, dotParams);
+        row.addView(iconBadge(Icons.category(name), p.tint(name), Color.WHITE, 34), 0);
+        ((LinearLayout.LayoutParams) row.getChildAt(0).getLayoutParams()).setMarginEnd(dp(14));
         row.setMinimumHeight(dp(56));
     }
 
@@ -4217,6 +4572,11 @@ public final class MainActivity extends Activity {
             LinearLayout row = new LinearLayout(this);
             row.setGravity(Gravity.CENTER_VERTICAL);
             row.setPadding(dp(4), dp(12), dp(4), dp(12));
+            if (Icons.logo(platform.name()) != 0) {
+                View logo = mark(platform.name(), 0, 36);
+                ((LinearLayout.LayoutParams) logo.getLayoutParams()).setMarginEnd(dp(14));
+                row.addView(logo);
+            }
             LinearLayout copy = column();
             text(copy, platform.name(), 16, p.ink(), platform.id().equals(current));
             List<String> ways = new ArrayList<>();
@@ -4310,7 +4670,8 @@ public final class MainActivity extends Activity {
             String detail = seen == null ? kind + " · nothing yet"
                     : kind + " · " + (seen.movements() > 0 ? seen.movements() + (seen.movements() == 1 ? " transaction" : " transactions")
                     : seen.echoes() + " confirmations") + " · last " + SHORT.format(Instant.ofEpochMilli(seen.last()));
-            settingsRow(group, 0, 0, institution.name(), detail, null, null);
+            LinearLayout row = settingsRow(group, 0, 0, institution.name(), detail, null, null);
+            withLogo(row, institution.name());
         }
         List<Ledger.Unread> unread = ledger.unread();
         if (!unread.isEmpty()) {
@@ -5163,9 +5524,10 @@ public final class MainActivity extends Activity {
         for (String label : labels) {
             TextView chip = chip(label, label.equals(selected));
             if (categories.contains(label)) {
-                GradientDrawable dot = oval(p.tint(label));
-                dot.setSize(dp(9), dp(9));
-                chip.setCompoundDrawablesRelativeWithIntrinsicBounds(dot, null, null, null);
+                Drawable icon = getDrawable(Icons.category(label)).mutate();
+                icon.setTint(p.tint(label));
+                icon.setBounds(0, 0, dp(18), dp(18));
+                chip.setCompoundDrawablesRelative(icon, null, null, null);
                 chip.setCompoundDrawablePadding(dp(8));
             }
             views.add(chip);

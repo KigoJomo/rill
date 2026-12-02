@@ -16,6 +16,7 @@ import java.util.Map;
 final class CustomCategories {
     private static final String PREFS = "categories";
     private static Map<String, Integer> custom;
+    private static final Map<String, String> icons = new java.util.HashMap<>();
 
     private CustomCategories() {}
 
@@ -42,6 +43,8 @@ final class CustomCategories {
                 for (int i = 0; i < list.length(); i++) {
                     JSONObject item = list.getJSONObject(i);
                     custom.put(item.getString("name"), item.getInt("color"));
+                    String icon = item.optString("icon", "");
+                    if (!icon.isEmpty()) icons.put(item.getString("name"), icon);
                 }
             } catch (JSONException broken) {
                 // A damaged list leaves only the built-ins.
@@ -54,6 +57,11 @@ final class CustomCategories {
     static Integer customColor(String name) {
         Map<String, Integer> loaded = custom;
         return loaded == null ? null : loaded.get(name);
+    }
+
+    /** The icon you picked for one of your categories, or null. */
+    static String customIcon(String name) {
+        return icons.get(name);
     }
 
     /** Checks a proposed name; returns why it can't be used, or null if it's fine. */
@@ -69,12 +77,15 @@ final class CustomCategories {
         return null;
     }
 
-    static synchronized void put(Context context, String name, int color) {
+    static synchronized void put(Context context, String name, int color, String icon) {
         custom(context).put(name.strip(), color);
+        icons.put(name.strip(), icon);
         save(context);
     }
 
-    static synchronized void rename(Context context, String from, String to, int color) {
+    static synchronized void rename(Context context, String from, String to, int color, String icon) {
+        icons.remove(from);
+        icons.put(to.strip(), icon);
         Map<String, Integer> renamed = new LinkedHashMap<>();
         for (Map.Entry<String, Integer> item : custom(context).entrySet()) {
             if (item.getKey().equals(from)) renamed.put(to.strip(), color);
@@ -86,6 +97,7 @@ final class CustomCategories {
 
     static synchronized void remove(Context context, String name) {
         custom(context).remove(name);
+        icons.remove(name);
         save(context);
     }
 
@@ -93,7 +105,10 @@ final class CustomCategories {
         JSONArray list = new JSONArray();
         try {
             for (Map.Entry<String, Integer> item : custom.entrySet()) {
-                list.put(new JSONObject().put("name", item.getKey()).put("color", item.getValue()));
+                JSONObject saved = new JSONObject().put("name", item.getKey()).put("color", item.getValue());
+                String icon = icons.get(item.getKey());
+                if (icon != null) saved.put("icon", icon);
+                list.put(saved);
             }
         } catch (JSONException impossible) {
             throw new IllegalStateException(impossible);

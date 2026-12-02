@@ -778,6 +778,22 @@ final class Ledger extends SQLiteOpenHelper {
                 }
             }
             db.delete("budget", "line = ?", new String[]{from});
+            // So do its expected expenses, and its place among another line's.
+            List<Object[]> moves = new ArrayList<>();
+            try (Cursor rows = db.rawQuery("SELECT period_start, line, cents FROM budget WHERE instr(line, ?) > 0", new String[]{Budget.ITEM})) {
+                while (rows.moveToNext()) {
+                    String line = rows.getString(1);
+                    int split = line.indexOf(Budget.ITEM);
+                    String owner = line.substring(0, split), item = line.substring(split + Budget.ITEM.length());
+                    String renamed = (owner.equals(from) ? to : owner) + Budget.ITEM + (item.equals(from) ? to : item);
+                    if (!renamed.equals(line)) moves.add(new Object[]{rows.getLong(0), line, renamed, rows.getLong(2)});
+                }
+            }
+            for (Object[] move : moves) {
+                db.delete("budget", "period_start = ? AND line = ?", new String[]{move[0].toString(), (String) move[1]});
+                db.execSQL("INSERT OR IGNORE INTO budget (period_start, line, cents) VALUES (?, ?, 0)", new Object[]{move[0], move[2]});
+                db.execSQL("UPDATE budget SET cents = cents + ? WHERE period_start = ? AND line = ?", new Object[]{move[3], move[0], move[2]});
+            }
             db.setTransactionSuccessful();
         } finally {
             db.endTransaction();

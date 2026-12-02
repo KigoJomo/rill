@@ -13,6 +13,7 @@ public final class BudgetTest {
     public static void main(String[] args) {
         periods();
         plans();
+        items();
         actuals();
         tracking();
         overview();
@@ -83,6 +84,57 @@ public final class BudgetTest {
         expect(-1_100_000L, plan.with(Budget.INCOME, 3_600_000L).unassigned(), "over-assigned is negative");
         expect(true, Budget.Plan.of(Map.of(Budget.MARKER, 0L)).empty(), "a marker alone is an empty plan");
         expect("Fees", Budget.name(Budget.FEES), "fees by name");
+    }
+
+    private static void items() {
+        Budget.Plan plan = new Budget.Plan(8_000_000, 1_000_000, Map.of("Bills", 500_000L, "Fuel", 400_000L, "Transport", 300_000L));
+        Budget.Plan bills = plan.withItem("Bills", "Internet", 300_000).withItem("Bills", "Electricity", 250_000);
+        expect(1_050_000L, bills.lines().get("Bills"), "items add to what the line already had");
+        expect(550_000L, bills.itemized("Bills"), "the items' sum");
+        expect(500_000L, bills.loose("Bills"), "what's beyond them");
+        Budget.Plan exact = new Budget.Plan(0, 0, Map.of()).withItem("Bills", "Internet", 300_000).withItem("Bills", "Water", 100_000);
+        expect(400_000L, exact.lines().get("Bills"), "a line made of items is their sum");
+        expect(List.of("Internet", "Water"), new ArrayList<>(exact.items("Bills").keySet()), "in the order added");
+        expect(300_000L, exact.withItem("Bills", "Internet", 0).lines().get("Bills") + 200_000L, "removing an item takes its amount off");
+        expect(false, exact.withItem("Bills", "Internet", 0).withItem("Bills", "Water", 0).lines().containsKey("Bills"), "no items and nothing else: no line");
+        expect(400_000L, exact.with("Bills", 100_000).lines().get("Bills"), "a line never drops below its items");
+        expect(true, exact.with("Bills", 0).items("Bills").isEmpty(), "removing a line removes its items");
+
+        Budget.Plan rows = Budget.Plan.of(bills.rows());
+        expect(bills.lines(), rows.lines(), "lines round-trip with items");
+        expect(bills.items("Bills"), rows.items("Bills"), "items round-trip");
+
+        // Fuel goes into Transport: no longer a line of its own, and its spending counts there.
+        Budget.Plan transport = plan.withItem("Transport", "Fuel", 400_000);
+        expect(false, transport.lines().containsKey("Fuel"), "a category taken in stops being a line");
+        expect(700_000L, transport.lines().get("Transport"), "Transport now covers fuel");
+        expect("Transport", transport.parentOf("Fuel"), "Fuel's line");
+        expect(true, transport.counts("Transport", "Fuel"), "a fuel payment counts in Transport");
+        Budget.Period nov = Budget.Cycle.month(1).at(LocalDate.of(2026, 11, 15));
+        List<Entry> entries = List.of(
+                entry("M-PESA", "F1", 2026, 11, 3, "Shell Kilimani", 350_000, 0, "expense", "Fuel"),
+                entry("M-PESA", "T1", 2026, 11, 4, "Uber", 50_000, 0, "expense", "Transport"),
+                entry("M-PESA", "I1", 2026, 11, 5, "Safaricom Home", 300_000, 0, "expense", "Bills"),
+                entry("M-PESA", "K1", 2026, 11, 6, "KPLC PREPAID", 120_000, 0, "expense", "Bills"));
+        Budget.Actuals actual = Budget.actuals(entries, List.of(), nov, NAIROBI);
+        Budget.Track track = Budget.tracks(transport, actual, nov, LocalDate.of(2026, 11, 15)).stream()
+                .filter(t -> t.line().equals("Transport")).findFirst().orElseThrow();
+        expect(400_000L, track.spent(), "Transport's spending includes fuel");
+        expect(true, Budget.unplanned(transport, actual).stream().noneMatch(e -> e.getKey().equals("Fuel")), "fuel isn't unplanned");
+        expect("KSh 3,000 left in Transport", Budget.afterPayment("Fuel", transport, actual, nov, LocalDate.of(2026, 11, 15)),
+                "the note after a fuel payment speaks of Transport");
+
+        // Expected expenses tick off: by payee name, by a near amount, or a category's own spending.
+        Map<String, Long> expected = new LinkedHashMap<>();
+        expected.put("Internet", 300_000L);
+        expected.put("KPLC", 150_000L);
+        expected.put("Water", 80_000L);
+        List<Entry> billPayments = entries.stream().filter(e -> e.category().equals("Bills")).toList();
+        expect(java.util.Set.of("Internet", "KPLC"), Budget.paid(expected, billPayments, actual.spent()), "internet by amount, KPLC by name");
+        expect(java.util.Set.of("Fuel"), Budget.paid(Map.of("Fuel", 380_000L), List.of(), actual.spent()), "fuel by its category's spending");
+
+        Budget.Plan weekly = Budget.scale(exact, 28, 7);
+        expect(weekly.itemized("Bills"), weekly.lines().get("Bills"), "scaling keeps a line equal to its items");
     }
 
     private static void actuals() {
