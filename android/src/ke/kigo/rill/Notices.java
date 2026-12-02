@@ -19,10 +19,11 @@ final class Notices {
 
     /**
      * Whether a notice is shown. With "Important only" on, quiet and normal notices stay hidden,
-     * except one carrying an action such as Undo, since that's the only way to take it back.
+     * except one carrying an action such as Undo, since that's the only way to take it back, and
+     * the answer to something you just asked for, like "Check now".
      */
-    static boolean shows(boolean importantOnly, Level level, boolean hasAction) {
-        return !importantOnly || level == Level.IMPORTANT || hasAction;
+    static boolean shows(boolean importantOnly, Level level, boolean hasAction, boolean asked) {
+        return !importantOnly || level == Level.IMPORTANT || hasAction || asked;
     }
 
     /** How long a notice stays before it slides away. An action gives you longer to reach it. */
@@ -43,13 +44,15 @@ final class Notices {
         String name = Names.pretty(entry.merchant());
         return switch (entry.kind()) {
             case "income" -> amount + " received from " + name;
-            case "transfer" -> amount + " moved · " + name;
+            // Money coming in is income; a transfer is recorded from the side that sent it.
+            case "transfer" -> amount + " sent to " + name;
             case "investment" -> amount + " invested in " + fund;
             case "withdrawal" -> amount + " taken out of " + name;
             case "loan" -> amount + " borrowed · " + name;
             case "repayment" -> amount + " repaid · " + name;
             case "reversal" -> amount + " reversed";
-            case "cash" -> amount + " cash · " + name;
+            // A withdrawal or a deposit: the entry doesn't say which, so only the agent is named.
+            case "cash" -> "Cash: " + amount + " at " + name;
             default -> null;
         };
     }

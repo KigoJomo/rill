@@ -302,6 +302,7 @@ public final class MainActivity extends Activity {
         // A notice belongs to the screen it was about; it doesn't wait for the next visit.
         if (noticeNext != null) noticeTimer.removeCallbacks(noticeNext);
         noticeNext = null;
+        noticeNextActs = false;
         removeNoticeNow();
         super.onStop();
     }
@@ -354,7 +355,7 @@ public final class MainActivity extends Activity {
 
     /** Checks GitHub off the main thread; a manual check reports the result either way. */
     private void checkForUpdate(boolean manual) {
-        if (manual) quiet("Checking for updates…");
+        if (manual) answer("Checking for updates…", true);
         Context app = getApplicationContext();
         new Thread(() -> {
             Updater.Outcome outcome = Updater.check(app);
@@ -365,7 +366,7 @@ public final class MainActivity extends Activity {
                     if (resumed) offerUpdate(manual);
                 } else if (manual) {
                     switch (outcome) {
-                        case UP_TO_DATE -> toast("Rill " + version() + " is the latest version");
+                        case UP_TO_DATE -> answer("Rill " + version() + " is the latest version", false);
                         case OFFLINE -> problem("Couldn’t reach GitHub", "Try again when you’re online.");
                         case BUSY -> problem("GitHub is busy", "Rill will try again later.");
                         default -> problem("Couldn’t check for updates", "Try again in a little while.");
@@ -4606,7 +4607,7 @@ public final class MainActivity extends Activity {
     }
 
     private void runSmsImport(long since) {
-        quiet("Reading your messages…");
+        answer("Reading your messages…", true);
         Context app = getApplicationContext();
         new Thread(() -> {
             SmsImport.Result result;
@@ -4746,7 +4747,7 @@ public final class MainActivity extends Activity {
                                 .append(entry.kind()).append(',').append(cell(entry.category())).append('\n');
                     }
                     out.write(csv.toString().getBytes(StandardCharsets.UTF_8));
-                    runOnUiThread(() -> toast("Exported " + entries.size() + " transactions"));
+                    runOnUiThread(() -> answer("Exported " + entries.size() + " transactions", false));
                 } catch (IOException | SecurityException failure) {
                     runOnUiThread(() -> problem("Couldn’t save the file", "Try again, or pick another place for it."));
                 }
@@ -4789,7 +4790,7 @@ public final class MainActivity extends Activity {
         int added = ledger.add(entries);
         ledger.markInvestments(Accounts.members(this));
         int skipped = entries.size() - added;
-        toast(added == 0 ? "Already in Rill" : "Added " + added + (skipped > 0 ? " · " + skipped + " already in Rill" : ""));
+        answer(added == 0 ? "Already in Rill" : "Added " + added + (skipped > 0 ? " · " + skipped + " already in Rill" : ""), false);
         PlanAlerts.refresh(this);
         tab = 0; source = ALL; category = null; onlyReview = false; monthOffset = 0; query = ""; limit = 60;
         render(false);
@@ -5356,28 +5357,40 @@ public final class MainActivity extends Activity {
 
     /** A small capsule for an acknowledgement: "Saved", "Reminders weekly". */
     private void quiet(String message) {
-        notice(Notices.Level.QUIET, message, null, false, null, null);
+        notice(Notices.Level.QUIET, message, null, false, null, null, false);
     }
 
     /** A banner saying what Rill just did. */
     private void toast(String message) {
-        notice(Notices.Level.NORMAL, message, null, false, null, null);
+        notice(Notices.Level.NORMAL, message, null, false, null, null, false);
+    }
+
+    /**
+     * The result of something you asked for whose outcome nothing else on screen shows, like
+     * "Check now" or an export. Shown even with only important notices on. {@code working} is
+     * the capsule while it runs.
+     */
+    private void answer(String message, boolean working) {
+        notice(working ? Notices.Level.QUIET : Notices.Level.NORMAL, message, null, false, null, null, true);
     }
 
     /** A banner with an action such as Undo. */
     private void snack(String message, String action, Runnable onAction) {
-        notice(Notices.Level.NORMAL, message, null, false, action, onAction);
+        notice(Notices.Level.NORMAL, message, null, false, action, onAction, false);
     }
 
     /** A large card for something that went wrong, with what to do about it. */
     private void problem(String title, String detail) {
-        notice(Notices.Level.IMPORTANT, title, detail, true, null, null);
+        notice(Notices.Level.IMPORTANT, title, detail, true, null, null, false);
     }
 
     private View noticeFrame;
     private Notices.Level noticeLevel;
     private long noticeSince;
     private Runnable noticeNext;
+    /** Whether the notice waiting in {@link #noticeNext} carries an action such as Undo. */
+    private boolean noticeNextActs;
+    private View noticeActing;
     private final Handler noticeTimer = new Handler(Looper.getMainLooper());
     private final Runnable hideNotice = () -> hideNotice(noticeFrame);
 
@@ -5387,13 +5400,16 @@ public final class MainActivity extends Activity {
      * A new notice replaces the one showing, except that a quieter one waits for a more
      * important one that has only just appeared.
      */
-    private void notice(Notices.Level level, String title, String detail, boolean problem, String action, Runnable onAction) {
-        if (!Notice.shows(this, level, action != null) || isFinishing() || isDestroyed()) return;
+    private void notice(Notices.Level level, String title, String detail, boolean problem, String action, Runnable onAction, boolean asked) {
+        if (!Notice.shows(this, level, action != null, asked) || isFinishing() || isDestroyed()) return;
         if (noticeFrame != null && noticeLevel != null && level.compareTo(noticeLevel) < 0) {
             long shown = SystemClock.uptimeMillis() - noticeSince;
             if (shown < 1_500) {
+                // One notice waits at a time; one with Undo is never pushed out by one without.
+                if (noticeNext != null && noticeNextActs && action == null) return;
                 if (noticeNext != null) noticeTimer.removeCallbacks(noticeNext);
-                noticeNext = () -> { noticeNext = null; notice(level, title, detail, problem, action, onAction); };
+                noticeNextActs = action != null;
+                noticeNext = () -> { noticeNext = null; notice(level, title, detail, problem, action, onAction, asked); };
                 noticeTimer.postDelayed(noticeNext, 1_500 - shown);
                 return;
             }
@@ -5414,8 +5430,11 @@ public final class MainActivity extends Activity {
         noticeFrame = frame[0];
         noticeLevel = level;
         noticeSince = SystemClock.uptimeMillis();
+        long stay = Notices.stayMs(level, action != null);
+        noticeActing = action != null ? frame[0] : null;
+        Notice.actionUntil = action != null ? noticeSince + stay + 300 : 0;
         Notice.enter(card, level, problem);
-        noticeTimer.postDelayed(hideNotice, Notices.stayMs(level, action != null));
+        noticeTimer.postDelayed(hideNotice, stay);
     }
 
     private void hideNotice(View frame) {
@@ -5432,6 +5451,7 @@ public final class MainActivity extends Activity {
     }
 
     private void removeNoticeWindow(View frame) {
+        if (noticeActing == frame) { noticeActing = null; Notice.actionUntil = 0; }
         try {
             if (frame.isAttachedToWindow()) getWindowManager().removeViewImmediate(frame);
         } catch (IllegalArgumentException gone) {

@@ -17,6 +17,7 @@ import android.graphics.drawable.RippleDrawable;
 import android.hardware.display.DisplayManager;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.provider.Settings;
 import android.text.TextUtils;
 import android.view.Display;
@@ -83,6 +84,8 @@ final class CheckInPopup {
      */
     static void saved(Context base, Entry entry, String message, String detail) {
         MAIN.post(() -> {
+            long held = heldFor();
+            if (held > 0) { MAIN.postDelayed(() -> saved(base, entry, message, detail), held); return; }
             if (!Notice.shows(base, Notices.Level.NORMAL, false)) {
                 if (showing == null || asking == null) followWithBatch(base, entry, 400, -1);
                 return;
@@ -133,6 +136,8 @@ final class CheckInPopup {
             @Override public void run() {
                 if (batchNext != this) return;
                 if (showing != null && asking != null) { batchNext = null; return; }
+                long held = heldFor();
+                if (held > 0) { MAIN.postDelayed(this, held); return; }
                 if (showing != null) {
                     // Let the confirmation slide away first, then come in.
                     dismiss();
@@ -296,22 +301,39 @@ final class CheckInPopup {
      */
     static void note(Context base, Notices.Level level, String title, String detail, boolean problem, Intent open) {
         if (!Notice.shows(base, level, false)) return;
-        MAIN.post(() -> {
-            if (showing != null && asking != null) return;
-            if (!available(base)) return;
-            try {
-                buildNote(base, level, title, detail, problem, open);
-            } catch (RuntimeException refused) {
-                // Rill shows it in the app either way.
-            }
-        });
+        MAIN.post(() -> noteWhenFree(base, level, title, detail, problem, open, 0));
+    }
+
+    /**
+     * A note waits its turn: for the card on screen and the "set aside" card due after it, and for
+     * an Undo at the top of Rill. After about 20 seconds of waiting it's dropped; Rill shows the
+     * money either way.
+     */
+    private static void noteWhenFree(Context base, Notices.Level level, String title, String detail, boolean problem, Intent open, int tries) {
+        if (showing != null && asking != null) return;
+        long wait = heldFor();
+        if (showing != null || batchNext != null) wait = Math.max(wait, 1_500);
+        if (wait > 0) {
+            if (tries < 12) MAIN.postDelayed(() -> noteWhenFree(base, level, title, detail, problem, open, tries + 1), Math.min(wait, 3_000));
+            return;
+        }
+        if (!available(base)) return;
+        try {
+            buildNote(base, level, title, detail, problem, open);
+        } catch (RuntimeException refused) {
+            // Rill shows it in the app either way.
+        }
+    }
+
+    /** How long an in-app notice with Undo still holds the top of the screen, or 0. */
+    private static long heldFor() {
+        return Math.max(0, Notice.actionUntil - SystemClock.uptimeMillis());
     }
 
     private static void buildNote(Context base, Notices.Level level, String title, String detail, boolean problem, Intent open) {
         Display display = base.getSystemService(DisplayManager.class).getDisplay(Display.DEFAULT_DISPLAY);
         Context context = base.createWindowContext(display, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, null);
         WindowManager windows = context.getSystemService(WindowManager.class);
-        cancelBatch();
         dismissNow();
         float density = context.getResources().getDisplayMetrics().density;
         Runnable tap = open == null ? null : () -> context.startActivity(new Intent(open).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
