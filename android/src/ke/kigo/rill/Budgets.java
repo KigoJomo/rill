@@ -95,7 +95,7 @@ final class Budgets {
             Budget.Period period = cycle(context).at(today());
             if (!period.contains(Budget.day(saved.time(), NAIROBI))) return null;
             Budget.Plan plan = plan(context, period);
-            if (!plan.lines().containsKey(saved.category())) return null;
+            if (!plan.lines().containsKey(saved.category()) && plan.parentOf(saved.category()) == null) return null;
             Ledger ledger = Ledger.open(context);
             Budget.Actuals actuals = Budget.actuals(ledger.entries(), deposits(ledger), period, NAIROBI);
             return Budget.afterPayment(saved.category(), plan, actuals, period, today());

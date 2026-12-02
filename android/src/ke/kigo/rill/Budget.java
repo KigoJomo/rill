@@ -138,9 +138,21 @@ final class Budget {
 
     // ------------------------------------------------------------------ plan
 
-    /** A period's plan. {@code lines} maps a category (or {@link #FEES}) to what it may take. */
-    record Plan(long income, long save, Map<String, Long> lines) {
-        static final Plan EMPTY = new Plan(0, 0, Map.of());
+    /** Separates a line from one of its expected expenses in a stored row: "Bills" + ITEM + "Internet". */
+    static final String ITEM = "\u001f";
+
+    /**
+     * A period's plan. {@code lines} maps a category (or {@link #FEES}) to what it may take.
+     * {@code items} breaks a line down into the expenses you expect in it ("Internet", "Electricity"
+     * in Bills); a line with items is their sum plus anything you've given it beyond them. An item
+     * named after another category (Fuel in Transport) brings that category's spending into the line.
+     */
+    record Plan(long income, long save, Map<String, Long> lines, Map<String, Map<String, Long>> items) {
+        static final Plan EMPTY = new Plan(0, 0, Map.of(), Map.of());
+
+        Plan(long income, long save, Map<String, Long> lines) {
+            this(income, save, lines, Map.of());
+        }
 
         long spending() {
             long total = 0;
@@ -153,18 +165,66 @@ final class Budget {
 
         boolean empty() { return income == 0 && save == 0 && lines.isEmpty(); }
 
+        /** The expected expenses in a line, in the order you added them. Empty when it isn't broken down. */
+        Map<String, Long> items(String line) {
+            Map<String, Long> found = items.get(line);
+            return found == null ? Map.of() : found;
+        }
+
+        /** What a line's items add up to. */
+        long itemized(String line) {
+            long total = 0;
+            for (long cents : items(line).values()) total += cents;
+            return total;
+        }
+
+        /** What a line has beyond its items: the part that can be moved elsewhere. All of it when it has no items. */
+        long loose(String line) {
+            return Math.max(0, lines.getOrDefault(line, 0L) - itemized(line));
+        }
+
+        /** The line whose items include {@code category}, or null when no line takes it in. */
+        String parentOf(String category) {
+            for (Map.Entry<String, Map<String, Long>> line : items.entrySet()) {
+                if (!line.getKey().equals(category) && line.getValue().containsKey(category)) return line.getKey();
+            }
+            return null;
+        }
+
+        /** The categories a line takes in through its items, as well as its own. */
+        Set<String> takesIn(String line) {
+            Set<String> result = new HashSet<>();
+            for (String item : items(line).keySet()) if (!item.equals(line)) result.add(item);
+            return result;
+        }
+
         static Plan of(Map<String, Long> rows) {
             Map<String, Long> lines = new LinkedHashMap<>();
+            Map<String, Map<String, Long>> items = new LinkedHashMap<>();
             long income = 0, save = 0;
             for (Map.Entry<String, Long> row : rows.entrySet()) {
-                switch (row.getKey()) {
+                String key = row.getKey();
+                int split = key.indexOf(ITEM);
+                if (split > 0) {
+                    if (row.getValue() > 0) items.computeIfAbsent(key.substring(0, split), k -> new LinkedHashMap<>())
+                            .put(key.substring(split + ITEM.length()), row.getValue());
+                    continue;
+                }
+                switch (key) {
                     case INCOME -> income = row.getValue();
                     case SAVE -> save = row.getValue();
                     case MARKER -> { }
-                    default -> { if (row.getValue() > 0) lines.put(row.getKey(), row.getValue()); }
+                    default -> { if (row.getValue() > 0) lines.put(key, row.getValue()); }
                 }
             }
-            return new Plan(income, save, lines);
+            items.keySet().retainAll(lines.keySet());
+            // A line is never less than its items, whatever was stored.
+            for (Map.Entry<String, Map<String, Long>> line : items.entrySet()) {
+                long sum = 0;
+                for (long cents : line.getValue().values()) sum += cents;
+                lines.merge(line.getKey(), sum, Math::max);
+            }
+            return new Plan(income, save, lines, items);
         }
 
         Map<String, Long> rows() {
@@ -172,19 +232,115 @@ final class Budget {
             rows.put(MARKER, 0L);
             if (income > 0) rows.put(INCOME, income);
             if (save > 0) rows.put(SAVE, save);
-            for (Map.Entry<String, Long> line : lines.entrySet()) if (line.getValue() > 0) rows.put(line.getKey(), line.getValue());
+            for (Map.Entry<String, Long> line : lines.entrySet()) {
+                if (line.getValue() <= 0) continue;
+                rows.put(line.getKey(), line.getValue());
+                for (Map.Entry<String, Long> item : items(line.getKey()).entrySet()) {
+                    if (item.getValue() > 0) rows.put(line.getKey() + ITEM + item.getKey(), item.getValue());
+                }
+            }
             return rows;
         }
 
+        /**
+         * Sets what a line may take. A line with items never goes below them; setting it to 0
+         * removes it, items and all.
+         */
         Plan with(String line, long cents) {
             Map<String, Long> changed = new LinkedHashMap<>(lines);
+            Map<String, Map<String, Long>> breakdown = copy(items);
             long income = this.income, save = this.save;
             if (INCOME.equals(line)) income = Math.max(0, cents);
             else if (SAVE.equals(line)) save = Math.max(0, cents);
-            else if (cents > 0) changed.put(line, cents);
-            else changed.remove(line);
-            return new Plan(income, save, changed);
+            else if (cents > 0) changed.put(line, Math.max(cents, itemized(line)));
+            else { changed.remove(line); breakdown.remove(line); }
+            return new Plan(income, save, changed, breakdown);
         }
+
+        /**
+         * Sets one expected expense in a line, keeping whatever the line had beyond its items; 0
+         * removes it. An item that is a category planned on its own line moves in and stops being
+         * a line of its own.
+         */
+        Plan withItem(String line, String item, long cents) {
+            Map<String, Long> changed = new LinkedHashMap<>(lines);
+            Map<String, Map<String, Long>> breakdown = copy(items);
+            long extra = loose(line);
+            if (!item.equals(line) && changed.containsKey(item) && cents > 0) {
+                // Fuel moving into Transport: it stops being a line of its own.
+                changed.remove(item);
+                breakdown.remove(item);
+            }
+            Map<String, Long> list = breakdown.computeIfAbsent(line, k -> new LinkedHashMap<>());
+            if (cents > 0) list.put(item, cents); else list.remove(item);
+            if (list.isEmpty()) breakdown.remove(line);
+            long sum = 0;
+            for (long value : list.values()) sum += value;
+            long total = sum + extra;
+            if (total > 0) changed.put(line, total); else changed.remove(line);
+            return new Plan(income, save, changed, breakdown);
+        }
+
+        private static Map<String, Map<String, Long>> copy(Map<String, Map<String, Long>> items) {
+            Map<String, Map<String, Long>> result = new LinkedHashMap<>();
+            for (Map.Entry<String, Map<String, Long>> line : items.entrySet()) result.put(line.getKey(), new LinkedHashMap<>(line.getValue()));
+            return result;
+        }
+
+        /** The money with a category that a line takes in counted in that line instead. */
+        Actuals fold(Actuals actuals) {
+            if (items.isEmpty()) return actuals;
+            Map<String, Long> spent = new HashMap<>(actuals.spent());
+            Map<String, Integer> payments = new HashMap<>(actuals.payments());
+            for (String category : new ArrayList<>(spent.keySet())) {
+                String parent = lines.containsKey(category) ? null : parentOf(category);
+                if (parent == null) continue;
+                spent.merge(parent, spent.remove(category), Long::sum);
+                Integer count = payments.remove(category);
+                if (count != null) payments.merge(parent, count, Integer::sum);
+            }
+            return new Actuals(spent, payments, actuals.income(), actuals.invested());
+        }
+
+        /** True when a payment tagged {@code category} counts in {@code line}. */
+        boolean counts(String line, String category) {
+            return line.equals(category) || (!lines.containsKey(category) && line.equals(parentOf(category)));
+        }
+    }
+
+    /**
+     * Which of a line's expected expenses look paid: an item named after a category is paid once
+     * that category's spending reaches it; any other is paid by a payment whose payee contains its
+     * name, or failing that by one within a tenth of its amount. Each payment pays one item at most.
+     */
+    static Set<String> paid(Map<String, Long> items, List<Entry> payments, Map<String, Long> spentByCategory) {
+        Set<String> result = new HashSet<>();
+        List<Entry> left = new ArrayList<>(payments);
+        for (Map.Entry<String, Long> item : items.entrySet()) {
+            Long spent = spentByCategory.get(item.getKey());
+            if (spent != null && spent * 10 >= item.getValue() * 9) {
+                result.add(item.getKey());
+                left.removeIf(entry -> entry.category().equals(item.getKey()));
+            }
+        }
+        for (Map.Entry<String, Long> item : items.entrySet()) {
+            if (result.contains(item.getKey()) || spentByCategory.containsKey(item.getKey())) continue;
+            String name = item.getKey().toLowerCase(Locale.ROOT);
+            Entry match = null;
+            for (Entry entry : left) {
+                if (name.length() >= 3 && entry.merchant().toLowerCase(Locale.ROOT).contains(name)) { match = entry; break; }
+            }
+            if (match == null) {
+                for (Entry entry : left) {
+                    if (Math.abs(entry.cents() - item.getValue()) * 10 <= item.getValue()) { match = entry; break; }
+                }
+            }
+            if (match != null) {
+                result.add(item.getKey());
+                left.remove(match);
+            }
+        }
+        return result;
     }
 
     // ------------------------------------------------------------------ actual money
@@ -287,6 +443,7 @@ final class Budget {
     record Overview(long planned, long spent, long left, long safePerDay, float pace, State state, int daysLeft) {}
 
     static Overview overview(Plan plan, Actuals actuals, Period period, LocalDate today) {
+        actuals = plan.fold(actuals);
         long planned = plan.spending();
         long spent = actuals.totalSpent();
         int total = period.days();
@@ -314,6 +471,7 @@ final class Budget {
 
     /** Lines in the order that needs attention: over first, then ahead of pace, then the biggest. */
     static List<Track> tracks(Plan plan, Actuals actuals, Period period, LocalDate today) {
+        actuals = plan.fold(actuals);
         List<Track> result = new ArrayList<>();
         for (Map.Entry<String, Long> line : plan.lines().entrySet()) {
             result.add(track(line.getKey(), line.getValue(), actuals.spent(line.getKey()), period, today));
@@ -336,6 +494,7 @@ final class Budget {
 
     /** Spending with no line in the plan, biggest first. Untagged spending is listed apart. */
     static List<Map.Entry<String, Long>> unplanned(Plan plan, Actuals actuals) {
+        actuals = plan.fold(actuals);
         List<Map.Entry<String, Long>> result = new ArrayList<>();
         for (Map.Entry<String, Long> item : actuals.spent().entrySet()) {
             if (item.getValue() <= 0 || plan.lines().containsKey(item.getKey())) continue;
@@ -357,6 +516,7 @@ final class Budget {
     }
 
     static Review review(Plan plan, Actuals actuals, Period period) {
+        actuals = plan.fold(actuals);
         int kept = 0;
         String worst = null;
         long worstOver = 0;
@@ -455,10 +615,20 @@ final class Budget {
     /** A plan made for {@code from} days, resized for {@code to}: spending and savings rounded up, income down. */
     static Plan scale(Plan plan, int from, int to) {
         Map<String, Long> lines = new LinkedHashMap<>();
+        Map<String, Map<String, Long>> items = new LinkedHashMap<>();
         for (Map.Entry<String, Long> line : plan.lines().entrySet()) {
-            lines.put(line.getKey(), roundUp(line.getValue() * to / Math.max(1, from)));
+            Map<String, Long> scaled = new LinkedHashMap<>();
+            long sum = 0;
+            for (Map.Entry<String, Long> item : plan.items(line.getKey()).entrySet()) {
+                long cents = roundUp(item.getValue() * to / Math.max(1, from));
+                scaled.put(item.getKey(), cents);
+                sum += cents;
+            }
+            if (!scaled.isEmpty()) items.put(line.getKey(), scaled);
+            long loose = plan.loose(line.getKey());
+            lines.put(line.getKey(), sum + (loose > 0 ? roundUp(loose * to / Math.max(1, from)) : 0));
         }
-        return new Plan(roundDown(plan.income() * to / Math.max(1, from)), roundUp(plan.save() * to / Math.max(1, from)), lines);
+        return new Plan(roundDown(plan.income() * to / Math.max(1, from)), roundUp(plan.save() * to / Math.max(1, from)), lines, items);
     }
 
     /** Up to a tidy amount: the next KSh 100 below 1,000, 500 below 10,000, then 1,000. */
@@ -480,6 +650,8 @@ final class Budget {
 
     /** "KSh 1,200 left in Dining", for the note after a payment. Null when the line isn't planned. */
     static String afterPayment(String category, Plan plan, Actuals actuals, Period period, LocalDate today) {
+        actuals = plan.fold(actuals);
+        if (!plan.lines().containsKey(category) && plan.parentOf(category) != null) category = plan.parentOf(category);
         Long planned = plan.lines().get(category);
         if (planned == null || planned <= 0) return null;
         Track track = track(category, planned, actuals.spent(category), period, today);

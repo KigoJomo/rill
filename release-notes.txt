@@ -1,5 +1,6 @@
-Rill now tells you what it did, at the top of the screen.
-- Every note comes from the top, sized by how much it matters
-- Money Rill records by itself, like a payment received, gets a note too
-- Problems say what went wrong and what to do; swipe any note up to dismiss
-- New in Settings › Payments & alerts: Important notices only
+Budgets now break down into what you expect to pay.
+- Add expected expenses to a category, like Internet and Electricity in Bills; the category is their total
+- Bring one category into another, like Fuel into Transport, and its spending counts there
+- Expected expenses tick off as they're paid
+- Every category has an icon; pick one for categories you make
+- M-PESA, your banks and Etica show their own logos
