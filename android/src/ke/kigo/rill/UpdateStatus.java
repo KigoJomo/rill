@@ -15,7 +15,10 @@ public final class UpdateStatus extends BroadcastReceiver {
             if (confirm != null) context.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         } else if (status != PackageInstaller.STATUS_SUCCESS && status != PackageInstaller.STATUS_FAILURE_ABORTED) {
             String message = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE);
-            Toast.makeText(context, "Couldn’t update Rill" + (message == null ? "" : ": " + message), Toast.LENGTH_LONG).show();
+            String why = message == null || message.isBlank() ? "Try again from Settings › Updates." : message;
+            // At the top like every other notice; a plain toast only when Rill can't draw there.
+            if (CheckInPopup.available(context)) CheckInPopup.note(context, Notices.Level.IMPORTANT, "Couldn’t update Rill", why, true, null);
+            else Toast.makeText(context, "Couldn’t update Rill: " + why, Toast.LENGTH_LONG).show();
         }
     }
 }
