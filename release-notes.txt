@@ -1,5 +1,5 @@
-Budgets, and every message from your banks read.
-- Budget tab: plan a month or payday cycle, savings first, and see each category day by day
-- Reads I&M, SBM, Equity, Etica and Ziidi alerts: card purchases, transfers, loans, withdrawals
-- The same money told by your bank and by M-PESA now counts once, with the real payee named
-- Finds past payments older versions missed, without asking you to tag months of history
+A new Budget tab: every category is a jar of water.
+- The water shows what's left; tap a jar and drag it to change its budget
+- Overspent? Cover it from a jar with room in one tap
+- Share out money with no job by tapping jars
+- Planning is three quick steps: money in, savings, jars
