@@ -1,6 +1,5 @@
-Budgets now break down into what you expect to pay.
-- Add expected expenses to a category, like Internet and Electricity in Bills; the category is their total
-- Bring one category into another, like Fuel into Transport, and its spending counts there
-- Expected expenses tick off as they're paid
-- Every category has an icon; pick one for categories you make
+Budgets break down into what you expect to pay, and everything gets an icon.
+- Add expected expenses to a category, like Internet in Bills; they tick off as they're paid
+- Bring one category into another, like Fuel into Transport, so its spending counts there
+- Every category has an icon, and you pick one for categories you make
 - M-PESA, your banks and Etica show their own logos

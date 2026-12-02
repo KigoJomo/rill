@@ -3192,10 +3192,10 @@ public final class MainActivity extends Activity {
         LinearLayout card = card(content, p.surface(), 0);
         card.setPadding(dp(20), dp(20), dp(18), dp(14));
         text(card, "Get started", 22, p.ink(), false);
-        text(card, "Three steps and your M-PESA payments log themselves.", 14, p.muted(), false);
+        text(card, "Three steps and your M-PESA and bank payments log themselves.", 14, p.muted(), false);
         gap(card, 8);
-        step(card, 1, capture, "Read M-PESA receipts",
-                "Log payments as the SMS arrives.", "Allow", this::captureSettings);
+        step(card, 1, capture, "Read payment messages",
+                "Log payments from M-PESA, your banks and Etica as each SMS arrives.", "Allow", this::captureSettings);
         step(card, 2, alerts, "Ask me after each payment",
                 popupOn() ? "Allow notifications for when your phone is locked and when it’s time to invest."
                         : "A popup lets you tag a payment in one tap, in any app.", "Allow",
@@ -3387,7 +3387,7 @@ public final class MainActivity extends Activity {
         if (!capture || !Capture.liveOn(this) || !popup || !alerts) {
             groupLabel("Needs attention");
             LinearLayout fix = group(content, p.surface());
-            if (!capture) settingsRow(fix, R.drawable.ic_bell, 0xffff6b6b, "Read M-PESA receipts", "Off. Rill can’t see new payments.", smallPill("Turn on", true), this::captureSettings);
+            if (!capture) settingsRow(fix, R.drawable.ic_bell, 0xffff6b6b, "Read payment messages", "Off. Rill can’t see new payments.", smallPill("Turn on", true), this::captureSettings);
             else if (!Capture.liveOn(this)) settingsRow(fix, R.drawable.ic_bell, 0xfff7a33b, "Faster payment capture", "Allow SMS to log payments instantly.", smallPill("Allow", true), this::captureSettings);
             if (!popup) settingsRow(fix, R.drawable.ic_bell, 0xfff7a33b, "Payment popups", "Off. Check-ins come as notifications instead.", smallPill("Turn on", true), this::askPopup);
             if (!alerts) settingsRow(fix, R.drawable.ic_bell, 0xfff7a33b, "Notifications", "Off. You won’t hear when it’s time to invest.", smallPill("Turn on", true), this::askAlerts);
@@ -3497,7 +3497,7 @@ public final class MainActivity extends Activity {
         boolean capture = captureOn(), popup = popupOn(), alerts = alertsOn();
         Sheet sheet = page("Payments & alerts", "How Rill hears about payments and checks in with you.");
         LinearLayout group = group(sheet.body, p.surfaceAlt());
-        settingsRow(group, 0, 0, "Read M-PESA receipts", captureSummary(),
+        settingsRow(group, 0, 0, "Read payment messages", captureSummary(),
                 new Toggle(this, capture, p.accent(), 0xff39393d), leaving(sheet, this::captureSettings));
         settingsRow(group, 0, 0, "Payment popups", popup ? "A card over any app after you pay" : "Off. Check-ins come as notifications.",
                 new Toggle(this, popup, p.accent(), 0xff39393d), leaving(sheet, this::askPopup));
@@ -4862,10 +4862,10 @@ public final class MainActivity extends Activity {
                 DateUtils.MINUTE_IN_MILLIS).toString().toLowerCase(Locale.ENGLISH) + ".";
         String message = "On. Payments are logged as each SMS arrives." + checked;
         if (listenerOn()) {
-            confirmSheet("Read M-PESA receipts", message + " Notification access is on as a backup.", "Done", false, null,
+            confirmSheet("Read payment messages", message + " Notification access is on as a backup.", "Done", false, null,
                     "Open App info", this::appInfo);
         } else {
-            confirmSheet("Read M-PESA receipts", message,
+            confirmSheet("Read payment messages", message,
                     "Done", false, null, "Add notification access", this::notificationAccess);
         }
     }
@@ -4875,7 +4875,7 @@ public final class MainActivity extends Activity {
             captureBlocked();
             return;
         }
-        confirmSheet("Read M-PESA receipts",
+        confirmSheet("Read payment messages",
                 "Rill logs each M-PESA payment as the SMS arrives, even when it’s closed.",
                 "Allow SMS access", false, () -> {
                     prefs.edit().putBoolean("askedCapture", true).apply();
@@ -4893,7 +4893,7 @@ public final class MainActivity extends Activity {
 
     /** The slower backup: reading M-PESA receipts from the SMS app's notifications. */
     private void notificationAccess() {
-        confirmSheet("Read M-PESA receipts",
+        confirmSheet("Read payment messages",
                 "Rill reads M-PESA receipts from your SMS app’s notifications. Find Rill in the list and turn it on. If it says “Restricted setting”, open App info, tap ⋮ › Allow restricted settings, then try again.",
                 "Open settings", false, () -> launch(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)),
                 "Open App info", this::appInfo);
