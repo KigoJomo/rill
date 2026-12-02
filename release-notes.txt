@@ -1,5 +1,5 @@
-A new Budget tab: every category is a jar of water.
-- The water shows what's left; tap a jar and drag it to change its budget
-- Overspent? Cover it from a jar with room in one tap
-- Share out money with no job by tapping jars
-- Planning is three quick steps: money in, savings, jars
+Rill now tells you what it did, at the top of the screen.
+- Every note comes from the top, sized by how much it matters
+- Money Rill records by itself, like a payment received, gets a note too
+- Problems say what went wrong and what to do; swipe any note up to dismiss
+- New in Settings › Payments & alerts: Important notices only

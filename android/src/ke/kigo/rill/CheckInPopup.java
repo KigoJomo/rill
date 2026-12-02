@@ -17,10 +17,12 @@ import android.graphics.drawable.RippleDrawable;
 import android.hardware.display.DisplayManager;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.provider.Settings;
 import android.text.TextUtils;
 import android.view.Display;
 import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowInsets;
@@ -76,9 +78,18 @@ final class CheckInPopup {
         });
     }
 
-    /** A short "saved to" card. It never pushes aside a card that's still asking about a payment. */
+    /**
+     * A short "saved to" card. It never pushes aside a card that's still asking about a payment.
+     * With only important notices on there's no card, though a batch it fills still says so.
+     */
     static void saved(Context base, Entry entry, String message, String detail) {
         MAIN.post(() -> {
+            long held = heldFor();
+            if (held > 0) { MAIN.postDelayed(() -> saved(base, entry, message, detail), held); return; }
+            if (!Notice.shows(base, Notices.Level.NORMAL, false)) {
+                if (showing == null || asking == null) followWithBatch(base, entry, 400, -1);
+                return;
+            }
             if (showing != null && asking != null) {
                 ReviewAlerts.notifySaved(base, entry, message, detail);
                 return;
@@ -89,7 +100,7 @@ final class CheckInPopup {
                 ReviewAlerts.notifySaved(base, entry, message, detail);
                 return;
             }
-            followWithBatch(base, entry, 1800, 1);
+            followWithBatch(base, entry, 2400, -1);
         });
     }
 
@@ -104,7 +115,10 @@ final class CheckInPopup {
         long added = plan.contribution(saved);
         if (added <= 0) return null;
         Ledger ledger = Ledger.open(context);
-        return BatchProgress.of(saved, added, plan.pending(ledger.entries(), ledger.funding()), plan.batch() * 100L);
+        BatchProgress progress = BatchProgress.of(saved, added, plan.pending(ledger.entries(), ledger.funding()), plan.batch() * 100L);
+        // A batch on its way is a normal notice; a batch ready to invest is an important one.
+        if (progress == null || !Notice.shows(context, progress.ready() ? Notices.Level.IMPORTANT : Notices.Level.NORMAL, false)) return null;
+        return progress;
     }
 
     /**
@@ -122,6 +136,8 @@ final class CheckInPopup {
             @Override public void run() {
                 if (batchNext != this) return;
                 if (showing != null && asking != null) { batchNext = null; return; }
+                long held = heldFor();
+                if (held > 0) { MAIN.postDelayed(this, held); return; }
                 if (showing != null) {
                     // Let the confirmation slide away first, then come in.
                     dismiss();
@@ -159,20 +175,22 @@ final class CheckInPopup {
         card.setOrientation(LinearLayout.HORIZONTAL);
         card.setGravity(Gravity.CENTER_VERTICAL);
         card.setBackground(new GlassDrawable(0xfb161618, 30 * density, density));
-        card.setPadding(px(density, 14), px(density, 12), px(density, 16), px(density, 14));
+        boolean ready = progress.ready();
+        // Sized like any other notice: a ready batch is an important one.
+        int size = ready ? 40 : 30;
+        card.setPadding(px(density, ready ? 16 : 12), px(density, ready ? 16 : 11), px(density, 18), px(density, ready ? 18 : 13));
         FrameLayout.LayoutParams cardParams = new FrameLayout.LayoutParams(-1, -2);
         cardParams.setMargins(px(density, 10), px(density, 8), px(density, 10), px(density, 20));
         frame.addView(card, cardParams);
-        card.addView(logo(context, density, 34), new LinearLayout.LayoutParams(px(density, 34), px(density, 34)));
+        card.addView(logo(context, density, size), new LinearLayout.LayoutParams(px(density, size), px(density, size)));
         LinearLayout copy = new LinearLayout(context);
         copy.setOrientation(LinearLayout.VERTICAL);
         copy.setPadding(px(density, 12), 0, 0, 0);
-        TextView title = label(context, progress.title(platform), 15, Color.WHITE, Fonts.of(context, 600));
+        TextView title = label(context, progress.title(platform), ready ? 16 : 15, Color.WHITE, Fonts.of(context, 600));
         title.setSingleLine();
         title.setEllipsize(TextUtils.TruncateAt.END);
         copy.addView(title);
-        boolean ready = progress.ready();
-        copy.addView(label(context, progress.detail(), 13, ready ? 0xff4fd18b : 0xffa1a1a6, Fonts.of(context, ready ? 600 : 400)));
+        copy.addView(label(context, progress.detail(), ready ? 14 : 13, ready ? 0xff4fd18b : 0xffa1a1a6, Fonts.of(context, ready ? 600 : 400)));
         float before = progress.target() <= 0 ? 0f
                 : (float) Math.min(1.0, Math.max(0, progress.pending() - progress.added()) / (double) progress.target());
         Bar bar = new Bar(context, ready ? 0xff4fd18b : 0xff2f7cf6, before);
@@ -188,7 +206,8 @@ final class CheckInPopup {
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP));
         });
         swipeAway(card, density, side);
-        attach(windows, frame, card, density, ready ? 6000 : 4000, side);
+        attach(windows, frame, card, density, Notices.stayMs(ready ? Notices.Level.IMPORTANT : Notices.Level.NORMAL, false), side);
+        if (ready) card.post(() -> card.performHapticFeedback(HapticFeedbackConstants.CONFIRM));
         asking = null;
         ValueAnimator fill = ValueAnimator.ofFloat(before, progress.fraction());
         fill.setStartDelay(380);
@@ -243,11 +262,11 @@ final class CheckInPopup {
         card.setOrientation(LinearLayout.HORIZONTAL);
         card.setGravity(Gravity.CENTER_VERTICAL);
         card.setBackground(new GlassDrawable(0xfb161618, 30 * density, density));
-        card.setPadding(px(density, 14), px(density, 12), px(density, 16), px(density, 12));
+        card.setPadding(px(density, 12), px(density, 11), px(density, 18), px(density, 11));
         FrameLayout.LayoutParams cardParams = new FrameLayout.LayoutParams(-1, -2);
         cardParams.setMargins(px(density, 10), px(density, 8), px(density, 10), px(density, 20));
         frame.addView(card, cardParams);
-        card.addView(logo(context, density, 34), new LinearLayout.LayoutParams(px(density, 34), px(density, 34)));
+        card.addView(logo(context, density, 30), new LinearLayout.LayoutParams(px(density, 30), px(density, 30)));
         LinearLayout copy = new LinearLayout(context);
         copy.setOrientation(LinearLayout.VERTICAL);
         copy.setPadding(px(density, 12), 0, 0, 0);
@@ -264,20 +283,64 @@ final class CheckInPopup {
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP)
                     .putExtra(ReviewAlerts.EXTRA_REFERENCE, entry.reference()).putExtra(ReviewActions.EXTRA_SOURCE, entry.source()));
         });
-        swipeAway(card, density, 1);
-        // At the bottom: the SMS app's own banner covers the top of the screen for a few seconds.
-        attach(windows, frame, card, density, 5000, 1);
+        swipeAway(card, density, -1);
+        // At the top with every other notice. The SMS app's own banner can cover it for its first
+        // few seconds, so it stays a little longer than a normal notice.
+        attach(windows, frame, card, density, 6500, -1);
         asking = null;
     }
 
-    private static FrameLayout logo(Context context, float density, int size) {
-        FrameLayout logo = new FrameLayout(context);
-        logo.setBackground(new Grain(new int[]{0xff071a4e, 0xff1a4cb4, 0xff4a8ade, 0xff9c84d8}, size / 2f * density));
-        ImageView drop = new ImageView(context);
-        drop.setImageResource(R.drawable.ic_stat_rill);
-        drop.setImageTintList(ColorStateList.valueOf(Color.WHITE));
-        logo.addView(drop, new FrameLayout.LayoutParams(px(density, size / 2), px(density, size / 2), Gravity.CENTER));
-        return logo;
+    private static View logo(Context context, float density, int size) {
+        return Notice.badge(context, density, size, false);
+    }
+
+    /**
+     * A notice over whatever app is open, for something Rill did in the background, such as
+     * money it recorded. It never covers a card that's asking about a payment, and it's skipped
+     * when Rill can't draw over other apps or Settings keeps it quiet.
+     */
+    static void note(Context base, Notices.Level level, String title, String detail, boolean problem, Intent open) {
+        if (!Notice.shows(base, level, false)) return;
+        MAIN.post(() -> noteWhenFree(base, level, title, detail, problem, open, 0));
+    }
+
+    /**
+     * A note waits its turn: for the card on screen and the "set aside" card due after it, and for
+     * an Undo at the top of Rill. After about 20 seconds of waiting it's dropped; Rill shows the
+     * money either way.
+     */
+    private static void noteWhenFree(Context base, Notices.Level level, String title, String detail, boolean problem, Intent open, int tries) {
+        if (showing != null && asking != null) return;
+        long wait = heldFor();
+        if (showing != null || batchNext != null) wait = Math.max(wait, 1_500);
+        if (wait > 0) {
+            if (tries < 12) MAIN.postDelayed(() -> noteWhenFree(base, level, title, detail, problem, open, tries + 1), Math.min(wait, 3_000));
+            return;
+        }
+        if (!available(base)) return;
+        try {
+            buildNote(base, level, title, detail, problem, open);
+        } catch (RuntimeException refused) {
+            // Rill shows it in the app either way.
+        }
+    }
+
+    /** How long an in-app notice with Undo still holds the top of the screen, or 0. */
+    private static long heldFor() {
+        return Math.max(0, Notice.actionUntil - SystemClock.uptimeMillis());
+    }
+
+    private static void buildNote(Context base, Notices.Level level, String title, String detail, boolean problem, Intent open) {
+        Display display = base.getSystemService(DisplayManager.class).getDisplay(Display.DEFAULT_DISPLAY);
+        Context context = base.createWindowContext(display, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, null);
+        WindowManager windows = context.getSystemService(WindowManager.class);
+        dismissNow();
+        float density = context.getResources().getDisplayMetrics().density;
+        Runnable tap = open == null ? null : () -> context.startActivity(new Intent(open).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        LinearLayout card = Notice.card(context, level, title, detail, problem, null, null, tap, CheckInPopup::dismiss);
+        attach(windows, Notice.frame(context, level, card), card, density, Notices.stayMs(level, false), -1);
+        if (level == Notices.Level.IMPORTANT) card.post(() -> card.performHapticFeedback(problem ? HapticFeedbackConstants.REJECT : HapticFeedbackConstants.CONFIRM));
+        asking = null;
     }
 
     private static void build(Context base, Entry entry) {

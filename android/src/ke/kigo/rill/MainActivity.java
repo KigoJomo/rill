@@ -28,7 +28,11 @@ import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.IBinder;
 import android.os.PersistableBundle;
+import android.os.SystemClock;
 import android.provider.Settings;
 import android.text.Editable;
 import android.text.InputType;
@@ -295,6 +299,11 @@ public final class MainActivity extends Activity {
 
     @Override protected void onStop() {
         unregisterReceiver(changes);
+        // A notice belongs to the screen it was about; it doesn't wait for the next visit.
+        if (noticeNext != null) noticeTimer.removeCallbacks(noticeNext);
+        noticeNext = null;
+        noticeNextActs = false;
+        removeNoticeNow();
         super.onStop();
     }
 
@@ -315,7 +324,11 @@ public final class MainActivity extends Activity {
             new Thread(() -> {
                 Ledger books = Ledger.open(app);
                 int changed = books.markInvestments(Accounts.members(app)) + books.autoCategorize();
-                if (changed > 0) runOnUiThread(() -> { if (!isDestroyed()) render(true); });
+                if (changed > 0) runOnUiThread(() -> {
+                    if (isDestroyed()) return;
+                    render(true);
+                    toast(changed == 1 ? "Sorted 1 payment with what Rill now knows" : "Sorted " + changed + " payments with what Rill now knows");
+                });
             }, "categorize").start();
         }
         Updater.tidy(this);
@@ -342,7 +355,7 @@ public final class MainActivity extends Activity {
 
     /** Checks GitHub off the main thread; a manual check reports the result either way. */
     private void checkForUpdate(boolean manual) {
-        if (manual) toast("Checking for updates…");
+        if (manual) answer("Checking for updates…", true);
         Context app = getApplicationContext();
         new Thread(() -> {
             Updater.Outcome outcome = Updater.check(app);
@@ -352,12 +365,12 @@ public final class MainActivity extends Activity {
                     render(true);
                     if (resumed) offerUpdate(manual);
                 } else if (manual) {
-                    toast(switch (outcome) {
-                        case UP_TO_DATE -> "Rill " + version() + " is the latest version";
-                        case OFFLINE -> "Couldn’t reach GitHub. Try again when you’re online.";
-                        case BUSY -> "GitHub is busy. Rill will try again later.";
-                        default -> "Couldn’t check for updates right now";
-                    });
+                    switch (outcome) {
+                        case UP_TO_DATE -> answer("Rill " + version() + " is the latest version", false);
+                        case OFFLINE -> problem("Couldn’t reach GitHub", "Try again when you’re online.");
+                        case BUSY -> problem("GitHub is busy", "Rill will try again later.");
+                        default -> problem("Couldn’t check for updates", "Try again in a little while.");
+                    }
                     render(true);
                 }
             });
@@ -427,7 +440,7 @@ public final class MainActivity extends Activity {
             try {
                 Updater.install(app, ready);
             } catch (IOException | RuntimeException failed) {
-                runOnUiThread(() -> toast("Couldn’t start the update. Try again from Settings."));
+                runOnUiThread(() -> problem("Couldn’t start the update", "Try again from Settings."));
             }
         }, "update-install").start();
     }
@@ -659,7 +672,7 @@ public final class MainActivity extends Activity {
         FrameLayout bell = new FrameLayout(this);
         bell.addView(glassButton(R.drawable.ic_bell, review.isEmpty() ? "Nothing to review"
                 : review.size() + " payments to review", () -> {
-            if (review.isEmpty()) toast("You’re all caught up. Nothing to tag.");
+            if (review.isEmpty()) quiet("You’re all caught up. Nothing to tag.");
             else { onlyReview = true; render(false); }
         }));
         if (!review.isEmpty()) {
@@ -1384,6 +1397,7 @@ public final class MainActivity extends Activity {
         sheet.dialog.setOnDismissListener(d -> {
             if (!past && budget[0] >= 0 && (fresh || budget[0] != start.lines().getOrDefault(line, 0L)) && budget[0] > 0) {
                 Budgets.save(this, period, Budgets.plan(this, period).with(line, budget[0]));
+                quiet(Budget.name(line) + ": " + Money.format(whole(budget[0])));
             }
             refreshAfterChange();
         });
@@ -1478,7 +1492,10 @@ public final class MainActivity extends Activity {
             }), new LinearLayout.LayoutParams(-1, dp(50)));
         }
         sheet.dialog.setOnDismissListener(d -> {
-            if (!past && goal[0] != start.save()) Budgets.save(this, period, Budgets.plan(this, period).with(Budget.SAVE, goal[0]));
+            if (!past && goal[0] != start.save()) {
+                Budgets.save(this, period, Budgets.plan(this, period).with(Budget.SAVE, goal[0]));
+                quiet("Saving goal: " + Money.format(whole(goal[0])));
+            }
             refreshAfterChange();
         });
         sheet.show();
@@ -1617,6 +1634,7 @@ public final class MainActivity extends Activity {
         Runnable done = () -> {
             Budgets.save(this, period, new Budget.Plan(income[0], save[0], lines));
             Budgets.setOff(this, false);
+            toast("Budget set for " + period.label());
             buzz(sheet.body, HapticFeedbackConstants.CONFIRM);
             sheet.dialog.dismiss();
             tab = TAB_BUDGET;
@@ -1908,7 +1926,7 @@ public final class MainActivity extends Activity {
                 case "Every 2 weeks" -> cycle = Budget.Cycle.days(from[0], 14);
                 case "Custom" -> {
                     long length = to[0].toEpochDay() - from[0].toEpochDay() + 1;
-                    if (length < 3 || length > 92) { toast("Pick a period of 3 days to 3 months"); return; }
+                    if (length < 3 || length > 92) { problem("That period won’t work", "Pick 3 days to 3 months."); return; }
                     cycle = Budget.Cycle.days(from[0], (int) length);
                 }
                 default -> cycle = Budget.Cycle.month(1);
@@ -1944,7 +1962,7 @@ public final class MainActivity extends Activity {
                 Budgets.setOff(this, !off);
                 sheet.dialog.dismiss();
                 refreshAfterChange();
-                toast(off ? "Budget is back on" : "Budget paused. Your plans are kept.");
+                if (off) quiet("Budget is back on"); else toast("Budget paused. Your plans are kept.");
             }), new LinearLayout.LayoutParams(-1, dp(52)));
             TextView pauseNote = text(sheet.body, "Pausing takes it off Home, the widget and payment notes.", 12, p.muted(), false);
             pauseNote.setGravity(Gravity.CENTER);
@@ -3170,6 +3188,22 @@ public final class MainActivity extends Activity {
                 new Toggle(this, popup, p.accent(), 0xff39393d), leaving(sheet, this::askPopup));
         settingsRow(group, 0, 0, "Notifications", alerts ? "When the phone is locked, and invest reminders" : "Off. No invest reminders.",
                 new Toggle(this, alerts, p.accent(), 0xff39393d), leaving(sheet, this::askAlerts));
+        gap(sheet.body, 12);
+        LinearLayout notices = group(sheet.body, p.surfaceAlt());
+        boolean onlyImportant = Notice.importantOnly(this);
+        Toggle important = new Toggle(this, onlyImportant, p.accent(), 0xff39393d);
+        LinearLayout importantRow = settingsRow(notices, 0, 0, "Important notices only", noticesSummary(onlyImportant), important, null);
+        clickable(importantRow, () -> {
+            boolean next = !important.isChecked();
+            buzz(important, HapticFeedbackConstants.CLOCK_TICK);
+            important.setChecked(next);
+            // Said before the switch takes effect, so turning it on is still confirmed.
+            if (next) quiet("Only important notices from now on");
+            Notice.setImportantOnly(this, next);
+            if (!next) quiet("Showing every notice");
+            TextView summary = (TextView) ((LinearLayout) importantRow.getChildAt(0)).getChildAt(1);
+            summary.setText(noticesSummary(next));
+        }, 0);
         SavingPlan plan = SavingPlan.load(this);
         if (plan.active()) {
             gap(sheet.body, 12);
@@ -3181,6 +3215,7 @@ public final class MainActivity extends Activity {
                 buzz(batchCard, HapticFeedbackConstants.CLOCK_TICK);
                 batchCard.setChecked(next);
                 prefs.edit().putBoolean(CheckInPopup.BATCH_CARD, next).apply();
+                quiet(next ? "Set-aside card on" : "Set-aside card off");
             }, 0);
             settingsRow(remind, 0, 0, "Remind me to invest", "While a ready batch waits", valueChevron(reminderLabel(PlanAlerts.remindDays(this))),
                     leaving(sheet, this::pickReminder));
@@ -3251,6 +3286,7 @@ public final class MainActivity extends Activity {
             buzz(secure, HapticFeedbackConstants.CLOCK_TICK);
             secure.setChecked(next);
             prefs.edit().putBoolean("secure", next).apply();
+            quiet(next ? "Screenshots blocked" : "Screenshots allowed");
             applySecure(getWindow());
             applySecure(sheet.dialog.getWindow());
         }, 0);
@@ -3259,6 +3295,11 @@ public final class MainActivity extends Activity {
                 + "It goes online only to check GitHub for updates.", 14, p.muted(), false);
         sheet.dialog.setOnDismissListener(d -> render(true));
         sheet.show();
+    }
+
+    private static String noticesSummary(boolean importantOnly) {
+        return importantOnly ? "Questions, problems, a ready batch, and anything you can undo"
+                : "A note at the top for everything Rill does";
     }
 
     private void updatesPage() {
@@ -3272,6 +3313,7 @@ public final class MainActivity extends Activity {
             buzz(auto, HapticFeedbackConstants.CLOCK_TICK);
             auto.setChecked(next);
             Updater.setAutomatic(this, next);
+            quiet(next ? "Automatic updates on" : "Automatic updates off");
             if (next && Updater.due(this)) checkForUpdate(false);
         }, 0);
         Updater.Ready ready = Updater.ready(this);
@@ -3340,6 +3382,8 @@ public final class MainActivity extends Activity {
                 buzz(view, HapticFeedbackConstants.CLOCK_TICK);
                 if (!gone[0]) ledger.removeRule(rule.merchantKey()); else ledger.addRule(rule.merchantKey(), rule.category());
                 gone[0] = !gone[0];
+                String payee = Names.pretty(rule.merchantKey().toUpperCase(Locale.ROOT));
+                quiet(gone[0] ? "Forgot " + payee : payee + " → " + rule.category());
                 forget.setText(gone[0] ? "Undo" : "Forget");
                 copy.setAlpha(gone[0] ? 0.4f : 1f);
             });
@@ -3358,7 +3402,7 @@ public final class MainActivity extends Activity {
 
     /** Starts tagging every untagged payment, one sheet after another. */
     private void startTagging(List<Entry> review) {
-        if (review.isEmpty()) { toast("You’re all caught up"); return; }
+        if (review.isEmpty()) { quiet("You’re all caught up"); return; }
         edit(review.get(0), new ArrayList<>(review.subList(1, review.size())), null, null);
     }
 
@@ -3432,6 +3476,7 @@ public final class MainActivity extends Activity {
             if (current == null) return;
             if (on) ledger.remember(entry.merchant(), current);
             else ledger.removeRule(Categories.key(entry.merchant()));
+            quiet(on ? "Always " + current + " for " + Names.pretty(entry.merchant()) : "Won’t remember " + Names.pretty(entry.merchant()));
             refreshAfterChange();
         }, 14);
         categories.addView(rememberRow);
@@ -3625,9 +3670,11 @@ public final class MainActivity extends Activity {
             if (problem != null) { name.setError(problem); return; }
             if (editing == null) {
                 CustomCategories.put(this, typed, color[0]);
+                quiet("Added " + typed);
             } else {
                 CustomCategories.rename(this, editing, typed, color[0]);
                 if (!typed.equals(editing)) ledger.moveCategory(editing, typed);
+                quiet(typed.equals(editing) ? "Saved " + typed : "Renamed to " + typed);
             }
             buzz(sheet.body, HapticFeedbackConstants.CONFIRM);
             sheet.dialog.dismiss();
@@ -3778,7 +3825,7 @@ public final class MainActivity extends Activity {
         String previousRule = ledger.ruleFor(entry.merchant());
         sheet.dialog.dismiss();
         if (!ledger.edit(entry, kind, category, remember)) {
-            toast("This payment changed. Open it again.");
+            problem("This payment changed", "Open it again to see it as it is now.");
             refreshAfterChange();
             return;
         }
@@ -3898,8 +3945,10 @@ public final class MainActivity extends Activity {
             LocalTime time = date[0].equals(today) ? LocalTime.now(NAIROBI) : LocalTime.NOON;
             long when = date[0].atTime(time).atZone(NAIROBI).toInstant().toEpochMilli();
             String reference = "MAN-" + Long.toString(System.currentTimeMillis(), 36).toUpperCase(Locale.ROOT);
-            ledger.addManual(new Entry(account[0], reference, when, name, cents, 0, kind[0], cat));
+            Entry added = new Entry(account[0], reference, when, name, cents, 0, kind[0], cat);
+            ledger.addManual(added);
             sheet.dialog.dismiss();
+            snack("Added " + Money.format(cents) + " · " + Names.pretty(name), "Undo", () -> { ledger.remove(added); refreshAfterChange(); });
             YearMonth chosenMonth = YearMonth.from(date[0]);
             monthOffset = (int) Math.max(0, java.time.temporal.ChronoUnit.MONTHS.between(chosenMonth, YearMonth.now(NAIROBI)));
             tab = TAB_ANALYTICS; incomeMode = kind[0].equals("income"); category = null; source = ALL; onlyReview = false; query = "";
@@ -3998,6 +4047,7 @@ public final class MainActivity extends Activity {
                     .putInt("batch", b).putBoolean("ziidi", ziidi.isChecked()).putLong("start", start).apply();
             sheet.dialog.dismiss();
             refreshAfterChange();
+            toast(current.active() ? "Saving rule updated" : "Saving rule on");
         }), new LinearLayout.LayoutParams(-1, dp(50)));
         if (current.active()) {
             TextView stop = text(sheet.body, "Turn off saving rule", 15, p.danger(), true);
@@ -4009,6 +4059,7 @@ public final class MainActivity extends Activity {
                         "Turn off", true, () -> {
                             prefs.edit().remove("start").apply();
                             refreshAfterChange();
+                            toast("Saving rule off. Nothing more is set aside.");
                         });
             });
         }
@@ -4032,9 +4083,11 @@ public final class MainActivity extends Activity {
                 return;
             }
             Accounts.put(this, platform.withMember(typed.toUpperCase(Locale.ROOT)));
-            ledger.markInvestments(Accounts.members(this));
+            int marked = ledger.markInvestments(Accounts.members(this));
             sheet.dialog.dismiss();
             refreshAfterChange();
+            if (marked > 0) toast("Member number saved · " + marked + (marked == 1 ? " payment" : " payments") + " now count as invested");
+            else quiet(typed.isEmpty() ? "Member number removed" : "Member number saved");
         }), new LinearLayout.LayoutParams(-1, dp(50)));
         sheet.show();
         member.requestFocus();
@@ -4187,7 +4240,7 @@ public final class MainActivity extends Activity {
                 Accounts.setCurrent(this, platform.id());
                 sheet.dialog.dismiss();
                 refreshAfterChange();
-                toast("Investing with " + platform.name());
+                quiet("Investing with " + platform.name());
             }, 16);
             sheet.body.addView(row);
         }
@@ -4225,7 +4278,7 @@ public final class MainActivity extends Activity {
             ledger.markInvestments(Accounts.members(this));
             sheet.dialog.dismiss();
             refreshAfterChange();
-            toast("Saved");
+            quiet("Saved");
         }), new LinearLayout.LayoutParams(-1, dp(52)));
         sheet.show();
     }
@@ -4344,6 +4397,7 @@ public final class MainActivity extends Activity {
             }
             sheet.dialog.dismiss();
             refreshAfterChange();
+            toast("Recorded " + Money.format(cents) + " to " + fund());
         }), new LinearLayout.LayoutParams(-1, dp(50)));
         sheet.show();
     }
@@ -4362,7 +4416,7 @@ public final class MainActivity extends Activity {
                 sheet.dialog.dismiss();
                 ledger.confirmFunding(deposit.id());
                 refreshAfterChange();
-                snack("Marked as confirmed", null, null);
+                quiet("Marked as confirmed");
             }), new LinearLayout.LayoutParams(-1, dp(52)));
             gap(sheet.body, 8);
         }
@@ -4399,9 +4453,9 @@ public final class MainActivity extends Activity {
                     Entry current = ledger.find(receipt.source(), receipt.reference());
                     if (current != null && isPlatformReceipt(current)) {
                         ledger.fund(current.cents(), current.time(), current.reference(), false);
-                        snack("Counted toward your plan", null, null);
+                        quiet("Counted toward your plan");
                     } else {
-                        toast("That payment changed. Check the receipt first.");
+                        problem("That payment changed", "Check the receipt first.");
                     }
                     refreshAfterChange();
                 });
@@ -4553,7 +4607,7 @@ public final class MainActivity extends Activity {
     }
 
     private void runSmsImport(long since) {
-        snack("Reading your messages…", null, null);
+        answer("Reading your messages…", true);
         Context app = getApplicationContext();
         new Thread(() -> {
             SmsImport.Result result;
@@ -4657,7 +4711,7 @@ public final class MainActivity extends Activity {
                         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                                 .setType("*/*").putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"text/csv", "text/comma-separated-values", "text/plain", "application/vnd.ms-excel"});
                         try { startActivityForResult(intent, IMPORT_REQUEST); }
-                        catch (ActivityNotFoundException e) { toast("No file picker is available."); }
+                        catch (ActivityNotFoundException e) { problem("No file picker on this phone", null); }
                     });
         });
     }
@@ -4666,7 +4720,7 @@ public final class MainActivity extends Activity {
         Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                 .setType("text/csv").putExtra(Intent.EXTRA_TITLE, "rill-" + LocalDate.now(NAIROBI) + ".csv");
         try { startActivityForResult(intent, EXPORT_REQUEST); }
-        catch (ActivityNotFoundException e) { toast("No file picker is available."); }
+        catch (ActivityNotFoundException e) { problem("No file picker on this phone", null); }
     }
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
@@ -4693,9 +4747,9 @@ public final class MainActivity extends Activity {
                                 .append(entry.kind()).append(',').append(cell(entry.category())).append('\n');
                     }
                     out.write(csv.toString().getBytes(StandardCharsets.UTF_8));
-                    runOnUiThread(() -> toast("Exported " + entries.size() + " transactions"));
+                    runOnUiThread(() -> answer("Exported " + entries.size() + " transactions", false));
                 } catch (IOException | SecurityException failure) {
-                    runOnUiThread(() -> toast("Couldn’t save the file."));
+                    runOnUiThread(() -> problem("Couldn’t save the file", "Try again, or pick another place for it."));
                 }
             }, "export").start();
             return;
@@ -4736,7 +4790,7 @@ public final class MainActivity extends Activity {
         int added = ledger.add(entries);
         ledger.markInvestments(Accounts.members(this));
         int skipped = entries.size() - added;
-        toast(added == 0 ? "Already in Rill" : "Added " + added + (skipped > 0 ? " · " + skipped + " already in Rill" : ""));
+        answer(added == 0 ? "Already in Rill" : "Added " + added + (skipped > 0 ? " · " + skipped + " already in Rill" : ""), false);
         PlanAlerts.refresh(this);
         tab = 0; source = ALL; category = null; onlyReview = false; monthOffset = 0; query = ""; limit = 60;
         render(false);
@@ -4749,7 +4803,7 @@ public final class MainActivity extends Activity {
 
     private void launch(Intent intent) {
         try { startActivity(intent); }
-        catch (ActivityNotFoundException failure) { toast("No app on this phone can open that."); }
+        catch (ActivityNotFoundException failure) { problem("No app on this phone can open that", null); }
     }
 
     private static Integer whole(EditText input, int min, int max, String error) {
@@ -5301,57 +5355,108 @@ public final class MainActivity extends Activity {
         return (int) (value * getResources().getDisplayMetrics().density + 0.5f);
     }
 
+    /** A small capsule for an acknowledgement: "Saved", "Reminders weekly". */
+    private void quiet(String message) {
+        notice(Notices.Level.QUIET, message, null, false, null, null, false);
+    }
+
+    /** A banner saying what Rill just did. */
     private void toast(String message) {
-        snack(message, null, null);
+        notice(Notices.Level.NORMAL, message, null, false, null, null, false);
     }
 
-    private View snackView;
-    private final Runnable hideSnack = () -> hideSnack(snackView);
+    /**
+     * The result of something you asked for whose outcome nothing else on screen shows, like
+     * "Check now" or an export. Shown even with only important notices on. {@code working} is
+     * the capsule while it runs.
+     */
+    private void answer(String message, boolean working) {
+        notice(working ? Notices.Level.QUIET : Notices.Level.NORMAL, message, null, false, null, null, true);
+    }
 
-    /** A glass message above the tab bar, with an optional action such as Undo. */
+    /** A banner with an action such as Undo. */
     private void snack(String message, String action, Runnable onAction) {
-        ViewGroup decor = (ViewGroup) getWindow().getDecorView();
-        if (snackView != null) { decor.removeView(snackView); decor.removeCallbacks(hideSnack); }
-        LinearLayout bar = new LinearLayout(this);
-        bar.setGravity(Gravity.CENTER_VERTICAL);
-        bar.setBackground(new GlassDrawable(0xf5222225, -1, dp(1), 1.1f));
-        bar.setMinimumHeight(dp(54));
-        bar.setPadding(dp(22), dp(8), dp(action == null ? 22 : 8), dp(8));
-        TextView text = text(null, message, 15, p.ink(), false);
-        text.setMaxLines(2);
-        text.setEllipsize(TextUtils.TruncateAt.END);
-        bar.addView(text, new LinearLayout.LayoutParams(0, -2, 1));
-        if (action != null) {
-            TextView button = text(null, action, 15, 0xff6ea8ff, true);
-            button.setPadding(dp(14), dp(10), dp(14), dp(10));
-            clickable(button, () -> {
-                hideSnack(bar);
-                buzz(bar, HapticFeedbackConstants.CLOCK_TICK);
-                if (onAction != null) onAction.run();
-            }, 20);
-            bar.addView(button, new LinearLayout.LayoutParams(-2, -2));
-        }
-        WindowInsets insets = decor.getRootWindowInsets();
-        int bottom = insets == null ? 0 : insets.getInsets(WindowInsets.Type.systemBars()).bottom;
-        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
-        params.setMargins(dp(14), 0, dp(14), bottom + dp(96));
-        decor.addView(bar, params);
-        snackView = bar;
-        bar.setAlpha(0f);
-        bar.setTranslationY(dp(28));
-        bar.setScaleX(0.94f);
-        bar.animate().alpha(1f).translationY(0).scaleX(1f).setDuration(320).setInterpolator(new OvershootInterpolator(1.2f)).start();
-        decor.postDelayed(hideSnack, action == null ? 3200 : 5500);
+        notice(Notices.Level.NORMAL, message, null, false, action, onAction, false);
     }
 
-    private void hideSnack(View bar) {
-        if (bar == null) return;
-        ViewGroup decor = (ViewGroup) getWindow().getDecorView();
-        decor.removeCallbacks(hideSnack);
-        bar.animate().alpha(0f).translationY(dp(20)).setDuration(200).withEndAction(() -> {
-            decor.removeView(bar);
-            if (snackView == bar) snackView = null;
-        }).start();
+    /** A large card for something that went wrong, with what to do about it. */
+    private void problem(String title, String detail) {
+        notice(Notices.Level.IMPORTANT, title, detail, true, null, null, false);
+    }
+
+    private View noticeFrame;
+    private Notices.Level noticeLevel;
+    private long noticeSince;
+    private Runnable noticeNext;
+    /** Whether the notice waiting in {@link #noticeNext} carries an action such as Undo. */
+    private boolean noticeNextActs;
+    private View noticeActing;
+    private final Handler noticeTimer = new Handler(Looper.getMainLooper());
+    private final Runnable hideNotice = () -> hideNotice(noticeFrame);
+
+    /**
+     * Shows a notice at the top of the screen, sized by its level, unless Settings limits
+     * notices to the important ones. It gets a window of its own so it shows above an open sheet.
+     * A new notice replaces the one showing, except that a quieter one waits for a more
+     * important one that has only just appeared.
+     */
+    private void notice(Notices.Level level, String title, String detail, boolean problem, String action, Runnable onAction, boolean asked) {
+        if (!Notice.shows(this, level, action != null, asked) || isFinishing() || isDestroyed()) return;
+        if (noticeFrame != null && noticeLevel != null && level.compareTo(noticeLevel) < 0) {
+            long shown = SystemClock.uptimeMillis() - noticeSince;
+            if (shown < 1_500) {
+                // One notice waits at a time; one with Undo is never pushed out by one without.
+                if (noticeNext != null && noticeNextActs && action == null) return;
+                if (noticeNext != null) noticeTimer.removeCallbacks(noticeNext);
+                noticeNextActs = action != null;
+                noticeNext = () -> { noticeNext = null; notice(level, title, detail, problem, action, onAction, asked); };
+                noticeTimer.postDelayed(noticeNext, 1_500 - shown);
+                return;
+            }
+        }
+        IBinder token = getWindow().getDecorView().getWindowToken();
+        if (token == null) return;
+        removeNoticeNow();
+        View[] frame = new View[1];
+        LinearLayout card = Notice.card(this, level, title, detail, problem, action, onAction, null, () -> hideNotice(frame[0]));
+        frame[0] = Notice.frame(this, level, card);
+        WindowManager.LayoutParams params = Notice.window(level, WindowManager.LayoutParams.TYPE_APPLICATION, prefs.getBoolean("secure", true));
+        params.token = token;
+        try {
+            getWindowManager().addView(frame[0], params);
+        } catch (RuntimeException refused) {
+            return;
+        }
+        noticeFrame = frame[0];
+        noticeLevel = level;
+        noticeSince = SystemClock.uptimeMillis();
+        long stay = Notices.stayMs(level, action != null);
+        noticeActing = action != null ? frame[0] : null;
+        Notice.actionUntil = action != null ? noticeSince + stay + 300 : 0;
+        Notice.enter(card, level, problem);
+        noticeTimer.postDelayed(hideNotice, stay);
+    }
+
+    private void hideNotice(View frame) {
+        if (frame == null) return;
+        if (noticeFrame == frame) { noticeTimer.removeCallbacks(hideNotice); noticeFrame = null; noticeLevel = null; }
+        Notice.leave(((ViewGroup) frame).getChildAt(0), () -> removeNoticeWindow(frame));
+    }
+
+    private void removeNoticeNow() {
+        noticeTimer.removeCallbacks(hideNotice);
+        if (noticeFrame != null) removeNoticeWindow(noticeFrame);
+        noticeFrame = null;
+        noticeLevel = null;
+    }
+
+    private void removeNoticeWindow(View frame) {
+        if (noticeActing == frame) { noticeActing = null; Notice.actionUntil = 0; }
+        try {
+            if (frame.isAttachedToWindow()) getWindowManager().removeViewImmediate(frame);
+        } catch (IllegalArgumentException gone) {
+            // Already removed.
+        }
     }
 
     private static void buzz(View view, int kind) {

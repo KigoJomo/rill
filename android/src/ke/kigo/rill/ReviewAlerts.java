@@ -71,7 +71,7 @@ final class ReviewAlerts {
         String message = savedMessage(entry);
         String detail = savedDetail(context, entry);
         if (CheckInPopup.available(context)) CheckInPopup.saved(context, entry, message, detail);
-        else notifySaved(context, entry, message, detail);
+        else if (Notice.shows(context, Notices.Level.NORMAL, false)) notifySaved(context, entry, message, detail);
     }
 
     static String savedMessage(Entry entry) {
