@@ -56,6 +56,19 @@ If you already use Ziidi or JiPay to save from M-PESA payments, tick **Skip M-PE
 
 Rill reads `releases/latest` from the GitHub API. It downloads `rill-<version>.apk` and checks it against the published `.sha256`, then confirms with Android that the APK is Rill, is newer, and is signed with the same key as the installed app. Only then does it offer the update. Android's installer shows its own confirmation before anything is installed. `./release` publishes both files.
 
+## Log cash without finding the app
+
+Long-press an empty space on your home screen, open **Widgets**, and add **Rill quick entry**.
+Its **Log transaction** button goes straight to the entry form, with **Cash** selected. You can
+change the account, choose Expense or Income, set the amount, description, date and category,
+then tap **Add**. Back or dismissing the form saves nothing. The existing summary widget stays
+available separately.
+
+You can also put **Log transaction** beside Wi-Fi and Bluetooth: pull down Quick Settings,
+tap its edit/pencil control, and drag Rill's tile into the panel. The tile opens the same form
+and asks you to unlock first when the phone is locked. It is an action, not an on/off switch.
+The exact widget picker and panel-edit controls depend on your launcher and phone.
+
 ## Bank statement CSV
 
 Choose the bank in **Settings › Import a bank statement**. The file needs these columns, in this order. [`samples/bank-statement.csv`](samples/bank-statement.csv) is a synthetic example.

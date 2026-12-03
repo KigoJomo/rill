@@ -56,6 +56,16 @@
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/rill_widget" />
         </receiver>
+        <receiver android:name=".QuickEntryWidget" android:exported="false"
+            android:label="@string/quick_entry_widget_name">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/quick_entry_widget" />
+        </receiver>
+        <service android:name=".QuickEntryTile" android:exported="true"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE"
+            android:icon="@drawable/ic_add" android:label="@string/quick_entry_label">
+            <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
+        </service>
         <service android:name=".PlanJob" android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
         <service android:name=".UpdateJob" android:exported="false"
