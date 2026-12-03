@@ -1,5 +1,5 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="ke.kigo.rill"
-    android:versionCode="26" android:versionName="0.9.0">
+    android:versionCode="27" android:versionName="0.10.0">
     <uses-sdk android:minSdkVersion="33" android:targetSdkVersion="35" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
@@ -56,6 +56,16 @@
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/rill_widget" />
         </receiver>
+        <receiver android:name=".QuickEntryWidget" android:exported="false"
+            android:label="@string/quick_entry_widget_name">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/quick_entry_widget" />
+        </receiver>
+        <service android:name=".QuickEntryTile" android:exported="true"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE"
+            android:icon="@drawable/ic_add" android:label="@string/quick_entry_label">
+            <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
+        </service>
         <service android:name=".PlanJob" android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
         <service android:name=".UpdateJob" android:exported="false"

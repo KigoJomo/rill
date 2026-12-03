@@ -474,7 +474,15 @@ public final class MainActivity extends Activity {
     private void handleIntent(Intent intent) {
         if (intent == null) return;
         String action = intent.getAction();
-        if (Intent.ACTION_SEND.equals(action)) {
+        if (QuickEntry.ACTION_ADD.equals(action)) {
+            // Consume the launch action so rotation/resume doesn't open a second form.
+            intent.setAction(null);
+            if (manualEntryDialog == null || !manualEntryDialog.isShowing()) {
+                tab = 0;
+                render(false);
+                addManual(null);
+            }
+        } else if (Intent.ACTION_SEND.equals(action)) {
             CharSequence shared = intent.getCharSequenceExtra(Intent.EXTRA_TEXT);
             intent.setAction(null);
             if (shared != null && shared.length() <= MAX_INPUT_BYTES) paste(shared.toString());
@@ -4252,8 +4260,13 @@ public final class MainActivity extends Activity {
                 });
     }
 
+    private Dialog manualEntryDialog;
+
     private void addManual(LocalDate initialDate) {
+        if (manualEntryDialog != null && manualEntryDialog.isShowing()) return;
         Sheet sheet = new Sheet("Add a transaction");
+        manualEntryDialog = sheet.dialog;
+        sheet.dialog.setOnDismissListener(dialog -> manualEntryDialog = null);
         String[] kind = {"expense"};
         String[] account = {"Cash"};
         String[] picked = {null};

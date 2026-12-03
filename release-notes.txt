@@ -1,5 +1,4 @@
-Budgets break down into what you expect to pay, and everything gets an icon.
-- Add expected expenses to a category, like Internet in Bills; they tick off as they're paid
-- Bring one category into another, like Fuel into Transport, so its spending counts there
-- Every category has an icon, and you pick one for categories you make
-- M-PESA, your banks and Etica show their own logos
+Log cash from your home screen or Quick Settings.
+- Add the Rill quick-entry widget to open a cash-first transaction form.
+- Add Log transaction beside Wi-Fi and Bluetooth in Quick Settings.
+- Repeated shortcut taps keep your current entry instead of opening another form.
