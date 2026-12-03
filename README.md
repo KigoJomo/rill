@@ -59,7 +59,7 @@ Rill reads `releases/latest` from the GitHub API. It downloads `rill-<version>.a
 ## Log cash without finding the app
 
 Long-press an empty space on your home screen, open **Widgets**, and add **Rill quick entry**.
-Its **Log transaction** button goes straight to the entry form, with **Cash** selected. You can
+Its **Log cash** card goes straight to the entry form, with **Cash** selected. You can
 change the account, choose Expense or Income, set the amount, description, date and category,
 then tap **Add**. Back or dismissing the form saves nothing. The existing summary widget stays
 available separately.

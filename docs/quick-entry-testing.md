@@ -19,7 +19,7 @@ API only on Android 14+, so the minimum remains Android 13.
 Run on Android 13 and Android 14 or later. These checks require a launcher and Quick Settings;
 a successful build does not establish that the device checks passed.
 
-1. Add **Rill quick entry** from the launcher widget picker. Check its default 1 by 1 size,
+1. Add **Rill quick entry** from the launcher widget picker. Check its default 2 by 1 size,
    resizing, legible label, and TalkBack description. The summary widget must still work.
 2. With Rill stopped, tap the widget. Expect the manual entry form, not the Add menu or splash.
    Cash and Expense should be selected. Repeat with Rill open on Analytics or Settings.
