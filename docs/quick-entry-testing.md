@@ -1,5 +1,10 @@
 # Quick entry checks
 
+![Illustrative quick-entry previews; not Android device screenshots](quick-entry-preview.png)
+
+The system panel and launcher are illustrative; their appearance varies by phone.
+
+
 Use a test install with synthetic entries, not a real ledger. The new widget and tile only
 open the existing entry form; they do not capture, transfer or send money.
 
