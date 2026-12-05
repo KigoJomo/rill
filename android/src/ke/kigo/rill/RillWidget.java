@@ -81,6 +81,7 @@ public final class RillWidget extends AppWidgetProvider {
         views.setTextViewText(R.id.widget_tag, toTag + " to tag");
         boolean investable = plan.active() && pending >= SavingPlan.ETICA_MINIMUM * 100L;
         views.setViewVisibility(R.id.widget_invest, investable ? View.VISIBLE : View.GONE);
+        views.setViewVisibility(R.id.widget_actions, toTag > 0 || investable ? View.VISIBLE : View.GONE);
         if (!plan.active()) {
             views.setTextViewText(R.id.widget_saving, "Set a saving rule in Rill");
             views.setTextColor(R.id.widget_saving, Palette.of(context).muted());

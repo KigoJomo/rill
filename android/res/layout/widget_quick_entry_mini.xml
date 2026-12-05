@@ -1,6 +1,6 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@id/quick_entry" android:layout_width="match_parent" android:layout_height="match_parent"
-    android:orientation="vertical" android:gravity="center" android:padding="5dp" android:background="@drawable/widget_bg"
+    android:orientation="vertical" android:gravity="center" android:padding="5dp" android:background="@drawable/widget_mini_bg"
     android:contentDescription="@string/quick_entry_description">
     <ImageView android:layout_width="30dp" android:layout_height="30dp" android:src="@drawable/ic_add"
         android:tint="#FFFFFF" android:padding="3dp" android:importantForAccessibility="no" />

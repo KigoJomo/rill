@@ -18,6 +18,7 @@ public final class WidgetPreviewActivity extends Activity {
     AppWidgetHost host;
     final List<AppWidgetHostView> previews = new ArrayList<>();
     @Override public void onCreate(Bundle state) {
+        setTheme(Palette.of(this).dark() ? R.style.AppTheme : R.style.AppThemeLight);
         super.onCreate(state);
         host = new AppWidgetHost(this, 177);
         host.startListening();
@@ -32,7 +33,12 @@ public final class WidgetPreviewActivity extends Activity {
         row(root, "Budget pace", MetricWidget.Pace.class, new MetricWidget.Pace(), 56, 56, 156, 72);
         row(root, "Set aside to invest", MetricWidget.Savings.class, new MetricWidget.Savings(), 56, 56, 156, 72);
         row(root, "Overview - compact / expanded", RillWidget.class, new RillWidget(), 156, 72, 156, 144);
-        setContentView(root);
+        root.setOnApplyWindowInsetsListener((view,insets)-> {
+            var bars=insets.getInsets(android.view.WindowInsets.Type.systemBars());
+            view.setPadding(dp(16)+bars.left,dp(8)+bars.top,dp(16)+bars.right,dp(8)+bars.bottom);
+            return insets;
+        });
+        setContentView(root); root.requestApplyInsets();
     }
     private void row(LinearLayout root, String name, Class<?> type, AppWidgetProvider provider, int w, int h, int w2, int h2) {
         TextView title = label(name, 12); title.setPadding(0,dp(8),0,dp(3)); root.addView(title);

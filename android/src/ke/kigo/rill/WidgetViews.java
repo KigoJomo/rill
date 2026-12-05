@@ -23,7 +23,7 @@ final class WidgetViews {
                             String detail, PendingIntent action, int color) {
         Palette p = Palette.of(c);
         RemoteViews v = new RemoteViews(c.getPackageName(), mini ? R.layout.widget_metric_mini : R.layout.widget_metric);
-        v.setInt(R.id.metric_root, "setBackgroundResource", p.dark() ? R.drawable.widget_bg : R.drawable.widget_light_bg);
+        v.setInt(R.id.metric_root, "setBackgroundResource", mini ? (p.dark() ? R.drawable.widget_mini_bg : R.drawable.widget_mini_light_bg) : (p.dark() ? R.drawable.widget_bg : R.drawable.widget_light_bg));
         v.setTextViewText(R.id.metric_label, title); v.setTextViewText(R.id.metric_value, value); v.setTextViewText(R.id.metric_detail, detail);
         v.setTextColor(R.id.metric_label, p.muted()); v.setTextColor(R.id.metric_value, color); v.setTextColor(R.id.metric_detail, p.muted());
         v.setOnClickPendingIntent(R.id.metric_root, action);

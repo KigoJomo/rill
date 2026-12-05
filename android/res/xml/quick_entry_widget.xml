@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:description="@string/quick_entry_description"
-    android:initialLayout="@layout/widget_quick_entry"
-    android:previewLayout="@layout/widget_quick_entry"
+    android:initialLayout="@layout/widget_quick_entry_mini"
+    android:previewLayout="@layout/widget_quick_entry_mini"
     android:minWidth="56dp"
     android:minHeight="56dp"
     android:minResizeWidth="56dp"

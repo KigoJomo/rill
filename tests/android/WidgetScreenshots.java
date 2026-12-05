@@ -25,6 +25,7 @@ public final class WidgetScreenshots extends Instrumentation {
                 runOnMainSync(()-> {
                     for(var widget:activity.previews) {
                         if(widget.getChildCount()==0 || error(widget)) throw new AssertionError("Widget failed to inflate");
+                        if (!fits(widget, widget)) throw new AssertionError("Widget text extends beyond its host");
                         var value=(TextView)widget.findViewById(R.id.metric_value);
                         if(value!=null && (value.getText().length()==0 || value.getHeight()==0)) throw new AssertionError("Missing metric");
                     }
@@ -48,6 +49,15 @@ public final class WidgetScreenshots extends Instrumentation {
             if(Ledger.open(c).entries().size()!=6) throw new AssertionError("Widget changed transaction count");
             result.putString("stream","Widget host checks and screenshots passed.\n"); finish(Activity.RESULT_OK,result);
         } catch(Throwable e) { result.putString("stream",android.util.Log.getStackTraceString(e)); finish(Activity.RESULT_CANCELED,result); }
+    }
+    private static boolean fits(View root, View v) {
+        if(v.getVisibility()!=View.VISIBLE) return true;
+        if(v instanceof TextView t && t.getText().length()>0) {
+            int[] host=new int[2], pos=new int[2]; root.getLocationOnScreen(host);v.getLocationOnScreen(pos);
+            if(pos[1]<host[1] || pos[1]+v.getHeight()>host[1]+root.getHeight()+1) return false;
+        }
+        if(v instanceof ViewGroup g) for(int i=0;i<g.getChildCount();i++) if(!fits(root,g.getChildAt(i))) return false;
+        return true;
     }
     private static boolean error(View v) {
         if(v instanceof TextView t && t.getText().toString().toLowerCase(java.util.Locale.ROOT).contains("problem loading")) return true;

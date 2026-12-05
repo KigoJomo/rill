@@ -6,7 +6,7 @@
         android:autoSizeTextType="uniform" android:autoSizeMinTextSize="10sp" android:autoSizeMaxTextSize="12sp"
         android:autoSizeStepGranularity="1sp" android:ellipsize="end" android:text="Spent today" android:textSize="12sp"
         android:textColor="#8E8E93" />
-    <TextView android:id="@+id/metric_value" android:layout_width="match_parent" android:layout_height="wrap_content"
+    <TextView android:id="@+id/metric_value" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:gravity="center_vertical"
         android:fontFamily="@font/rill" android:includeFontPadding="false" android:maxLines="1"
         android:autoSizeTextType="uniform" android:autoSizeMinTextSize="14sp" android:autoSizeMaxTextSize="24sp"
         android:autoSizeStepGranularity="1sp" android:ellipsize="end" android:text="KSh 6,290" android:textSize="24sp"
