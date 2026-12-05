@@ -63,6 +63,15 @@ public final class WidgetPreviewActivity extends Activity {
         previews.add(view);
         return view;
     }
+    void resize(AppWidgetHostView view,int width,int height) {
+        var params=view.getLayoutParams(); params.width=dp(width);params.height=dp(height);view.setLayoutParams(params);
+        // This gallery removes normal launcher padding. Android's size API subtracts it, so
+        // include that padding in its outer size to report the intended content dimensions.
+        var padding=AppWidgetHostView.getDefaultPaddingForWidget(this,view.getAppWidgetInfo().provider,null);
+        float density=getResources().getDisplayMetrics().density;
+        view.updateAppWidgetSize(new Bundle(),List.of(new SizeF(width+(padding.left+padding.right)/density,
+            height+(padding.top+padding.bottom)/density)));
+    }
     private TextView label(String value,int sp) { TextView text=new TextView(this); text.setText(value); text.setTextColor(Palette.of(this).ink()); text.setTextSize(sp); text.setTypeface(Fonts.of(this,400)); return text; }
     int dp(int v) { return Math.round(v*getResources().getDisplayMetrics().density); }
     @Override public void onDestroy() { if(host!=null) {host.stopListening();host.deleteHost();} super.onDestroy(); }

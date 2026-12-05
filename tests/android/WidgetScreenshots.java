@@ -38,8 +38,7 @@ public final class WidgetScreenshots extends Instrumentation {
                 // Resize one bound widget in place, through the same host API a launcher uses.
                 var resizing=activity.previews.get(2);
                 runOnMainSync(()-> {
-                    var params=resizing.getLayoutParams(); params.width=activity.dp(156); params.height=activity.dp(56); resizing.setLayoutParams(params);
-                    resizing.updateAppWidgetSize(new Bundle(),156,56,156,56);
+                    activity.resize(resizing,156,56);
                 });
                 SystemClock.sleep(800);
                 runOnMainSync(()-> {
@@ -47,8 +46,7 @@ public final class WidgetScreenshots extends Instrumentation {
                     if(value==null || !value.getText().toString().startsWith("KSh") || !fits(resizing,resizing)) throw new AssertionError("Resized wide layout");
                 });
                 runOnMainSync(()-> {
-                    var params=resizing.getLayoutParams(); params.width=activity.dp(56); params.height=activity.dp(56); resizing.setLayoutParams(params);
-                    resizing.updateAppWidgetSize(new Bundle(),56,56,56,56);
+                    activity.resize(resizing,56,56);
                 });
                 SystemClock.sleep(800);
                 runOnMainSync(()-> {
