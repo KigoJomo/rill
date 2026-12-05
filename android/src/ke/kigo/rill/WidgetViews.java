@@ -39,7 +39,7 @@ final class WidgetViews {
         views.setTextViewText(R.id.metric_value, value);
         views.setTextColor(R.id.metric_label, WidgetArt.label(context, surface));
         views.setTextColor(R.id.metric_value, WidgetArt.ink(context, surface));
-        views.setViewVisibility(R.id.metric_action, mini ? View.GONE : View.VISIBLE);
+        views.setViewVisibility(R.id.metric_action, mini || tall ? View.GONE : View.VISIBLE);
         views.setImageViewResource(R.id.metric_action, addCash ? R.drawable.ic_add : R.drawable.ic_chevron_right);
         views.setInt(R.id.metric_action, "setColorFilter", WidgetArt.ink(context, surface));
         views.setOnClickPendingIntent(R.id.metric_root, action);

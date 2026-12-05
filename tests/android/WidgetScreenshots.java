@@ -84,11 +84,30 @@ public final class WidgetScreenshots extends Instrumentation {
                     int colorful=roomy.previews.get(2).getAppWidgetId(),quiet=roomy.previews.get(3).getAppWidgetId();
                     if(WidgetOptions.muted(new WidgetOptions(c,colorful)) || !WidgetOptions.muted(new WidgetOptions(c,quiet))) throw new AssertionError("Widget instance preferences leaked");
                 });
+                int configuredId=roomy.previews.get(2).getAppWidgetId();
+                WidgetConfigure config=(WidgetConfigure)startActivitySync(new Intent(c,WidgetConfigure.class).putExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID,configuredId).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                SystemClock.sleep(400);
+                runOnMainSync(()-> {
+                    ViewGroup content=config.findViewById(android.R.id.content);
+                    setOptions(content);
+                    clickSave(content);
+                });
+                SystemClock.sleep(500);
+                if(!WidgetOptions.muted(new WidgetOptions(c,configuredId)) || !WidgetOptions.exact(new WidgetOptions(c,configuredId))) throw new AssertionError("Configuration was not saved");
+                runOnMainSync(()->{for(var widget:roomy.previews) if(error(widget)||!fits(widget,widget)) throw new AssertionError("Configured widget failed");});
                 runOnMainSync(roomy::finish);SystemClock.sleep(400);
             }
             if(Ledger.open(c).entries().size()!=6) throw new AssertionError("Widget changed transaction count");
             result.putString("stream","Widget host checks and screenshots passed.\n"); finish(Activity.RESULT_OK,result);
         } catch(Throwable e) { result.putString("stream",android.util.Log.getStackTraceString(e)); finish(Activity.RESULT_CANCELED,result); }
+    }
+    private static void setOptions(View v) {
+        if(v instanceof android.widget.Switch s) s.setChecked(true);
+        if(v instanceof ViewGroup g) for(int i=0;i<g.getChildCount();i++) setOptions(g.getChildAt(i));
+    }
+    private static void clickSave(View v) {
+        if(v instanceof android.widget.Button b && b.getText().toString().equals("Save widget")) { b.performClick();return; }
+        if(v instanceof ViewGroup g) for(int i=0;i<g.getChildCount();i++) clickSave(g.getChildAt(i));
     }
     private void checkAction(WidgetPreviewActivity activity,int index,int target,int expectedTab,boolean form) throws Exception {
         var monitor=addMonitor(MainActivity.class.getName(),null,false);

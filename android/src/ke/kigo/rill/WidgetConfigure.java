@@ -28,6 +28,6 @@ public final class WidgetConfigure extends Activity {
                 info.provider.getClassName().equals(MetricWidget.Today.class.getName())?new MetricWidget.Today():
                 info.provider.getClassName().equals(MetricWidget.Pace.class.getName())?new MetricWidget.Pace():new MetricWidget.Savings();
             provider.onUpdate(this,manager,new int[]{id});setResult(RESULT_OK,new Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,id));finish();});
-        setContentView(body);
+        ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.addView(body);setContentView(scroll);
     }
 }

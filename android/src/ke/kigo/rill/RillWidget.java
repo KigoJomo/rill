@@ -69,6 +69,7 @@ public final class RillWidget extends AppWidgetProvider {
         String header = label + " · KSh";
         String value = Money.plain(amount - amount % 100);
         RemoteViews compact = WidgetViews.face(context, false, header, value, detail, open, surface, false);
+        surface = WidgetOptions.surface(context,surface);
         RemoteViews full = new RemoteViews(context.getPackageName(), R.layout.widget);
         WidgetArt.apply(context, full, android.R.id.background, R.id.widget_art, surface, false);
         full.setTextViewText(R.id.widget_label, header);
