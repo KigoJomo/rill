@@ -3461,7 +3461,7 @@ public final class MainActivity extends Activity {
         for (int i = 0; i < modes.length; i++) {
             String mode = modes[i];
             settingsRow(choices, 0, 0, labels[i], null,
-                    value(Palette.mode(this).equals(mode) ? "?" : ""), () -> {
+                    value(Palette.mode(this).equals(mode) ? "Selected" : ""), () -> {
                         prefs.edit().putString("appearance", mode).apply();
                         sheet.dialog.dismiss();
                         RillWidget.refresh(this);
@@ -5288,7 +5288,7 @@ public final class MainActivity extends Activity {
             applySecure(window);
         }
 
-        void show() { dialog.show(); }
+        void show() { dialog.show(); applyBarAppearance(dialog.getWindow()); }
     }
 
     /** A question with one main action, as a sheet rather than a system dialog. */

@@ -39,7 +39,7 @@ final class Fill extends View {
         density = context.getResources().getDisplayMetrics().density;
         radius = radiusDp * density;
         this.across = across;
-        track.setColor(Palette.of(context).surfaceAlt());
+        track.setColor(across ? Palette.of(context).surfaceAlt() : 0xff1f1f22);
         grain.setShader(new BitmapShader(Grain.noise(), Shader.TileMode.REPEAT, Shader.TileMode.REPEAT));
         outline.setStyle(Paint.Style.STROKE);
         outline.setStrokeWidth(1.5f * density);

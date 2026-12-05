@@ -41,6 +41,12 @@ public final class ThemeScreenshots extends Instrumentation {
                     new Entry("Cash", "DEMO-06", now-259200000, "Studio project", 6000000, 0, "income", "Other")));
             ledger.saveBudget(Budgets.cycle(context).at(Budgets.today()).start().toEpochDay(),
                     Map.of("Dining", 600000L, "Groceries", 1500000L, "Transport", 500000L, "Bills", 800000L));
+            prefs.edit().remove("appearance").commit();
+            if (!Palette.of(context).dark()) throw new AssertionError("Existing default changed");
+            for (String category : Categories.NAMES) {
+                int color = Palette.LIGHT.tint(category);
+                if (color != Palette.LIGHT.readable(color)) throw new AssertionError("Category contrast: " + category);
+            }
             for (String mode : new String[]{"light", "dark"}) {
                 prefs.edit().putString("appearance", mode).commit();
                 Activity activity = startActivitySync(new Intent(context, MainActivity.class)
@@ -68,8 +74,31 @@ public final class ThemeScreenshots extends Instrumentation {
                 });
                 SystemClock.sleep(600);
                 capture(context, mode + "-appearance");
+                if (mode.equals("dark")) {
+                    var nodes = getUiAutomation().getRootInActiveWindow().findAccessibilityNodeInfosByText("Light");
+                    boolean clicked = false;
+                    for (var node : nodes) {
+                        if (!"Light".contentEquals(node.getText())) continue;
+                        while (node != null && !node.isClickable()) node = node.getParent();
+                        if (node != null) clicked = node.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK);
+                        if (clicked) break;
+                    }
+                    if (!clicked) throw new AssertionError("Could not select Light in Appearance");
+                    SystemClock.sleep(2000);
+                    if (!Palette.mode(context).equals("light")) throw new AssertionError("Theme choice not saved");
+                    if (ledger.entries().size() != 6) throw new AssertionError("Theme switch altered ledger");
+                    capture(context, "light-switched");
+                }
                 runOnMainSync(activity::finish);
                 SystemClock.sleep(600);
+            }
+            prefs.edit().putString("appearance", "system").commit();
+            for (boolean night : new boolean[]{false, true}) {
+                var config = new android.content.res.Configuration(context.getResources().getConfiguration());
+                config.uiMode = (config.uiMode & ~android.content.res.Configuration.UI_MODE_NIGHT_MASK)
+                        | (night ? android.content.res.Configuration.UI_MODE_NIGHT_YES : android.content.res.Configuration.UI_MODE_NIGHT_NO);
+                if (Palette.of(context.createConfigurationContext(config)).dark() != night)
+                    throw new AssertionError("System appearance did not follow configuration");
             }
             result.putString("stream", "Theme screenshots captured from Android emulator with synthetic data.\n");
             finish(Activity.RESULT_OK, result);

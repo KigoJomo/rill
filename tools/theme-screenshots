@@ -30,3 +30,5 @@ for mode in light dark; do
         adb exec-out run-as ke.kigo.rill cat "files/$mode-$screen.png" > "dist/theme-screenshots/$mode-$screen.png"
     done
 done
+
+adb exec-out run-as ke.kigo.rill cat files/light-switched.png > dist/theme-screenshots/light-switched.png
