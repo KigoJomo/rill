@@ -2883,7 +2883,7 @@ public final class MainActivity extends Activity {
         Sheet sheet=new Sheet("Choose a month");
         TextView hint=text(sheet.body,"Browse by year, then tap a month.",14,p.muted(),false);
         hint.setPadding(0,0,0,dp(16));
-        LinearLayout navigation=row();navigation.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout navigation=new LinearLayout(this);navigation.setGravity(Gravity.CENTER_VERTICAL);
         final int[] year={selected.getYear()};final Runnable[] draw={null};
         View previous=iconButton(R.drawable.ic_chevron_left,"Previous year",()->{year[0]--;draw[0].run();});
         View next=iconButton(R.drawable.ic_chevron_right,"Next year",()->{year[0]++;draw[0].run();});
@@ -2899,7 +2899,7 @@ public final class MainActivity extends Activity {
             previous.setEnabled(year[0]>first.getYear());previous.setAlpha(previous.isEnabled()?1f:.25f);
             next.setEnabled(year[0]<now.getYear());next.setAlpha(next.isEnabled()?1f:.25f);
             for(int r=0;r<4;r++) {
-                LinearLayout line=row();
+                LinearLayout line=new LinearLayout(this);
                 for(int col=0;col<3;col++) {
                     YearMonth month=YearMonth.of(year[0],r*3+col+1);
                     boolean available=!month.isBefore(first)&&!month.isAfter(now);
@@ -2910,7 +2910,8 @@ public final class MainActivity extends Activity {
                     cell.setSelected(chosen);cell.setEnabled(available);cell.setAlpha(available?1f:.35f);
                     cell.setContentDescription(month.format(DateTimeFormatter.ofPattern("MMMM yyyy",Locale.ENGLISH))+(chosen?", selected":"")+(available?"":", unavailable"));
                     if(available) {
-                        ripple(cell,14);
+                        cell.setFocusable(true);
+                        cell.setForeground(new RippleDrawable(ColorStateList.valueOf(p.ripple()),null,rounded(Color.WHITE,0,14)));
                         cell.setOnClickListener(v->{sheet.dialog.dismiss();monthOffset=(int)java.time.temporal.ChronoUnit.MONTHS.between(month,now);category=null;limit=60;render(false);});
                     }
                     LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(0,-2,1);params.setMargins(dp(3),dp(3),dp(3),dp(3));line.addView(cell,params);
