@@ -1047,6 +1047,7 @@ public final class MainActivity extends Activity {
         }
         FrameLayout hero = new FrameLayout(this);
         Fill fill = new Fill(this, 28, true);
+        fill.setTrack(p.dark() ? p.surfaceAlt() : 0xff53627b);
         fill.setColor(color);
         float level = future ? 1f : planned <= 0 ? 0f : left < 0 ? 1f : left / (float) planned;
         fill.setLevel(animate ? 0f : level, false);
@@ -2286,6 +2287,7 @@ public final class MainActivity extends Activity {
         };
         FrameLayout card = new FrameLayout(this);
         Fill fill = new Fill(this, 26, true);
+        fill.setTrack(p.dark() ? p.surfaceAlt() : 0xff53627b);
         fill.setColor(color);
         fill.setLevel(look.left() < 0 ? 1f : look.left() / (float) look.planned(), false);
         card.addView(fill, new FrameLayout.LayoutParams(-1, -1));
@@ -2535,13 +2537,13 @@ public final class MainActivity extends Activity {
         long max = Math.max(1, Math.max(now.in(), out));
         flowRow(card, true, "Money in", now.in(), now.in() / (float) max, p.positive());
         gap(card, 12);
-        flowRow(card, false, "Money out", out, out / (float) max, 0xffe8e8ed);
+        flowRow(card, false, "Money out", out, out / (float) max, p.dark() ? 0xffe8e8ed : 0xff535d70);
         gap(card, 16);
 
         // Three short answers, each a fair comparison. Plain columns split by hairlines: boxes
         // inside the card would be a card within a card.
         View rule = new View(this);
-        rule.setBackgroundColor(0x1fffffff);
+        rule.setBackgroundColor(p.faint());
         LinearLayout.LayoutParams ruleParams = new LinearLayout.LayoutParams(-1, hair());
         ruleParams.bottomMargin = dp(14);
         card.addView(rule, ruleParams);
@@ -2670,9 +2672,9 @@ public final class MainActivity extends Activity {
         top.setGravity(Gravity.CENTER_VERTICAL);
         top.addView(text(null, "Last 6 months", 16, p.ink(), true), new LinearLayout.LayoutParams(0, -2, 1));
         top.addView(legendDot("In", p.positive()));
-        top.addView(legendDot("Out", 0xffe8e8ed));
+        top.addView(legendDot("Out", p.dark() ? 0xffe8e8ed : 0xff535d70));
         card.addView(top);
-        TrendChart chart = new TrendChart(this, points, months.indexOf(selectedMonth), p.positive(), 0xffe8e8ed, p.muted());
+        TrendChart chart = new TrendChart(this, points, months.indexOf(selectedMonth), p.positive(), p.dark() ? 0xffe8e8ed : 0xff535d70, p.muted());
         chart.setContentDescription("Money in and out for the last six months. Tap a month to see it.");
         chart.setOnPick(index -> {
             buzz(chart, HapticFeedbackConstants.CLOCK_TICK);
@@ -2742,7 +2744,7 @@ public final class MainActivity extends Activity {
         for (int i = 0; i < sorted.size(); i++) {
             Map.Entry<String, Long> item = sorted.get(i);
             String account = item.getKey();
-            breakdownRow(list, account, Palette.SERIES[i % Palette.SERIES.length], item.getValue(), item.getValue() / (float) total,
+            breakdownRow(list, account, p.readable(Palette.SERIES[i % Palette.SERIES.length]), item.getValue(), item.getValue() / (float) total,
                     percent(item.getValue(), total), null, true, false, () -> { source = account; category = null; payee = null; render(true); });
         }
     }
