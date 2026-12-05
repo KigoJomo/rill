@@ -16,6 +16,10 @@ Pay for a KSh 100 matatu ride as usual. A moment later a small card pops up over
 <img src="docs/check-in.png" width="540" alt="A popup over the home screen asking what a KSh 650 payment to Grace Wambui was for, with category chips">
 </p>
 
+## Appearance
+
+Settings > Appearance offers Light, Dark and Use device setting. Existing installs stay dark until you choose. Light mode keeps Rill's grainy blue and orange cards, with pale surfaces, dark text and matching sheets, charts, payment notices and widgets.
+
 ## Install
 
 1. On your phone, open the [latest release](https://github.com/KigoJomo/rill/releases/latest) and download `rill-<version>.apk`.

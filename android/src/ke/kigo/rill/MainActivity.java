@@ -160,6 +160,7 @@ public final class MainActivity extends Activity {
     // ---------------------------------------------------------------- lifecycle
 
     @Override public void onCreate(Bundle state) {
+        setTheme(Palette.of(this).dark() ? R.style.AppTheme : R.style.AppThemeLight);
         super.onCreate(state);
         ledger = Ledger.open(this);
         prefs = getSharedPreferences(SavingPlan.PREFS, MODE_PRIVATE);
@@ -182,7 +183,8 @@ public final class MainActivity extends Activity {
         Window window = getWindow();
         window.setDecorFitsSystemWindows(false);
         window.setStatusBarColor(Color.TRANSPARENT);
-        window.setNavigationBarColor(Color.BLACK);
+        window.setNavigationBarColor(p.bg());
+        applyBarAppearance(window);
         window.setNavigationBarContrastEnforced(false);
         applySecure(window);
         if (state == null && Intent.ACTION_MAIN.equals(getIntent().getAction())) {
@@ -202,7 +204,7 @@ public final class MainActivity extends Activity {
     private void splash() {
         splashing = true;
         FrameLayout overlay = new FrameLayout(this);
-        overlay.setBackgroundColor(Color.BLACK);
+        overlay.setBackgroundColor(p.bg());
         overlay.setClickable(true);
         overlay.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
 
@@ -217,7 +219,7 @@ public final class MainActivity extends Activity {
         name.setPadding(0, dp(20), 0, 0);
         overlay.addView(middle, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
 
-        TextView version = text(null, "Version " + version(), 13, 0xff6e6e73, false);
+        TextView version = text(null, "Version " + version(), 13, p.muted(), false);
         version.setLetterSpacing(0.06f);
         FrameLayout.LayoutParams versionParams = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
         overlay.addView(version, versionParams);
@@ -229,7 +231,7 @@ public final class MainActivity extends Activity {
         ((ViewGroup) getWindow().getDecorView()).addView(overlay, new ViewGroup.LayoutParams(-1, -1));
         // A plain first frame; the app replaces it once built.
         FrameLayout placeholder = new FrameLayout(this);
-        placeholder.setBackgroundColor(Color.BLACK);
+        placeholder.setBackgroundColor(p.bg());
         setContentView(placeholder);
 
         name.setAlpha(0f);
@@ -311,6 +313,8 @@ public final class MainActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         resumed = true;
+        RillWidget.refresh(this);
+        QuickEntryWidget.refresh(this);
         PlanAlerts.refresh(this);
         PlanAlerts.schedule(this);
         // Once after this update: read the whole inbox again with the supported-institution parsers.
@@ -391,7 +395,7 @@ public final class MainActivity extends Activity {
                 LinearLayout row = new LinearLayout(this);
                 row.setPadding(dp(2), dp(9), 0, dp(9));
                 View dot = new View(this);
-                dot.setBackground(oval(0xff6ea8ff));
+                dot.setBackground(oval(p.link()));
                 LinearLayout.LayoutParams dotParams = new LinearLayout.LayoutParams(dp(7), dp(7));
                 dotParams.topMargin = dp(8);
                 dotParams.setMarginEnd(dp(14));
@@ -407,10 +411,10 @@ public final class MainActivity extends Activity {
             LinearLayout link = new LinearLayout(this);
             link.setGravity(Gravity.CENTER_VERTICAL);
             link.setPadding(dp(2), dp(8), dp(8), dp(8));
-            link.addView(text(null, "See everything that changed", 14, 0xff6ea8ff, false));
+            link.addView(text(null, "See everything that changed", 14, p.link(), false));
             ImageView arrow = new ImageView(this);
             arrow.setImageResource(R.drawable.ic_chevron_right);
-            arrow.setImageTintList(ColorStateList.valueOf(0xff6ea8ff));
+            arrow.setImageTintList(ColorStateList.valueOf(p.link()));
             link.addView(arrow, new LinearLayout.LayoutParams(dp(16), dp(16)));
             clickable(link, () -> openUrl(SOURCE + "/releases/tag/v" + ready.version()), 12);
             sheet.body.addView(link, new LinearLayout.LayoutParams(-2, -2));
@@ -525,7 +529,19 @@ public final class MainActivity extends Activity {
 
     // ---------------------------------------------------------------- frame
 
+    private void applyBarAppearance(Window window) {
+        window.setNavigationBarColor(p.bg());
+        // Material windows create their decor lazily; getInsetsController needs it on cold start.
+        window.getDecorView();
+        window.getInsetsController().setSystemBarsAppearance(p.dark() ? 0 :
+                WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS,
+                WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS);
+    }
+
     private void render(boolean preserveScroll) {
+        Palette current = Palette.of(this);
+        if (current != p) { p = current; preserveScroll = false; }
+        applyBarAppearance(getWindow());
         // Same tab, new data: rebuild only the page's contents. Swapping the whole window
         // (scroll view, nav, glass) for a fresh one flashes the top of the page for a frame.
         if (preserveScroll && scroll != null && content != null && scroll.isAttachedToWindow()) {
@@ -585,14 +601,14 @@ public final class MainActivity extends Activity {
         Glass nav = new Glass(this, new Glass.Backdrop() {
             @Override public View space() { return content; }
             @Override public void draw(Canvas canvas) { content.draw(canvas); }
-        }, 0x10ffffff, -1, dp(2), dp(22), dp(20)).dim(0.38f);
+        }, p.dark() ? 0x10ffffff : 0xe6ffffff, -1, dp(2), dp(22), dp(20)).dim(p.dark() ? 0.38f : 1f);
         LinearLayout icons = new LinearLayout(this);
         icons.setGravity(Gravity.CENTER_VERTICAL);
         icons.setPadding(dp(8), 0, dp(8), 0);
         // The droplet behind the active tab slides over from the last tab and stretches as it goes.
         int slot = dp(58);
         View drop = new View(this);
-        drop.setBackground(new GlassDrawable(0x2effffff, -1, dp(1), 1.3f));
+        drop.setBackground(new GlassDrawable(p.dark() ? 0x2effffff : 0x16182033, -1, dp(1), 1.3f));
         FrameLayout.LayoutParams dropParams = new FrameLayout.LayoutParams(slot - dp(4), dp(48), Gravity.CENTER_VERTICAL | Gravity.START);
         dropParams.leftMargin = dp(8) + tab * slot + dp(2);
         nav.addView(drop, dropParams);
@@ -605,6 +621,7 @@ public final class MainActivity extends Activity {
             boolean selected = tab == i;
             ImageView icon = new ImageView(this);
             icon.setImageResource(selected ? active[i] : idle[i]);
+            icon.setImageTintList(ColorStateList.valueOf(selected ? p.ink() : p.muted()));
             icon.setAlpha(selected ? 1f : 0.62f);
             icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
             icon.setPadding(dp(17), dp(19), dp(17), dp(19));
@@ -1030,6 +1047,7 @@ public final class MainActivity extends Activity {
         }
         FrameLayout hero = new FrameLayout(this);
         Fill fill = new Fill(this, 28, true);
+        fill.setTrack(p.dark() ? p.surfaceAlt() : 0xff53627b);
         fill.setColor(color);
         float level = future ? 1f : planned <= 0 ? 0f : left < 0 ? 1f : left / (float) planned;
         fill.setLevel(animate ? 0f : level, false);
@@ -1091,7 +1109,7 @@ public final class MainActivity extends Activity {
         if (!past && plan.income() > 0 && plan.unassigned() != 0) {
             long free = plan.unassigned();
             tiles.add(free > 0
-                    ? budgetTile(R.drawable.cat_coins, "No job yet", 0xff6ea8ff, 0, true, Money.plain(whole(free)), "Share it out", 0xff6ea8ff, false,
+                    ? budgetTile(R.drawable.cat_coins, "No job yet", p.link(), 0, true, Money.plain(whole(free)), "Share it out", p.link(), false,
                         () -> shareSheet(period))
                     : budgetTile(R.drawable.cat_percent, "Planned too much", p.danger(), 1f, false, Money.plain(whole(-free)), "over income", p.danger(), animate,
                         () -> budgetSetup(period, Budgets.plan(this, period), false)));
@@ -1154,7 +1172,7 @@ public final class MainActivity extends Activity {
         copy.setPadding(dp(14), dp(14), dp(14), dp(14));
         LinearLayout top = new LinearLayout(this);
         top.setGravity(Gravity.CENTER_VERTICAL);
-        top.addView(iconBadge(icon, dashed ? 0x1fffffff : color, dashed ? p.ink() : Color.WHITE, 32));
+        top.addView(iconBadge(icon, dashed ? p.faint() : color, dashed ? p.ink() : Color.WHITE, 32));
         if (!name.isEmpty()) {
             TextView title = text(null, name, 14, p.ink(), false);
             title.setSingleLine();
@@ -1172,7 +1190,7 @@ public final class MainActivity extends Activity {
         small.setEllipsize(TextUtils.TruncateAt.END);
         if (!dashed) {
             Fill bar = new Fill(this, 3, true);
-            bar.setTrack(0xff2c2c2e);
+            bar.setTrack(p.track());
             bar.setColor(color);
             bar.setLevel(animate ? 0f : level, false);
             if (animate) tile.post(() -> bar.setLevel(level, true));
@@ -1217,7 +1235,7 @@ public final class MainActivity extends Activity {
             middle.setPadding(dp(12), 0, 0, 0);
             text(middle, names[i], 15, p.ink(), false);
             Fill bar = new Fill(this, 3, true);
-            bar.setTrack(0xff2c2c2e);
+            bar.setTrack(p.track());
             bar.setColor(colors[i]);
             bar.setLevel(0f, false);
             LinearLayout.LayoutParams barParams = new LinearLayout.LayoutParams(-1, dp(6));
@@ -1243,7 +1261,7 @@ public final class MainActivity extends Activity {
                 new LinearLayout.LayoutParams(-1, dp(56)));
         Budget.Period now = cycle.at(today);
         if (entries.stream().noneMatch(entry -> Budget.day(entry.time(), NAIROBI).isBefore(now.start()))) {
-            TextView tip = text(content, "Import past messages first for better amounts", 14, 0xff6ea8ff, false);
+            TextView tip = text(content, "Import past messages first for better amounts", 14, p.link(), false);
             tip.setGravity(Gravity.CENTER);
             tip.setPadding(dp(12), dp(16), dp(12), 0);
             clickable(tip, this::importSms, 14);
@@ -1463,13 +1481,13 @@ public final class MainActivity extends Activity {
                                 draw.run();
                                 showItems[0].run();
                             }));
-                    row.addView(iconBadge(Icons.item(item.getKey()), 0x1fffffff, color, 34), 0);
+                    row.addView(iconBadge(Icons.item(item.getKey()), p.faint(), color, 34), 0);
                     ((LinearLayout.LayoutParams) row.getChildAt(0).getLayoutParams()).setMarginEnd(dp(14));
                 }
                 long loose = plan[0].loose(line);
                 if (!items.isEmpty() && saved[0] && loose > 0) {
                     LinearLayout row = settingsRow(group, 0, 0, "Anything else", null, text(null, Money.plain(whole(loose)), 15, p.muted(), false), null);
-                    row.addView(iconBadge(R.drawable.cat_more, 0x1fffffff, p.muted(), 34), 0);
+                    row.addView(iconBadge(R.drawable.cat_more, p.faint(), p.muted(), 34), 0);
                     ((LinearLayout.LayoutParams) row.getChildAt(0).getLayoutParams()).setMarginEnd(dp(14));
                 }
                 if (!past) {
@@ -1488,8 +1506,8 @@ public final class MainActivity extends Activity {
                                 draw.run();
                                 showItems[0].run();
                             }));
-                    ((TextView) ((LinearLayout) add.getChildAt(0)).getChildAt(0)).setTextColor(0xff6ea8ff);
-                    add.addView(iconBadge(R.drawable.ic_add, 0x1fffffff, 0xff6ea8ff, 34), 0);
+                    ((TextView) ((LinearLayout) add.getChildAt(0)).getChildAt(0)).setTextColor(p.link());
+                    add.addView(iconBadge(R.drawable.ic_add, p.faint(), p.link(), 34), 0);
                     ((LinearLayout.LayoutParams) add.getChildAt(0).getLayoutParams()).setMarginEnd(dp(14));
                 }
             };
@@ -1507,7 +1525,7 @@ public final class MainActivity extends Activity {
             int shown = Math.min(4, payments.size());
             for (Entry entry : payments.subList(0, shown)) addTx(list, txRow(entry, rule, false));
             if (payments.size() > shown) {
-                TextView more = text(sheet.body, "All " + payments.size(), 15, 0xff6ea8ff, true);
+                TextView more = text(sheet.body, "All " + payments.size(), 15, p.link(), true);
                 more.setGravity(Gravity.CENTER);
                 more.setPadding(0, dp(10), 0, dp(4));
                 clickable(more, () -> {
@@ -1903,7 +1921,7 @@ public final class MainActivity extends Activity {
             dots.removeAllViews();
             for (int i = 0; i < 3; i++) {
                 View dot = new View(this);
-                dot.setBackground(rounded(i == at[0] ? p.ink() : 0x40ffffff, 0, 3));
+                dot.setBackground(rounded(i == at[0] ? p.ink() : p.border(), 0, 3));
                 LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(dp(i == at[0] ? 22 : 8), dp(6));
                 params.setMarginEnd(dp(6));
                 dots.addView(dot, params);
@@ -1975,8 +1993,8 @@ public final class MainActivity extends Activity {
                                 () -> pickBudgetLine(new Budget.Plan(0, 0, lines, start.items()),
                                         picked -> amountSheet(Budget.name(picked), Math.max(10_000, Budget.roundUp(usual.getOrDefault(picked, 0L))),
                                                 usual.getOrDefault(picked, 0L), value -> { lines.put(picked, value); fill[0].run(); }, null)));
-                        ((TextView) ((LinearLayout) add.getChildAt(0)).getChildAt(0)).setTextColor(0xff6ea8ff);
-                        add.addView(iconBadge(R.drawable.ic_add, 0x1fffffff, 0xff6ea8ff, 34), 0);
+                        ((TextView) ((LinearLayout) add.getChildAt(0)).getChildAt(0)).setTextColor(p.link());
+                        add.addView(iconBadge(R.drawable.ic_add, p.faint(), p.link(), 34), 0);
                         ((LinearLayout.LayoutParams) add.getChildAt(0).getLayoutParams()).setMarginEnd(dp(14));
                     };
                     fill[0].run();
@@ -1998,7 +2016,7 @@ public final class MainActivity extends Activity {
         input.setInputType(InputType.TYPE_CLASS_NUMBER);
         input.setText(cents > 0 ? Long.toString(cents / 100) : "");
         input.setHint("0");
-        input.setHintTextColor(0xff48484a);
+        input.setHintTextColor(p.muted());
         input.setTextColor(p.ink());
         input.setTextSize(44);
         input.setTypeface(LIGHT);
@@ -2103,9 +2121,9 @@ public final class MainActivity extends Activity {
         LinearLayout legend = new LinearLayout(this);
         legend.setGravity(Gravity.CENTER);
         legend.addView(legendDot("Plan", p.accent()));
-        legend.addView(legendDot("Spent", 0xffe8e8ed));
+        legend.addView(legendDot("Spent", p.dark() ? 0xffe8e8ed : 0xff535d70));
         sheet.body.addView(legend);
-        TrendChart chart = new TrendChart(this, points, periods.size() - 1, p.accent(), 0xffe8e8ed, p.muted());
+        TrendChart chart = new TrendChart(this, points, periods.size() - 1, p.accent(), p.dark() ? 0xffe8e8ed : 0xff535d70, p.muted());
         chart.setOnPick(index -> {
             buzz(chart, HapticFeedbackConstants.CLOCK_TICK);
             sheet.dialog.dismiss();
@@ -2269,6 +2287,7 @@ public final class MainActivity extends Activity {
         };
         FrameLayout card = new FrameLayout(this);
         Fill fill = new Fill(this, 26, true);
+        fill.setTrack(p.dark() ? p.surfaceAlt() : 0xff53627b);
         fill.setColor(color);
         fill.setLevel(look.left() < 0 ? 1f : look.left() / (float) look.planned(), false);
         card.addView(fill, new FrameLayout.LayoutParams(-1, -1));
@@ -2518,13 +2537,13 @@ public final class MainActivity extends Activity {
         long max = Math.max(1, Math.max(now.in(), out));
         flowRow(card, true, "Money in", now.in(), now.in() / (float) max, p.positive());
         gap(card, 12);
-        flowRow(card, false, "Money out", out, out / (float) max, 0xffe8e8ed);
+        flowRow(card, false, "Money out", out, out / (float) max, p.dark() ? 0xffe8e8ed : 0xff535d70);
         gap(card, 16);
 
         // Three short answers, each a fair comparison. Plain columns split by hairlines: boxes
         // inside the card would be a card within a card.
         View rule = new View(this);
-        rule.setBackgroundColor(0x1fffffff);
+        rule.setBackgroundColor(p.faint());
         LinearLayout.LayoutParams ruleParams = new LinearLayout.LayoutParams(-1, hair());
         ruleParams.bottomMargin = dp(14);
         card.addView(rule, ruleParams);
@@ -2653,9 +2672,9 @@ public final class MainActivity extends Activity {
         top.setGravity(Gravity.CENTER_VERTICAL);
         top.addView(text(null, "Last 6 months", 16, p.ink(), true), new LinearLayout.LayoutParams(0, -2, 1));
         top.addView(legendDot("In", p.positive()));
-        top.addView(legendDot("Out", 0xffe8e8ed));
+        top.addView(legendDot("Out", p.dark() ? 0xffe8e8ed : 0xff535d70));
         card.addView(top);
-        TrendChart chart = new TrendChart(this, points, months.indexOf(selectedMonth), p.positive(), 0xffe8e8ed, p.muted());
+        TrendChart chart = new TrendChart(this, points, months.indexOf(selectedMonth), p.positive(), p.dark() ? 0xffe8e8ed : 0xff535d70, p.muted());
         chart.setContentDescription("Money in and out for the last six months. Tap a month to see it.");
         chart.setOnPick(index -> {
             buzz(chart, HapticFeedbackConstants.CLOCK_TICK);
@@ -2725,7 +2744,7 @@ public final class MainActivity extends Activity {
         for (int i = 0; i < sorted.size(); i++) {
             Map.Entry<String, Long> item = sorted.get(i);
             String account = item.getKey();
-            breakdownRow(list, account, Palette.SERIES[i % Palette.SERIES.length], item.getValue(), item.getValue() / (float) total,
+            breakdownRow(list, account, p.readable(Palette.SERIES[i % Palette.SERIES.length]), item.getValue(), item.getValue() / (float) total,
                     percent(item.getValue(), total), null, true, false, () -> { source = account; category = null; payee = null; render(true); });
         }
     }
@@ -2828,7 +2847,7 @@ public final class MainActivity extends Activity {
     }
 
     private int sliceColor(String name, int index) {
-        return incomeMode ? Palette.SERIES[index % Palette.SERIES.length] : p.tint(name);
+        return incomeMode ? p.readable(Palette.SERIES[index % Palette.SERIES.length]) : p.tint(name);
     }
 
     private void toggleCategory(String name) {
@@ -3068,7 +3087,7 @@ public final class MainActivity extends Activity {
     private void addTx(LinearLayout group, View row) {
         if (group.getChildCount() > 0) {
             View line = new View(this);
-            line.setBackgroundColor(0x14ffffff);
+            line.setBackgroundColor(p.border());
             LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, hair());
             params.setMarginStart(dp(76));
             group.addView(line, params);
@@ -3427,10 +3446,36 @@ public final class MainActivity extends Activity {
         gap(content, 14);
         LinearLayout app = group(content, p.surface());
         long checked = Updater.lastChecked(this);
+        settingsRow(app, R.drawable.nav_gear, p.accent(), "Appearance", appearanceLabel(), chevron(), this::appearancePage);
         settingsRow(app, R.drawable.ic_refresh, 0xff36c2e3, "Updates",
                 !Updater.automatic(this) ? "Automatic updates off" : checked == 0 ? "Automatic" : "Automatic · checked " + ago(checked),
                 chevron(), this::updatesPage);
         settingsRow(app, R.drawable.ic_info, 0xff8e8e93, "About Rill", "Source code, licences and privacy", chevron(), this::aboutPage);
+    }
+
+    private String appearanceLabel() {
+        return switch (Palette.mode(this)) { case "light" -> "Light"; case "system" -> "Use device setting"; default -> "Dark"; };
+    }
+
+    private void appearancePage() {
+        Sheet sheet = new Sheet("Appearance");
+        text(sheet.body, "The same Rill, in a different light.", 14, p.muted(), false);
+        gap(sheet.body, 12);
+        String[] modes = {"system", "light", "dark"};
+        String[] labels = {"Use device setting", "Light", "Dark"};
+        LinearLayout choices = group(sheet.body, p.surfaceAlt());
+        for (int i = 0; i < modes.length; i++) {
+            String mode = modes[i];
+            settingsRow(choices, 0, 0, labels[i], null,
+                    value(Palette.mode(this).equals(mode) ? "Selected" : ""), () -> {
+                        prefs.edit().putString("appearance", mode).apply();
+                        sheet.dialog.dismiss();
+                        RillWidget.refresh(this);
+                        QuickEntryWidget.refresh(this);
+                        recreate();
+                    });
+        }
+        sheet.show();
     }
 
     // ---------------------------------------------------------------- settings pages
@@ -3450,7 +3495,7 @@ public final class MainActivity extends Activity {
     private LinearLayout settingsRow(LinearLayout group, int icon, int tint, String title, String detail, View trailing, Runnable onClick) {
         if (group.getChildCount() > 0) {
             View line = new View(this);
-            line.setBackgroundColor(0x14ffffff);
+            line.setBackgroundColor(p.border());
             LinearLayout.LayoutParams lineParams = new LinearLayout.LayoutParams(-1, 1);
             lineParams.setMarginStart(icon == 0 ? dp(18) : dp(64));
             group.addView(line, lineParams);
@@ -3506,15 +3551,15 @@ public final class MainActivity extends Activity {
         Sheet sheet = page("Payments & alerts", "How Rill hears about payments and checks in with you.");
         LinearLayout group = group(sheet.body, p.surfaceAlt());
         settingsRow(group, 0, 0, "Read payment messages", captureSummary(),
-                new Toggle(this, capture, p.accent(), 0xff39393d), leaving(sheet, this::captureSettings));
+                new Toggle(this, capture, p.accent(), p.track()), leaving(sheet, this::captureSettings));
         settingsRow(group, 0, 0, "Payment popups", popup ? "A card over any app after you pay" : "Off. Check-ins come as notifications.",
-                new Toggle(this, popup, p.accent(), 0xff39393d), leaving(sheet, this::askPopup));
+                new Toggle(this, popup, p.accent(), p.track()), leaving(sheet, this::askPopup));
         settingsRow(group, 0, 0, "Notifications", alerts ? "When the phone is locked, and invest reminders" : "Off. No invest reminders.",
-                new Toggle(this, alerts, p.accent(), 0xff39393d), leaving(sheet, this::askAlerts));
+                new Toggle(this, alerts, p.accent(), p.track()), leaving(sheet, this::askAlerts));
         gap(sheet.body, 12);
         LinearLayout notices = group(sheet.body, p.surfaceAlt());
         boolean onlyImportant = Notice.importantOnly(this);
-        Toggle important = new Toggle(this, onlyImportant, p.accent(), 0xff39393d);
+        Toggle important = new Toggle(this, onlyImportant, p.accent(), p.track());
         LinearLayout importantRow = settingsRow(notices, 0, 0, "Important notices only", noticesSummary(onlyImportant), important, null);
         clickable(importantRow, () -> {
             boolean next = !important.isChecked();
@@ -3531,7 +3576,7 @@ public final class MainActivity extends Activity {
         if (plan.active()) {
             gap(sheet.body, 12);
             LinearLayout remind = group(sheet.body, p.surfaceAlt());
-            Toggle batchCard = new Toggle(this, CheckInPopup.batchCardOn(this), p.accent(), 0xff39393d);
+            Toggle batchCard = new Toggle(this, CheckInPopup.batchCardOn(this), p.accent(), p.track());
             LinearLayout batchRow = settingsRow(remind, 0, 0, "Show what’s set aside", "A card after each payment with your batch so far", batchCard, null);
             clickable(batchRow, () -> {
                 boolean next = !batchCard.isChecked();
@@ -3603,7 +3648,7 @@ public final class MainActivity extends Activity {
     private void privacyPage() {
         Sheet sheet = page("Privacy", null);
         LinearLayout group = group(sheet.body, p.surfaceAlt());
-        Toggle secure = new Toggle(this, prefs.getBoolean("secure", true), p.accent(), 0xff39393d);
+        Toggle secure = new Toggle(this, prefs.getBoolean("secure", true), p.accent(), p.track());
         LinearLayout row = settingsRow(group, 0, 0, "Block screenshots", "Also hides Rill in recent apps", secure, null);
         clickable(row, () -> {
             boolean next = !secure.isChecked();
@@ -3629,7 +3674,7 @@ public final class MainActivity extends Activity {
     private void updatesPage() {
         Sheet sheet = page("Updates", null);
         LinearLayout group = group(sheet.body, p.surfaceAlt());
-        Toggle auto = new Toggle(this, Updater.automatic(this), p.accent(), 0xff39393d);
+        Toggle auto = new Toggle(this, Updater.automatic(this), p.accent(), p.track());
         long checked = Updater.lastChecked(this);
         LinearLayout row = settingsRow(group, 0, 0, "Automatic updates", checked == 0 ? "Checks GitHub twice a day" : "Last checked " + ago(checked), auto, null);
         clickable(row, () -> {
@@ -3743,7 +3788,7 @@ public final class MainActivity extends Activity {
         if (lastSaved != null) {
             LinearLayout done = new LinearLayout(this);
             done.setGravity(Gravity.CENTER_VERTICAL);
-            done.setBackground(rounded(0xff15291d, 0, 16));
+            done.setBackground(rounded(p.dark() ? 0xff15291d : 0xffe3f3e9, 0, 16));
             done.setPadding(dp(14), dp(4), dp(4), dp(4));
             done.addView(text(null, "✓  " + lastSaved, 14, p.positive(), false), new LinearLayout.LayoutParams(0, -2, 1));
             TextView undo = text(null, "Undo", 14, p.ink(), true);
@@ -3780,7 +3825,7 @@ public final class MainActivity extends Activity {
         gap(categories, 10);
         // On when this payee already has a remembered category, so the switch shows what Rill will do.
         String rule = ledger.ruleFor(entry.merchant());
-        Toggle remember = new Toggle(this, rule != null, p.accent(), 0xff39393d);
+        Toggle remember = new Toggle(this, rule != null, p.accent(), p.track());
         String current = entry.kind().equals("expense") && !entry.category().equals("Uncategorized") ? entry.category() : null;
         categories.addView(categoryPicker(current, choice ->
                 saveAndContinue(sheet, entry, "expense", choice, remember.isChecked(), queue)));
@@ -3889,7 +3934,7 @@ public final class MainActivity extends Activity {
             option.setGravity(Gravity.CENTER);
             option.setPadding(dp(12), dp(5), dp(12), dp(5));
             option.setBackground(new RippleDrawable(ColorStateList.valueOf(p.ripple()),
-                    on ? rounded(p.primary(), 0, 14) : new GlassDrawable(0x14ffffff, -1, dp(1)), null));
+                    on ? rounded(p.primary(), 0, 14) : new GlassDrawable(p.glass(), -1, dp(1)), null));
             option.setSelected(on);
             option.setContentDescription("Sort categories " + (az ? "alphabetically" : "by most used"));
             option.setOnClickListener(view -> {
@@ -3930,7 +3975,7 @@ public final class MainActivity extends Activity {
             flow.addView(more);
         }
         TextView add = chip("+  New", false);
-        add.setTextColor(0xff6ea8ff);
+        add.setTextColor(p.link());
         add.setContentDescription("New category");
         add.setOnClickListener(view -> categorySheet(null, name -> {
             pick.accept(name);
@@ -3948,8 +3993,8 @@ public final class MainActivity extends Activity {
         name.setHint("e.g. Chama, Gym, Pets");
         label(sheet.body, "Colour");
         Set<Integer> taken = new HashSet<>(CustomCategories.custom(this).values());
-        for (Map.Entry<String, Integer> used : ledger.categoryUsage().entrySet()) taken.add(p.tint(used.getKey()));
-        int[] color = {editing != null ? p.tint(editing) : Categories.SWATCHES[0]};
+        for (Map.Entry<String, Integer> used : ledger.categoryUsage().entrySet()) taken.add(Palette.DARK.tint(used.getKey()));
+        int[] color = {editing != null ? Palette.DARK.tint(editing) : Categories.SWATCHES[0]};
         if (editing == null) {
             for (int swatch : Categories.SWATCHES) if (!taken.contains(swatch)) { color[0] = swatch; break; }
         }
@@ -3966,7 +4011,7 @@ public final class MainActivity extends Activity {
             circles.add(circle);
             Runnable style = () -> {
                 GradientDrawable fill = oval(swatch);
-                if (swatch == color[0]) fill.setStroke(dp(3), Color.WHITE);
+                if (swatch == color[0]) fill.setStroke(dp(3), p.ink());
                 circle.setBackground(fill);
                 circle.setSelected(swatch == color[0]);
             };
@@ -3990,7 +4035,7 @@ public final class MainActivity extends Activity {
         Runnable styleIcons = () -> {
             for (ImageView tile : tiles) {
                 boolean on = tile.getTag().equals(icon[0]);
-                tile.setBackground(on ? oval(color[0]) : oval(0x14ffffff));
+                tile.setBackground(on ? oval(color[0]) : oval(p.faint()));
                 tile.setImageTintList(ColorStateList.valueOf(on ? Color.WHITE : p.muted()));
                 tile.setSelected(on);
             }
@@ -4091,7 +4136,7 @@ public final class MainActivity extends Activity {
             categoryRow(yours, name, usage.getOrDefault(name, 0), () -> { sheet.dialog.dismiss(); categorySheet(name, null); });
         }
         LinearLayout add = settingsRow(yours, 0, 0, "New category", null, null, () -> { sheet.dialog.dismiss(); categorySheet(null, null); });
-        ((TextView) ((LinearLayout) add.getChildAt(0)).getChildAt(0)).setTextColor(0xff6ea8ff);
+        ((TextView) ((LinearLayout) add.getChildAt(0)).getChildAt(0)).setTextColor(p.link());
 
         List<String> used = new ArrayList<>();
         List<String> unused = new ArrayList<>();
@@ -5199,7 +5244,7 @@ public final class MainActivity extends Activity {
         final LinearLayout body;
 
         Sheet(String title) {
-            dialog = new Dialog(MainActivity.this, android.R.style.Theme_Material_Dialog_NoActionBar);
+            dialog = new Dialog(MainActivity.this, p.dark() ? android.R.style.Theme_Material_Dialog_NoActionBar : android.R.style.Theme_Material_Light_Dialog_NoActionBar);
             LinearLayout frame = column();
             GradientDrawable background = new GradientDrawable();
             background.setColor(p.surface());
@@ -5207,7 +5252,7 @@ public final class MainActivity extends Activity {
             background.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0});
             frame.setBackground(background);
             View handle = new View(MainActivity.this);
-            handle.setBackground(rounded(0xff48484a, 0, 3));
+            handle.setBackground(rounded(p.dark() ? 0xff48484a : 0xffc4cbd6, 0, 3));
             FrameLayout grip = new FrameLayout(MainActivity.this);
             grip.addView(handle, new FrameLayout.LayoutParams(dp(40), dp(5), Gravity.CENTER));
             frame.addView(grip, new LinearLayout.LayoutParams(-1, dp(28)));
@@ -5249,7 +5294,7 @@ public final class MainActivity extends Activity {
             applySecure(window);
         }
 
-        void show() { dialog.show(); }
+        void show() { dialog.show(); applyBarAppearance(dialog.getWindow()); }
     }
 
     /** A question with one main action, as a sheet rather than a system dialog. */
@@ -5281,7 +5326,7 @@ public final class MainActivity extends Activity {
     private TextView dangerButton(String label) {
         TextView button = pillButton(label, false, null);
         button.setTextColor(p.danger());
-        button.setBackground(new RippleDrawable(ColorStateList.valueOf(p.ripple()), rounded(0xff35191b, 0, 28), null));
+        button.setBackground(new RippleDrawable(ColorStateList.valueOf(p.ripple()), rounded(p.dark() ? 0xff35191b : 0xfffce6e9, 0, 28), null));
         return button;
     }
 
@@ -5299,7 +5344,7 @@ public final class MainActivity extends Activity {
                 icon.setImageResource(icons[i]);
                 icon.setImageTintList(ColorStateList.valueOf(p.ink()));
                 icon.setPadding(dp(12), dp(12), dp(12), dp(12));
-                icon.setBackground(new GlassDrawable(0x1affffff, -1, dp(1)));
+                icon.setBackground(new GlassDrawable(p.glass(), -1, dp(1)));
                 LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(dp(46), dp(46));
                 iconParams.setMarginEnd(dp(14));
                 row.addView(icon, iconParams);
@@ -5454,7 +5499,7 @@ public final class MainActivity extends Activity {
     private LinearLayout segmented(String[] options, int selected, IntConsumer onPick) {
         LinearLayout row = new LinearLayout(this);
         row.setPadding(dp(4), dp(4), dp(4), dp(4));
-        row.setBackground(new GlassDrawable(0x14ffffff, -1, dp(1)));
+        row.setBackground(new GlassDrawable(p.glass(), -1, dp(1)));
         for (int i = 0; i < options.length; i++) {
             int index = i;
             boolean on = i == selected;
@@ -5488,7 +5533,7 @@ public final class MainActivity extends Activity {
         pill.setPadding(dp(16), 0, dp(16), 0);
         pill.setTextColor(primary ? p.onPrimary() : p.ink());
         pill.setBackground(new RippleDrawable(ColorStateList.valueOf(p.ripple()),
-                primary ? rounded(p.primary(), 0, 18) : new GlassDrawable(0x1affffff, -1, dp(1)), null));
+                primary ? rounded(p.primary(), 0, 18) : new GlassDrawable(p.glass(), -1, dp(1)), null));
         return pill;
     }
 
@@ -5569,7 +5614,7 @@ public final class MainActivity extends Activity {
         chip.setSelected(selected);
         chip.setTextColor(selected ? p.onPrimary() : p.ink());
         chip.setBackground(new RippleDrawable(ColorStateList.valueOf(p.ripple()),
-                selected ? rounded(p.primary(), 0, 21) : new GlassDrawable(0x1affffff, -1, dp(1)), null));
+                selected ? rounded(p.primary(), 0, 21) : new GlassDrawable(p.glass(), -1, dp(1)), null));
     }
 
     private TextView pillButton(String label, boolean primary, Runnable onClick) {
@@ -5584,7 +5629,7 @@ public final class MainActivity extends Activity {
         button.setEllipsize(TextUtils.TruncateAt.END);
         button.setTextColor(primary ? p.onPrimary() : p.ink());
         button.setBackground(new RippleDrawable(ColorStateList.valueOf(primary ? 0x33000000 : p.ripple()),
-                primary ? rounded(p.primary(), 0, 28) : new GlassDrawable(0x1affffff, -1, dp(1)), null));
+                primary ? rounded(p.primary(), 0, 28) : new GlassDrawable(p.glass(), -1, dp(1)), null));
         pressable(button);
         if (onClick != null) button.setOnClickListener(view -> onClick.run());
         return button;
@@ -5598,7 +5643,7 @@ public final class MainActivity extends Activity {
         button.setScaleType(ImageView.ScaleType.FIT_CENTER);
         button.setPadding(dp(12), dp(12), dp(12), dp(12));
         button.setContentDescription(description);
-        button.setBackground(new RippleDrawable(ColorStateList.valueOf(p.ripple()), new GlassDrawable(0x1affffff, -1, dp(1)), null));
+        button.setBackground(new RippleDrawable(ColorStateList.valueOf(p.ripple()), new GlassDrawable(p.glass(), -1, dp(1)), null));
         button.setOnClickListener(view -> onClick.run());
         pressable(button);
         button.setLayoutParams(new LinearLayout.LayoutParams(dp(48), dp(48)));
@@ -5628,7 +5673,7 @@ public final class MainActivity extends Activity {
         input.setInputType(inputType);
         input.setText(value);
         input.setTextColor(p.ink());
-        input.setHintTextColor(0xff6e6e73);
+        input.setHintTextColor(p.muted());
         input.setTextSize(17);
         input.setBackground(rounded(p.surfaceAlt(), 0, 18));
         input.setPadding(dp(18), dp(14), dp(18), dp(14));

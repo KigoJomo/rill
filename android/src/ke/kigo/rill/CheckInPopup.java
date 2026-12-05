@@ -174,7 +174,7 @@ final class CheckInPopup {
         LinearLayout card = new LinearLayout(context);
         card.setOrientation(LinearLayout.HORIZONTAL);
         card.setGravity(Gravity.CENTER_VERTICAL);
-        card.setBackground(new GlassDrawable(0xfb161618, 30 * density, density));
+        card.setBackground(new GlassDrawable(Palette.of(context).overlay(), 30 * density, density));
         boolean ready = progress.ready();
         // Sized like any other notice: a ready batch is an important one.
         int size = ready ? 40 : 30;
@@ -186,14 +186,14 @@ final class CheckInPopup {
         LinearLayout copy = new LinearLayout(context);
         copy.setOrientation(LinearLayout.VERTICAL);
         copy.setPadding(px(density, 12), 0, 0, 0);
-        TextView title = label(context, progress.title(platform), ready ? 16 : 15, Color.WHITE, Fonts.of(context, 600));
+        TextView title = label(context, progress.title(platform), ready ? 16 : 15, Palette.of(context).ink(), Fonts.of(context, 600));
         title.setSingleLine();
         title.setEllipsize(TextUtils.TruncateAt.END);
         copy.addView(title);
-        copy.addView(label(context, progress.detail(), ready ? 14 : 13, ready ? 0xff4fd18b : 0xffa1a1a6, Fonts.of(context, ready ? 600 : 400)));
+        copy.addView(label(context, progress.detail(), ready ? 14 : 13, ready ? Palette.of(context).positive() : Palette.of(context).muted(), Fonts.of(context, ready ? 600 : 400)));
         float before = progress.target() <= 0 ? 0f
                 : (float) Math.min(1.0, Math.max(0, progress.pending() - progress.added()) / (double) progress.target());
-        Bar bar = new Bar(context, ready ? 0xff4fd18b : 0xff2f7cf6, before);
+        Bar bar = new Bar(context, ready ? Palette.of(context).positive() : Palette.of(context).accent(), before);
         LinearLayout.LayoutParams barParams = new LinearLayout.LayoutParams(-1, px(density, 4));
         barParams.topMargin = px(density, 8);
         copy.addView(bar, barParams);
@@ -225,7 +225,7 @@ final class CheckInPopup {
 
         Bar(Context context, int color, float fraction) {
             super(context);
-            track.setColor(0x24ffffff);
+            track.setColor(Palette.of(context).track());
             fill.setColor(color);
             this.fraction = fraction;
         }
@@ -261,7 +261,7 @@ final class CheckInPopup {
         LinearLayout card = new LinearLayout(context);
         card.setOrientation(LinearLayout.HORIZONTAL);
         card.setGravity(Gravity.CENTER_VERTICAL);
-        card.setBackground(new GlassDrawable(0xfb161618, 30 * density, density));
+        card.setBackground(new GlassDrawable(Palette.of(context).overlay(), 30 * density, density));
         card.setPadding(px(density, 12), px(density, 11), px(density, 18), px(density, 11));
         FrameLayout.LayoutParams cardParams = new FrameLayout.LayoutParams(-1, -2);
         cardParams.setMargins(px(density, 10), px(density, 8), px(density, 10), px(density, 20));
@@ -270,11 +270,11 @@ final class CheckInPopup {
         LinearLayout copy = new LinearLayout(context);
         copy.setOrientation(LinearLayout.VERTICAL);
         copy.setPadding(px(density, 12), 0, 0, 0);
-        TextView title = label(context, "✓  " + message, 15, Color.WHITE, Fonts.of(context, 600));
+        TextView title = label(context, "✓  " + message, 15, Palette.of(context).ink(), Fonts.of(context, 600));
         title.setMaxLines(2);
         title.setEllipsize(TextUtils.TruncateAt.END);
         copy.addView(title);
-        copy.addView(label(context, detail, 13, 0xffa1a1a6, Fonts.of(context, 400)));
+        copy.addView(label(context, detail, 13, Palette.of(context).muted(), Fonts.of(context, 400)));
         card.addView(copy, new LinearLayout.LayoutParams(0, -2, 1));
         card.setOnClickListener(view -> {
             cancelBatch();
@@ -356,7 +356,7 @@ final class CheckInPopup {
         frame.setClipToPadding(false);
         LinearLayout card = new LinearLayout(context);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(new GlassDrawable(0xfb161618, 30 * density, density));
+        card.setBackground(new GlassDrawable(Palette.of(context).overlay(), 30 * density, density));
         card.setPadding(px(density, 18), px(density, 16), px(density, 12), px(density, 16));
         FrameLayout.LayoutParams cardParams = new FrameLayout.LayoutParams(-1, -2);
         cardParams.setMargins(px(density, 10), px(density, 8), px(density, 10), px(density, 20));
@@ -369,7 +369,7 @@ final class CheckInPopup {
         copy.setOrientation(LinearLayout.VERTICAL);
         copy.setPadding(px(density, 12), 0, px(density, 4), 0);
         boolean transfer = ReceiptParser.isAmbiguousTransfer(entry);
-        TextView title = label(context, Money.format(entry.cents()) + (transfer ? " to " : " at ") + Names.pretty(entry.merchant()), 16, Color.WHITE, strong);
+        TextView title = label(context, Money.format(entry.cents()) + (transfer ? " to " : " at ") + Names.pretty(entry.merchant()), 16, Palette.of(context).ink(), strong);
         title.setSingleLine();
         title.setEllipsize(TextUtils.TruncateAt.END);
         copy.addView(title);
@@ -377,12 +377,12 @@ final class CheckInPopup {
                 entry.cents(), entry.feeCents(), "expense", entry.category());
         long saving = SavingPlan.load(context).contribution(asExpense);
         TextView question = label(context, saving > 0 ? "What was it for? Tag it to put " + Money.format(saving) + " toward " + Accounts.current(context).name() + "."
-                : "What was it for?", 13, 0xffa1a1a6, regular);
+                : "What was it for?", 13, Palette.of(context).muted(), regular);
         copy.addView(question);
         top.addView(copy, new LinearLayout.LayoutParams(0, -2, 1));
         ImageView close = new ImageView(context);
         close.setImageResource(R.drawable.ic_close);
-        close.setImageTintList(ColorStateList.valueOf(0xffa1a1a6));
+        close.setImageTintList(ColorStateList.valueOf(Palette.of(context).muted()));
         close.setPadding(px(density, 10), px(density, 10), px(density, 10), px(density, 10));
         close.setContentDescription("Later");
         close.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33ffffff), null, oval()));
@@ -459,12 +459,12 @@ final class CheckInPopup {
     }
 
     private static TextView chip(Context context, float density, String label, int dot, Typeface face, Runnable onClick) {
-        TextView chip = label(context, label, 14, Color.WHITE, face);
+        TextView chip = label(context, label, 14, Palette.of(context).ink(), face);
         chip.setGravity(Gravity.CENTER);
         chip.setMinHeight(px(density, 40));
         chip.setPadding(px(density, 14), 0, px(density, 14), 0);
         chip.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33ffffff),
-                new GlassDrawable(0x1fffffff, -1, density), null));
+                new GlassDrawable(Palette.of(context).glass(), -1, density), null));
         if (dot != 0) {
             GradientDrawable circle = oval();
             circle.setColor(dot);
