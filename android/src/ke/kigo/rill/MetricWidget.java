@@ -42,7 +42,7 @@ public abstract class MetricWidget extends AppWidgetProvider {
             if (!Budgets.on(c) || look.planned() <= 0) return empty(c, "Budget pace", "Set a budget", "Tap to plan", open);
             if (look.left() < 0) return WidgetViews.metric(c, "Over budget", "Over", -look.left(),
                 "Tap to adjust your plan", open, WidgetArt.Surface.OVER, false);
-            return WidgetViews.metric(c, "Per day", "/day", look.safePerDay(),
+            return WidgetViews.metric(c, "Per day", "Daily", look.safePerDay(),
                 look.daysLeft() + " days left. Daily allowance from your budget", open, WidgetArt.Surface.BUDGET, false);
         }
         var open = RillWidget.open(c, PlanAlerts.ACTION_PLAN, 22);
