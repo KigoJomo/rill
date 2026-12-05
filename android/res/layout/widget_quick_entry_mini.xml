@@ -6,5 +6,5 @@
         android:tint="#FFFFFF" android:padding="3dp" android:importantForAccessibility="no" />
     <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center"
         android:fontFamily="@font/rill" android:includeFontPadding="false" android:maxLines="1"
-        android:text="Log cash" android:textColor="#FFFFFF" android:textSize="10sp" />
+        android:text="Log cash" android:textColor="#FFFFFF" android:textSize="10sp" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="8sp" android:autoSizeMaxTextSize="10sp" android:autoSizeStepGranularity="1sp" android:ellipsize="end" />
 </LinearLayout>

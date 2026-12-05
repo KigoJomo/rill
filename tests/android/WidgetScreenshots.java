@@ -13,7 +13,8 @@ import java.io.FileOutputStream;
 
 /** Real Android widget host visual and click checks, on synthetic ledger data only. */
 public final class WidgetScreenshots extends Instrumentation {
-    @Override public void onCreate(Bundle args) { super.onCreate(args); start(); }
+    private String suffix="";
+    @Override public void onCreate(Bundle args) { super.onCreate(args); suffix=args.getString("suffix", ""); start(); }
     @Override public void onStart() {
         Bundle result = new Bundle();
         try {
@@ -32,23 +33,54 @@ public final class WidgetScreenshots extends Instrumentation {
                 });
                 Bitmap bitmap=getUiAutomation().takeScreenshot();
                 if(bitmap==null) throw new AssertionError("No widget screenshot");
-                try(var out=new FileOutputStream(new File(c.getFilesDir(),mode+"-widgets.png"))) { bitmap.compress(Bitmap.CompressFormat.PNG,100,out); }
+                try(var out=new FileOutputStream(new File(c.getFilesDir(),mode+"-widgets"+suffix+".png"))) { bitmap.compress(Bitmap.CompressFormat.PNG,100,out); }
                 bitmap.recycle();
+                // Resize one bound widget in place, through the same host API a launcher uses.
+                var resizing=activity.previews.get(2);
+                runOnMainSync(()-> {
+                    var params=resizing.getLayoutParams(); params.width=activity.dp(156); params.height=activity.dp(56); resizing.setLayoutParams(params);
+                    resizing.updateAppWidgetSize(new Bundle(),156,56,156,56);
+                });
+                SystemClock.sleep(800);
+                runOnMainSync(()-> {
+                    TextView value=resizing.findViewById(R.id.metric_value);
+                    if(value==null || !value.getText().toString().startsWith("KSh") || !fits(resizing,resizing)) throw new AssertionError("Resized wide layout");
+                });
+                runOnMainSync(()-> {
+                    var params=resizing.getLayoutParams(); params.width=activity.dp(56); params.height=activity.dp(56); resizing.setLayoutParams(params);
+                    resizing.updateAppWidgetSize(new Bundle(),56,56,56,56);
+                });
+                SystemClock.sleep(800);
+                runOnMainSync(()-> {
+                    TextView value=resizing.findViewById(R.id.metric_value);
+                    TextView unit=resizing.findViewById(R.id.metric_detail);
+                    if(value==null || value.getText().toString().startsWith("KSh") || unit==null || !unit.getText().toString().equals("KSh") || !fits(resizing,resizing))
+                        throw new AssertionError("Resized compact layout");
+                });
                 if(mode.equals("dark")) {
-                    // Real pending-intent tap: safe screen navigation, never an investment submit.
-                    var monitor=addMonitor(MainActivity.class.getName(),null,false);
-                    runOnMainSync(()->activity.previews.get(4).findViewById(R.id.metric_root).performClick());
-                    Activity opened=waitForMonitorWithTimeout(monitor,5000); removeMonitor(monitor);
-                    if(opened==null) throw new AssertionError("Budget widget did not open app");
-                    var tab=MainActivity.class.getDeclaredField("tab"); tab.setAccessible(true);
-                    if(tab.getInt(opened)!=1) throw new AssertionError("Budget widget opened wrong screen");
-                    runOnMainSync(opened::finish);
+                    checkAction(activity,4,R.id.metric_root,1,false);
+                    checkAction(activity,6,R.id.metric_root,3,false);
+                    checkAction(activity,2,R.id.metric_root,0,true);
+                    checkAction(activity,0,R.id.quick_entry,0,true);
                 }
                 runOnMainSync(activity::finish); SystemClock.sleep(400);
             }
             if(Ledger.open(c).entries().size()!=6) throw new AssertionError("Widget changed transaction count");
             result.putString("stream","Widget host checks and screenshots passed.\n"); finish(Activity.RESULT_OK,result);
         } catch(Throwable e) { result.putString("stream",android.util.Log.getStackTraceString(e)); finish(Activity.RESULT_CANCELED,result); }
+    }
+    private void checkAction(WidgetPreviewActivity activity,int index,int target,int expectedTab,boolean form) throws Exception {
+        var monitor=addMonitor(MainActivity.class.getName(),null,false);
+        runOnMainSync(()->activity.previews.get(index).findViewById(target).performClick());
+        Activity opened=waitForMonitorWithTimeout(monitor,5000); removeMonitor(monitor);
+        if(opened==null) throw new AssertionError("Widget did not open app: " + index);
+        var tab=MainActivity.class.getDeclaredField("tab"); tab.setAccessible(true);
+        if(tab.getInt(opened)!=expectedTab) throw new AssertionError("Widget opened wrong screen: " + index);
+        if(form) {
+            var field=MainActivity.class.getDeclaredField("manualEntryDialog"); field.setAccessible(true);
+            if(!(field.get(opened) instanceof android.app.Dialog dialog) || !dialog.isShowing()) throw new AssertionError("No cash form");
+        }
+        runOnMainSync(opened::finish); SystemClock.sleep(400);
     }
     private static boolean fits(View root, View v) {
         if(v.getVisibility()!=View.VISIBLE) return true;

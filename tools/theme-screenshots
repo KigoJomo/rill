@@ -49,3 +49,12 @@ for mode in light dark; do
     adb exec-out run-as ke.kigo.rill cat "files/$mode-widgets.png" > "dist/theme-screenshots/$mode-widgets.png"
 done
 grep -q 'Widget host checks and screenshots passed' "$work/widgets-result.txt"
+
+# Repeat at a larger Android text setting, including the one-cell layouts.
+adb shell settings put system font_scale 1.3
+adb shell am instrument -w -e suffix -large-text ke.kigo.rill/.WidgetScreenshots | tee "$work/widgets-large-result.txt"
+adb logcat -d -b crash
+for mode in light dark; do
+    adb exec-out run-as ke.kigo.rill cat "files/$mode-widgets-large-text.png" > "dist/theme-screenshots/$mode-widgets-large-text.png"
+done
+grep -q 'Widget host checks and screenshots passed' "$work/widgets-large-result.txt"
