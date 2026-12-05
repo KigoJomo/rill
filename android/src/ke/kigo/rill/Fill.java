@@ -39,11 +39,11 @@ final class Fill extends View {
         density = context.getResources().getDisplayMetrics().density;
         radius = radiusDp * density;
         this.across = across;
-        track.setColor(0xff1f1f22);
+        track.setColor(Palette.of(context).surfaceAlt());
         grain.setShader(new BitmapShader(Grain.noise(), Shader.TileMode.REPEAT, Shader.TileMode.REPEAT));
         outline.setStyle(Paint.Style.STROKE);
         outline.setStrokeWidth(1.5f * density);
-        outline.setColor(0x66ffffff);
+        outline.setColor(Palette.of(context).dark() ? 0x66ffffff : 0x66717c91);
         outline.setPathEffect(new DashPathEffect(new float[]{6 * density, 5 * density}, 0));
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
     }

@@ -55,7 +55,7 @@ public final class RillWidget extends AppWidgetProvider {
         long pending = plan.active() ? plan.pending(entries, ledger.funding()) : 0;
         long target = plan.batch() * 100L;
 
-        RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget);
+        RemoteViews views = new RemoteViews(context.getPackageName(), Palette.of(context).dark() ? R.layout.widget : R.layout.widget_light);
         views.setTextViewText(R.id.widget_spent, Money.format(spent - spent % 100));
         String label = "Spent in " + LocalDate.now(NAIROBI).getMonth()
                 .getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.ENGLISH);
@@ -78,13 +78,13 @@ public final class RillWidget extends AppWidgetProvider {
         views.setViewVisibility(R.id.widget_invest, investable ? View.VISIBLE : View.GONE);
         if (!plan.active()) {
             views.setTextViewText(R.id.widget_saving, "Set a saving rule in Rill");
-            views.setTextColor(R.id.widget_saving, 0xff8e8e93);
+            views.setTextColor(R.id.widget_saving, Palette.of(context).muted());
         } else if (investable) {
             views.setTextViewText(R.id.widget_saving, Money.format(pending) + " ready for " + Accounts.current(context).name());
-            views.setTextColor(R.id.widget_saving, 0xff4fd18b);
+            views.setTextColor(R.id.widget_saving, Palette.of(context).positive());
         } else {
             views.setTextViewText(R.id.widget_saving, Money.format(Math.max(0, target - pending)) + " to your next " + Accounts.current(context).name() + " batch");
-            views.setTextColor(R.id.widget_saving, 0xff8e8e93);
+            views.setTextColor(R.id.widget_saving, Palette.of(context).muted());
         }
         views.setOnClickPendingIntent(android.R.id.background, open(context, null, 0));
         views.setOnClickPendingIntent(R.id.widget_tag, open(context, ACTION_TAG, 1));

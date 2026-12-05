@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Build and run a disposable, debuggable emulator-only fixture. Never touch a real phone.
+set -euo pipefail
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
+serial="${ANDROID_SERIAL:-emulator-5554}"
+[[ "$serial" == emulator-* ]] || { echo 'An Android emulator is required, not a phone.' >&2; exit 1; }
+export ANDROID_SERIAL="$serial"
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+cp -a android build-apk "$work/"
+cp tests/android/ThemeScreenshots.java "$work/android/src/ke/kigo/rill/"
+python3 - "$work/android/AndroidManifest.xml" <<'PY'
+import pathlib,sys
+p=pathlib.Path(sys.argv[1]); s=p.read_text()
+s=s.replace('<application ', '<application android:debuggable="true" ',1)
+s=s.replace('</manifest>', '<instrumentation android:name=".ThemeScreenshots" android:targetPackage="ke.kigo.rill" /></manifest>')
+p.write_text(s)
+PY
+(cd "$work"; RILL_SIGNING_DIR="$work/signing" ./build-apk)
+adb install "$work"/dist/rill-*.apk
+adb shell pm grant ke.kigo.rill android.permission.READ_SMS
+adb shell pm grant ke.kigo.rill android.permission.RECEIVE_SMS
+adb shell pm grant ke.kigo.rill android.permission.POST_NOTIFICATIONS
+adb shell appops set ke.kigo.rill SYSTEM_ALERT_WINDOW allow
+adb shell am instrument -w ke.kigo.rill/.ThemeScreenshots | tee "$work/result.txt"
+grep -q 'Theme screenshots captured' "$work/result.txt"
+mkdir -p dist/theme-screenshots
+for mode in light dark; do
+    for screen in home analytics savings budget settings appearance; do
+        adb exec-out run-as ke.kigo.rill cat "files/$mode-$screen.png" > "dist/theme-screenshots/$mode-$screen.png"
+    done
+done

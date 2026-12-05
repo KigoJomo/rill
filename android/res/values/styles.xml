@@ -32,4 +32,31 @@
         <item name="android:colorAccent">#2F7CF6</item>
         <item name="android:colorBackground">#1C1C1E</item>
     </style>
+    <style name="AppThemeLight" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:colorAccent">#205ECF</item>
+        <item name="android:colorPrimary">#F4F5F8</item>
+        <item name="android:colorControlActivated">#205ECF</item>
+        <item name="android:colorControlHighlight">#18182033</item>
+        <item name="android:windowBackground">#F4F5F8</item>
+        <item name="android:windowSplashScreenBackground">#F4F5F8</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">#F4F5F8</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:fontFamily">@font/rill</item>
+        <item name="android:alertDialogTheme">@style/RillDialogLight</item>
+        <item name="android:datePickerDialogTheme">@style/RillDatePickerLight</item>
+    </style>
+    <style name="RillDialogLight" parent="android:style/Theme.Material.Light.Dialog.Alert">
+        <item name="android:fontFamily">@font/rill</item>
+        <item name="android:colorAccent">#205ECF</item>
+        <item name="android:colorBackground">#FFFFFF</item>
+        <item name="android:textColorPrimary">#182033</item>
+        <item name="android:textColorSecondary">#626B7B</item>
+    </style>
+    <style name="RillDatePickerLight" parent="android:style/Theme.Material.Light.Dialog">
+        <item name="android:fontFamily">@font/rill</item>
+        <item name="android:colorAccent">#205ECF</item>
+        <item name="android:colorBackground">#FFFFFF</item>
+    </style>
 </resources>

@@ -62,7 +62,7 @@ final class Donut extends View {
 
     @Override protected void onDraw(Canvas canvas) {
         if (total <= 0) {
-            arc.setColor(0xff2a2a2d);
+            arc.setColor(Palette.of(getContext()).surfaceAlt());
             canvas.drawArc(ring, 0, 360, false, arc);
             return;
         }

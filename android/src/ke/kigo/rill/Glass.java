@@ -158,7 +158,7 @@ final class Glass extends FrameLayout {
             int w = getWidth() + 2 * margin, h = getHeight() + 2 * margin;
             node.setPosition(0, 0, w, h);
             RecordingCanvas recording = node.beginRecording(w, h);
-            recording.drawColor(Color.BLACK);
+            recording.drawColor(Palette.of(getContext()).bg());
             recording.translate(margin - (here[0] - there[0]), margin - (here[1] - there[1]));
             backdrop.draw(recording);
             node.endRecording();

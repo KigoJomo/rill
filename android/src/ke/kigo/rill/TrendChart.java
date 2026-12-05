@@ -57,7 +57,7 @@ final class TrendChart extends View {
             int alpha = i == selected ? 255 : 80;
             drawBar(canvas, centre - gap / 2 - barWidth, barWidth, chart, point.in(), max, inColor, alpha);
             drawBar(canvas, centre + gap / 2, barWidth, chart, point.out(), max, outColor, alpha);
-            label.setColor(i == selected ? 0xffffffff : muted);
+            label.setColor(i == selected ? Palette.of(getContext()).ink() : muted);
             canvas.drawText(point.label(), centre, h - 6 * density, label);
         }
     }

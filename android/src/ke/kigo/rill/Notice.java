@@ -74,12 +74,12 @@ final class Notice {
         boolean quiet = level == Notices.Level.QUIET, big = level == Notices.Level.IMPORTANT;
         LinearLayout card = new LinearLayout(context);
         card.setGravity(Gravity.CENTER_VERTICAL);
-        card.setBackground(new GlassDrawable(GLASS, quiet ? -1 : (big ? 30 : 26) * density, density));
+        card.setBackground(new GlassDrawable(Palette.of(context).overlay(), quiet ? -1 : (big ? 30 : 26) * density, density));
         card.setElevation(px(density, 8));
         if (quiet) {
             card.setPadding(px(density, 8), px(density, 7), px(density, 18), px(density, 7));
             card.addView(badge(context, density, 24, problem), new LinearLayout.LayoutParams(px(density, 24), px(density, 24)));
-            TextView text = label(context, title, 14, Color.WHITE, Fonts.of(context, 600));
+            TextView text = label(context, title, 14, Palette.of(context).ink(), Fonts.of(context, 600));
             text.setSingleLine();
             text.setEllipsize(TextUtils.TruncateAt.END);
             text.setPadding(px(density, 9), 0, 0, 0);
@@ -91,12 +91,12 @@ final class Notice {
             LinearLayout copy = new LinearLayout(context);
             copy.setOrientation(LinearLayout.VERTICAL);
             copy.setPadding(px(density, 12), 0, px(density, 4), 0);
-            TextView head = label(context, title, big ? 16 : 15, Color.WHITE, Fonts.of(context, 600));
+            TextView head = label(context, title, big ? 16 : 15, Palette.of(context).ink(), Fonts.of(context, 600));
             head.setMaxLines(2);
             head.setEllipsize(TextUtils.TruncateAt.END);
             copy.addView(head);
             if (detail != null && !detail.isEmpty()) {
-                TextView sub = label(context, detail, big ? 14 : 13, MUTED, Fonts.of(context, 400));
+                TextView sub = label(context, detail, big ? 14 : 13, Palette.of(context).muted(), Fonts.of(context, 400));
                 sub.setMaxLines(big ? 3 : 2);
                 sub.setEllipsize(TextUtils.TruncateAt.END);
                 sub.setPadding(0, px(density, 2), 0, 0);
@@ -104,7 +104,7 @@ final class Notice {
             }
             card.addView(copy, new LinearLayout.LayoutParams(0, -2, 1));
             if (action != null) {
-                TextView button = label(context, action, 15, ACTION, Fonts.of(context, 600));
+                TextView button = label(context, action, 15, Palette.of(context).link(), Fonts.of(context, 600));
                 button.setGravity(Gravity.CENTER);
                 button.setMinHeight(px(density, 40));
                 button.setPadding(px(density, 14), 0, px(density, 14), 0);
