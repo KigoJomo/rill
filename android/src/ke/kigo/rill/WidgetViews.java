@@ -28,7 +28,7 @@ final class WidgetViews {
                             PendingIntent action, WidgetArt.Surface surface, boolean addCash, boolean tall) {
         RemoteViews views = new RemoteViews(context.getPackageName(), tall ? R.layout.widget_metric_tall : mini ? R.layout.widget_metric_mini : R.layout.widget_metric);
         if(tall) {
-            views.setTextViewText(R.id.metric_detail, detail);
+            views.setTextViewText(R.id.metric_detail, detail.replace(" - Tap to log cash", ""));
             views.setTextColor(R.id.metric_currency,WidgetArt.label(context,surface));
             views.setTextColor(R.id.metric_detail,WidgetArt.label(context,surface));
         }
