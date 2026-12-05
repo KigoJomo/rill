@@ -1,13 +1,11 @@
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/quick_entry" android:layout_width="match_parent" android:layout_height="match_parent"
-    android:background="@drawable/widget_quick_entry_light_bg" android:paddingStart="14dp" android:paddingEnd="12dp"
-    android:paddingTop="8dp" android:paddingBottom="8dp" android:gravity="center_vertical" android:orientation="horizontal"
-    android:contentDescription="@string/quick_entry_description">
-    <TextView android:id="@+id/quick_entry_title" android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent"
-        android:gravity="center_vertical" android:fontFamily="@font/rill" android:includeFontPadding="false" android:maxLines="1"
-        android:autoSizeTextType="uniform" android:autoSizeMinTextSize="10sp" android:autoSizeMaxTextSize="20sp" android:autoSizeStepGranularity="1sp"
-        android:text="@string/quick_entry_widget_title" android:textColor="#182033" android:textSize="20sp" />
-    <ImageView android:layout_width="36dp" android:layout_height="36dp" android:layout_marginStart="8dp"
-        android:background="@drawable/widget_pill_light" android:padding="8dp" android:src="@drawable/ic_add" android:tint="#FFFFFF"
-        android:importantForAccessibility="no" />
-</LinearLayout>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/quick_entry"
+    android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/widget_surface_light"
+    android:clipToOutline="true" android:contentDescription="@string/quick_entry_description">
+    <ImageView android:id="@+id/quick_art" android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/widget_preview_cash" android:scaleType="centerCrop" android:importantForAccessibility="no" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="horizontal" android:gravity="center_vertical" android:padding="10dp">
+            <ImageView android:layout_width="24dp" android:layout_height="24dp" android:src="@drawable/ic_add" android:tint="#281A08" android:importantForAccessibility="no" />
+            <TextView android:id="@+id/quick_entry_title" android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent" android:layout_marginStart="8dp" android:gravity="center_vertical"
+                android:fontFamily="@font/rill" android:includeFontPadding="false" android:maxLines="1" android:autoSizeTextType="uniform"
+                android:autoSizeMinTextSize="10sp" android:autoSizeMaxTextSize="22sp" android:autoSizeStepGranularity="1sp" android:text="Log cash" android:textColor="#281A08" android:textSize="22sp" />
+        </LinearLayout>
+</FrameLayout>

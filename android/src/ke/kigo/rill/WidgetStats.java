@@ -19,12 +19,13 @@ final class WidgetStats {
         }
         return spent;
     }
-    /** Truncated, abbreviated shillings for one-cell widgets; accessibility retains the exact amount. */
+    /** Abbreviated shillings, rounded to one decimal for one-cell widgets; accessibility retains the exact amount. */
     static String compact(long cents) {
         long value = Math.max(0, cents) / 100;
         if (value < 1000) return Long.toString(value);
-        long unit = value >= 1_000_000 ? 1_000_000 : 1000;
-        long fraction = value % unit / (unit / 10);
-        return (value / unit) + (fraction == 0 ? "" : "." + fraction) + (unit == 1000 ? "K" : "M");
+        long unit = value >= 999_950 ? 1_000_000 : 1000;
+        long tenths = (value + unit / 20) / (unit / 10);
+        long fraction = tenths % 10;
+        return (tenths / 10) + (fraction == 0 ? "" : "." + fraction) + (unit == 1000 ? "K" : "M");
     }
 }

@@ -41,6 +41,9 @@ public final class WidgetScreenshots extends Instrumentation {
                     runOnMainSync(()->activity.resize(shortWidget,156,56)); SystemClock.sleep(500);
                     runOnMainSync(()-> { if(!fits(shortWidget,shortWidget)) throw new AssertionError("Minimum-height widget"); });
                 }
+                var dashboard=activity.previews.get(9);
+                runOnMainSync(()->activity.resize(dashboard,156,128)); SystemClock.sleep(500);
+                runOnMainSync(()-> { if(!fits(dashboard,dashboard)) throw new AssertionError("Minimum dashboard height"); });
                 // Resize one bound widget in place, through the same host API a launcher uses.
                 var resizing=activity.previews.get(2);
                 runOnMainSync(()-> {
@@ -49,7 +52,8 @@ public final class WidgetScreenshots extends Instrumentation {
                 SystemClock.sleep(800);
                 runOnMainSync(()-> {
                     TextView value=resizing.findViewById(R.id.metric_value);
-                    if(value==null || !value.getText().toString().startsWith("KSh") || !fits(resizing,resizing)) throw new AssertionError("Resized wide layout");
+                    TextView heading=resizing.findViewById(R.id.metric_label);
+                    if(value==null || heading==null || !heading.getText().toString().contains("KSh") || !fits(resizing,resizing)) throw new AssertionError("Resized wide layout");
                 });
                 runOnMainSync(()-> {
                     activity.resize(resizing,56,56);
@@ -57,8 +61,9 @@ public final class WidgetScreenshots extends Instrumentation {
                 SystemClock.sleep(800);
                 runOnMainSync(()-> {
                     TextView value=resizing.findViewById(R.id.metric_value);
-                    TextView unit=resizing.findViewById(R.id.metric_detail);
-                    if(value==null || (c.getResources().getConfiguration().fontScale<=1.15f && value.getText().toString().startsWith("KSh")) || unit==null || !unit.getText().toString().equals("KSh") || !fits(resizing,resizing))
+                    TextView heading=resizing.findViewById(R.id.metric_label);
+                    if(value==null || heading==null || !heading.getText().toString().equals("Today")
+                        || !resizing.findViewById(R.id.metric_root).getContentDescription().toString().contains("KSh") || !fits(resizing,resizing))
                         throw new AssertionError("Resized compact layout");
                 });
                 if(mode.equals("dark")) {
@@ -66,6 +71,7 @@ public final class WidgetScreenshots extends Instrumentation {
                     checkAction(activity,6,R.id.metric_root,3,false);
                     checkAction(activity,2,R.id.metric_root,0,true);
                     checkAction(activity,0,R.id.quick_entry,0,true);
+                    checkAction(activity,9,R.id.widget_action,0,true);
                 }
                 runOnMainSync(activity::finish); SystemClock.sleep(400);
             }
@@ -93,7 +99,7 @@ public final class WidgetScreenshots extends Instrumentation {
             if(pos[1]<host[1] || pos[1]+v.getHeight()>host[1]+root.getHeight()+1) return false;
             if(t.getLayout()!=null && t.getLayout().getHeight()>t.getHeight()-t.getCompoundPaddingTop()-t.getCompoundPaddingBottom()+1)
                 throw new AssertionError("Clipped glyphs: " + t.getText());
-            if((t.getId()==R.id.metric_value || t.getId()==R.id.quick_entry_title) && t.getLayout()!=null && t.getLayout().getEllipsisCount(0)>0)
+            if((t.getId()==R.id.metric_value || t.getId()==R.id.quick_entry_title || t.getId()==R.id.widget_spent || t.getId()==R.id.widget_action) && t.getLayout()!=null && t.getLayout().getEllipsisCount(0)>0)
                 throw new AssertionError("Truncated primary text: " + t.getText());
         }
         if(v instanceof ViewGroup g) for(int i=0;i<g.getChildCount();i++) if(!fits(root,g.getChildAt(i))) return false;

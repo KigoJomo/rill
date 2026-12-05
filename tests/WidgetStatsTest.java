@@ -18,7 +18,7 @@ public final class WidgetStatsTest {
             e("Bank", "salary", start+3, 500000, 0, "income"));
         if (WidgetStats.todaySpent(entries, today, zone) != 31500) throw new AssertionError("Day/fees/transfer echo");
         if (!WidgetStats.compact(99999).equals("999")) throw new AssertionError("Small amount");
-        if (!WidgetStats.compact(629000).equals("6.2K")) throw new AssertionError("Truncated thousands");
+        if (!WidgetStats.compact(629000).equals("6.3K")) throw new AssertionError("Rounded thousands");
         if (!WidgetStats.compact(100000000).equals("1M")) throw new AssertionError("Millions");
         System.out.println("WidgetStatsTest passed");
     }

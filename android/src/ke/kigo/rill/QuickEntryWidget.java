@@ -21,6 +21,8 @@ public final class QuickEntryWidget extends AppWidgetProvider {
         boolean dark = Palette.of(context).dark();
         RemoteViews small = new RemoteViews(context.getPackageName(), dark ? R.layout.widget_quick_entry_mini : R.layout.widget_quick_entry_mini_light);
         RemoteViews wide = new RemoteViews(context.getPackageName(), dark ? R.layout.widget_quick_entry : R.layout.widget_quick_entry_light);
+        WidgetArt.apply(context, small, R.id.quick_entry, R.id.quick_art, WidgetArt.Surface.CASH, true);
+        WidgetArt.apply(context, wide, R.id.quick_entry, R.id.quick_art, WidgetArt.Surface.CASH, false);
         small.setOnClickPendingIntent(R.id.quick_entry, QuickEntry.pendingIntent(context));
         wide.setOnClickPendingIntent(R.id.quick_entry, QuickEntry.pendingIntent(context));
         RemoteViews views = new RemoteViews(java.util.Map.of(new android.util.SizeF(56, 56), small, new android.util.SizeF(140, 56), wide));

@@ -116,11 +116,11 @@ To publish a release, raise `android:versionCode` and `android:versionName` in `
 
 ### Home-screen widgets
 
-Log cash now fits one cell, with a wider layout when stretched. The overview can shrink to a two-column strip and expands to show tagging and investment shortcuts.
+Log cash fits one cell and grows to a wider action card. The overview shrinks to a two-column strip, or expands to show the budget/spending amount, money set aside, and one 48dp next-action button: review untagged payments first, otherwise invest when the saving batch is ready, otherwise log cash. A tap on its information opens Budget when planned, or Rill Home otherwise. Early investment remains available in the app.
 
-Three focused widgets resize between one-cell amounts and wider summaries:
+Three focused widgets resize between one-cell and wider summaries:
 - **Today**: spending plus fees since Nairobi midnight; tap to log cash. Internal transfers are excluded and matching transfer echoes do not double-count fees.
 - **Budget pace**: the existing safe-per-day calculation, with an over-budget state; tap to open Budget. No budget shows a setup prompt.
 - **Set aside**: money waiting for the next investment batch, not a fund balance; tap to open Savings. No rule shows a setup prompt.
 
-Amounts are abbreviated in a single cell, with the full amount in the accessibility description. Wider layouts show whole-shilling amounts; more context appears when height permits. With larger Android text, secondary context gives way to the amount, and compact values include their currency inline. Launcher grids determine exact cell sizes. All widgets follow Settings > Appearance. Existing receipt/plan refreshes update them, and metric widgets request a periodic refresh every 30 minutes (subject to Android scheduling).
+The cards reuse Rill's native Grain artwork: blue for budget, blue/lilac for savings, orange for cash entry and a neutral surface for today's spending. Compact cards show a short label and an abbreviated amount; currency and the full amount remain in accessibility descriptions. Wider cards put currency in the header so the number stays dominant. Exact cell sizes depend on the launcher. All follow Settings > Appearance. Existing receipt/plan refreshes update them, and metric widgets request a periodic refresh every 30 minutes (subject to Android scheduling).

@@ -1,10 +1,11 @@
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@id/quick_entry" android:layout_width="match_parent" android:layout_height="match_parent"
-    android:orientation="vertical" android:gravity="center" android:padding="5dp" android:background="@drawable/widget_mini_bg"
-    android:contentDescription="@string/quick_entry_description">
-    <ImageView android:layout_width="30dp" android:layout_height="30dp" android:src="@drawable/ic_add"
-        android:tint="#FFFFFF" android:padding="3dp" android:importantForAccessibility="no" />
-    <TextView android:id="@+id/quick_entry_title" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center"
-        android:fontFamily="@font/rill" android:includeFontPadding="false" android:maxLines="1"
-        android:text="Log cash" android:textColor="#FFFFFF" android:textSize="10sp" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="8sp" android:autoSizeMaxTextSize="10sp" android:autoSizeStepGranularity="1sp" android:ellipsize="end" />
-</LinearLayout>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/quick_entry"
+    android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/widget_surface_mini_light"
+    android:clipToOutline="true" android:contentDescription="@string/quick_entry_description">
+    <ImageView android:id="@+id/quick_art" android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/widget_preview_cash" android:scaleType="centerCrop" android:importantForAccessibility="no" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:gravity="center" android:padding="6dp">
+            <ImageView android:layout_width="26dp" android:layout_height="26dp" android:src="@drawable/ic_add" android:tint="#281A08" android:importantForAccessibility="no" />
+            <TextView android:id="@+id/quick_entry_title" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center"
+                android:fontFamily="@font/rill" android:includeFontPadding="false" android:maxLines="1" android:autoSizeTextType="uniform"
+                android:autoSizeMinTextSize="8sp" android:autoSizeMaxTextSize="10sp" android:autoSizeStepGranularity="1sp" android:text="Cash" android:textColor="#281A08" android:textSize="10sp" />
+        </LinearLayout>
+</FrameLayout>
