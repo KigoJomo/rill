@@ -23,6 +23,7 @@ adb shell pm grant ke.kigo.rill android.permission.RECEIVE_SMS
 adb shell pm grant ke.kigo.rill android.permission.POST_NOTIFICATIONS
 adb shell appops set ke.kigo.rill SYSTEM_ALERT_WINDOW allow
 adb shell am instrument -w ke.kigo.rill/.ThemeScreenshots | tee "$work/result.txt"
+adb logcat -d -b crash
 grep -q 'Theme screenshots captured' "$work/result.txt"
 mkdir -p dist/theme-screenshots
 for mode in light dark; do
