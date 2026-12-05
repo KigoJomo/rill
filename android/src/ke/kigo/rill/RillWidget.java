@@ -23,12 +23,15 @@ public final class RillWidget extends AppWidgetProvider {
     static final String ACTION_INVEST = "ke.kigo.rill.WIDGET_INVEST";
     private static final ZoneId NAIROBI = ZoneId.of("Africa/Nairobi");
 
+    @Override public void onAppWidgetOptionsChanged(Context c, AppWidgetManager m, int id, android.os.Bundle options) { refresh(c); }
+
     @Override public void onUpdate(Context context, AppWidgetManager manager, int[] ids) {
         refresh(context);
     }
 
     /** Redraws every Rill widget. Cheap when there are none. */
     static void refresh(Context context) {
+        MetricWidget.refreshAll(context);
         AppWidgetManager manager = AppWidgetManager.getInstance(context);
         if (manager == null) return;
         int[] ids = manager.getAppWidgetIds(new ComponentName(context, RillWidget.class));
@@ -40,7 +43,7 @@ public final class RillWidget extends AppWidgetProvider {
         }
     }
 
-    private static RemoteViews views(Context context) {
+    static RemoteViews views(Context context) {
         Ledger ledger = Ledger.open(context);
         List<Entry> entries = ledger.entries();
         Set<String> reviewed = ledger.reviewed();
@@ -56,7 +59,8 @@ public final class RillWidget extends AppWidgetProvider {
         long target = plan.batch() * 100L;
 
         RemoteViews views = new RemoteViews(context.getPackageName(), Palette.of(context).dark() ? R.layout.widget : R.layout.widget_light);
-        views.setTextViewText(R.id.widget_spent, Money.format(spent - spent % 100));
+        String primary = Money.format(spent - spent % 100);
+        views.setTextViewText(R.id.widget_spent, primary);
         String label = "Spent in " + LocalDate.now(NAIROBI).getMonth()
                 .getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.ENGLISH);
         if (Budgets.on(context)) {
@@ -66,7 +70,8 @@ public final class RillWidget extends AppWidgetProvider {
             Budget.Overview look = Budget.overview(budget, Budget.actuals(entries, Budgets.deposits(ledger), period, NAIROBI),
                     period, Budgets.today());
             if (look.planned() > 0) {
-                views.setTextViewText(R.id.widget_spent, Money.format(Math.abs(look.left()) - Math.abs(look.left()) % 100));
+                primary = Money.format(Math.abs(look.left()) - Math.abs(look.left()) % 100);
+                views.setTextViewText(R.id.widget_spent, primary);
                 label = look.left() >= 0 ? "Left to spend · " + look.daysLeft() + (look.daysLeft() == 1 ? " day" : " days")
                         : "Over budget";
             }
@@ -89,10 +94,11 @@ public final class RillWidget extends AppWidgetProvider {
         views.setOnClickPendingIntent(android.R.id.background, open(context, null, 0));
         views.setOnClickPendingIntent(R.id.widget_tag, open(context, ACTION_TAG, 1));
         views.setOnClickPendingIntent(R.id.widget_invest, open(context, ACTION_INVEST, 2));
-        return views;
+        RemoteViews compact = WidgetViews.face(context, false, label, primary, "Tap to open Rill", open(context, null, 0), Palette.of(context).ink());
+        return new RemoteViews(java.util.Map.of(new android.util.SizeF(140, 56), compact, new android.util.SizeF(140, 128), views));
     }
 
-    private static PendingIntent open(Context context, String action, int code) {
+    static PendingIntent open(Context context, String action, int code) {
         Intent intent = new Intent(context, MainActivity.class).setAction(action == null ? Intent.ACTION_MAIN : action)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         return PendingIntent.getActivity(context, code, intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);

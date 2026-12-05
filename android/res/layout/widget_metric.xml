@@ -1,0 +1,19 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/metric_root" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:gravity="center_vertical" android:padding="10dp" android:background="@drawable/widget_bg">
+    <TextView android:id="@+id/metric_label" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:fontFamily="@font/rill" android:includeFontPadding="false" android:maxLines="1"
+        android:autoSizeTextType="uniform" android:autoSizeMinTextSize="10sp" android:autoSizeMaxTextSize="12sp"
+        android:autoSizeStepGranularity="1sp" android:ellipsize="end" android:text="Spent today" android:textSize="12sp"
+        android:textColor="#8E8E93" />
+    <TextView android:id="@+id/metric_value" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:fontFamily="@font/rill" android:includeFontPadding="false" android:maxLines="1"
+        android:autoSizeTextType="uniform" android:autoSizeMinTextSize="14sp" android:autoSizeMaxTextSize="26sp"
+        android:autoSizeStepGranularity="1sp" android:ellipsize="end" android:text="KSh 6,290" android:textSize="26sp"
+        android:textColor="#FFFFFF" />
+    <TextView android:id="@+id/metric_detail" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:fontFamily="@font/rill" android:includeFontPadding="false" android:maxLines="1"
+        android:autoSizeTextType="uniform" android:autoSizeMinTextSize="9sp" android:autoSizeMaxTextSize="11sp"
+        android:autoSizeStepGranularity="1sp" android:ellipsize="end" android:text="Tap to log cash" android:textSize="11sp"
+        android:textColor="#8E8E93" />
+</LinearLayout>
