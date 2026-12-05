@@ -13,7 +13,7 @@ final class WidgetViews {
                               PendingIntent action, WidgetArt.Surface surface, boolean addCash) {
         RemoteViews mini = face(context, true, smallTitle, WidgetStats.compact(cents), detail, action, surface, addCash);
         mini.setContentDescription(R.id.metric_root, title + ". " + Money.format(cents) + ". " + detail);
-        RemoteViews wide = face(context, false, title + " - KSh", Money.plain(cents - cents % 100), detail, action, surface, addCash);
+        RemoteViews wide = face(context, false, title + " · KSh", Money.plain(cents - cents % 100), detail, action, surface, addCash);
         return new RemoteViews(Map.of(new SizeF(56, 56), mini, new SizeF(140, 56), wide));
     }
 

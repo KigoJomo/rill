@@ -62,9 +62,9 @@ public final class RillWidget extends AppWidgetProvider {
         SavingPlan plan = SavingPlan.load(context);
         long pending = plan.active() ? plan.pending(entries, ledger.funding()) : 0;
         String detail = plan.active() ? Money.plain(pending - pending % 100) + " set aside" : "Set a saving rule";
-        if (days > 0) detail += " - " + days + "d";
+        if (days > 0) detail += " · " + days + "d";
         PendingIntent open = open(context, destination, 0);
-        String header = label + " - KSh";
+        String header = label + " · KSh";
         String value = Money.plain(amount - amount % 100);
         RemoteViews compact = WidgetViews.face(context, false, header, value, detail, open, surface, false);
         RemoteViews full = new RemoteViews(context.getPackageName(), R.layout.widget);
@@ -72,6 +72,8 @@ public final class RillWidget extends AppWidgetProvider {
         full.setTextViewText(R.id.widget_label, header);
         full.setTextViewText(R.id.widget_spent, value);
         full.setTextViewText(R.id.widget_saving, detail);
+        if (context.getResources().getConfiguration().fontScale > 1.15f)
+            full.setViewVisibility(R.id.widget_saving, android.view.View.GONE);
         full.setTextColor(R.id.widget_label, WidgetArt.label(context, surface));
         full.setTextColor(R.id.widget_spent, WidgetArt.ink(context, surface));
         full.setTextColor(R.id.widget_saving, WidgetArt.label(context, surface));
