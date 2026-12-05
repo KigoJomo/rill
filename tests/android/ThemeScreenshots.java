@@ -79,9 +79,9 @@ public final class ThemeScreenshots extends Instrumentation {
                     // The dialog can become visible before accessibility invalidates the old window.
                     // Fetch a fresh tree until the row is actionable; never depend on one cached snapshot.
                     for (int attempt = 0; attempt < 20 && !clicked; attempt++) {
-                        getUiAutomation().clearCache();
                         var root = getUiAutomation().getRootInActiveWindow();
                         if (root != null) {
+                            root.refresh();
                             for (var node : root.findAccessibilityNodeInfosByText("Light")) {
                                 if (!"Light".contentEquals(node.getText())) continue;
                                 while (node != null && !node.isClickable()) node = node.getParent();
