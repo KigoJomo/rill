@@ -11,7 +11,13 @@ final class WidgetViews {
         RemoteViews mini = face(c, true, smallTitle, WidgetStats.compact(cents), unit, action, color);
         mini.setContentDescription(R.id.metric_root, title + ". " + Money.format(cents) + ". " + detail);
         return new RemoteViews(Map.of(new SizeF(56, 56), mini,
-            new SizeF(140, 56), face(c, false, title, Money.format(cents - cents % 100), detail, action, color)));
+            new SizeF(140, 56), shortFace(c, title, Money.format(cents - cents % 100), detail, action, color),
+            new SizeF(140, 72), face(c, false, title, Money.format(cents - cents % 100), detail, action, color)));
+    }
+    static RemoteViews shortFace(Context c, String title, String value, String detail, PendingIntent action, int color) {
+        RemoteViews views = face(c, false, title, value, detail, action, color);
+        views.setViewVisibility(R.id.metric_detail, android.view.View.GONE);
+        return views;
     }
     static RemoteViews face(Context c, boolean mini, String title, String value,
                             String detail, PendingIntent action, int color) {

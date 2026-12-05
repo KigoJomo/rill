@@ -33,7 +33,7 @@ public abstract class MetricWidget extends AppWidgetProvider {
         var entries = ledger.entries();
         if (kind() == 0) {
             long spent = WidgetStats.todaySpent(entries, Budgets.today(), ZoneId.of("Africa/Nairobi"));
-            return WidgetViews.metric(c, "Spent today", "Today", spent, "Tap to log cash", "KSh - tap +", QuickEntry.pendingIntent(c), p.ink());
+            return WidgetViews.metric(c, "Spent today", "Today", spent, "Tap to log cash", "KSh", QuickEntry.pendingIntent(c), p.ink());
         }
         if (kind() == 1) {
             var open = RillWidget.open(c, BudgetAlerts.ACTION_BUDGET, 21);
@@ -42,9 +42,9 @@ public abstract class MetricWidget extends AppWidgetProvider {
                 ZoneId.of("Africa/Nairobi")), period, Budgets.today());
             if (!Budgets.on(c) || look.planned() <= 0) return empty(c, "Budget pace", "Set a budget", "Tap to plan", open);
             if (look.left() < 0) return WidgetViews.metric(c, "Over budget", "Over budget", -look.left(),
-                "Tap to adjust your plan", "KSh over", open, p.danger());
+                "Tap to adjust your plan", "KSh", open, p.danger());
             return WidgetViews.metric(c, "Safe to spend / day", "Per day", look.safePerDay(),
-                look.daysLeft() + " days left in this budget", "KSh / day", open, p.accent());
+                look.daysLeft() + " days left in this budget", "KSh", open, p.accent());
         }
         var open = RillWidget.open(c, PlanAlerts.ACTION_PLAN, 22);
         SavingPlan plan = SavingPlan.load(c);
@@ -53,11 +53,11 @@ public abstract class MetricWidget extends AppWidgetProvider {
         long target = plan.batch() * 100L;
         String detail = pending >= target ? "Batch ready - " + Accounts.current(c).name()
             : Money.format(Math.max(0, target - pending)) + " to next batch";
-        return WidgetViews.metric(c, "Set aside to invest", "Set aside", pending, detail, "KSh to invest", open, p.positive());
+        return WidgetViews.metric(c, "Set aside to invest", "Set aside", pending, detail, "KSh", open, p.positive());
     }
     private RemoteViews empty(Context c, String title, String value, String detail, android.app.PendingIntent action) {
         return new RemoteViews(java.util.Map.of(
             new android.util.SizeF(56, 56), WidgetViews.face(c, true, title, "Set up", "Tap to start", action, Palette.of(c).ink()),
-            new android.util.SizeF(140, 56), WidgetViews.face(c, false, title, value, detail, action, Palette.of(c).ink())));
+            new android.util.SizeF(140, 56), WidgetViews.shortFace(c, title, value, detail, action, Palette.of(c).ink())));
     }
 }

@@ -94,7 +94,7 @@ public final class RillWidget extends AppWidgetProvider {
         views.setOnClickPendingIntent(android.R.id.background, open(context, null, 0));
         views.setOnClickPendingIntent(R.id.widget_tag, open(context, ACTION_TAG, 1));
         views.setOnClickPendingIntent(R.id.widget_invest, open(context, ACTION_INVEST, 2));
-        RemoteViews compact = WidgetViews.face(context, false, label, primary, "Tap to open Rill", open(context, null, 0), Palette.of(context).ink());
+        RemoteViews compact = WidgetViews.shortFace(context, label, primary, "Tap to open Rill", open(context, null, 0), Palette.of(context).ink());
         return new RemoteViews(java.util.Map.of(new android.util.SizeF(140, 56), compact, new android.util.SizeF(140, 128), views));
     }
 
