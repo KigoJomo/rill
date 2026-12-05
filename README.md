@@ -113,3 +113,14 @@ To publish a release, raise `android:versionCode` and `android:versionName` in `
 ## License
 
 [MIT](LICENSE). See also the [privacy policy](https://rill.kigo.ke/privacy) and [terms](https://rill.kigo.ke/terms). The bundled [Manrope](https://github.com/googlefonts/manrope) font is under the [SIL Open Font License](licenses/Manrope-OFL.txt). Category icons are from [Lucide](https://lucide.dev) under the [ISC licence](licenses/Lucide-ISC.txt). The M-PESA, I&M, SBM, Equity, KCB and Etica logos belong to their owners and are shown only to label their messages.
+
+### Home-screen widgets
+
+Log cash now fits one cell, with a wider layout when stretched. The overview can shrink to a two-column strip and expands to show tagging and investment shortcuts.
+
+Three focused widgets resize between one-cell amounts and wider summaries:
+- **Today**: spending plus fees since Nairobi midnight; tap to log cash. Internal transfers are excluded and matching transfer echoes do not double-count fees.
+- **Budget pace**: the existing safe-per-day calculation, with an over-budget state; tap to open Budget. No budget shows a setup prompt.
+- **Set aside**: money waiting for the next investment batch, not a fund balance; tap to open Savings. No rule shows a setup prompt.
+
+Amounts are abbreviated in a single cell, with the full amount in the accessibility description. Wider layouts show whole-shilling amounts; more context appears when height permits. With larger Android text, secondary context gives way to the amount, and compact values include their currency inline. Launcher grids determine exact cell sizes. All widgets follow Settings > Appearance. Existing receipt/plan refreshes update them, and metric widgets request a periodic refresh every 30 minutes (subject to Android scheduling).

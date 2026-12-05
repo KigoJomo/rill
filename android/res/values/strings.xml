@@ -5,4 +5,10 @@
     <string name="quick_entry_widget_name">Rill quick entry</string>
     <string name="quick_entry_description">Log cash or another transaction in Rill</string>
     <string name="widget_description">This month’s spending, payments to tag, and what’s ready for Etica</string>
+    <string name="widget_today_name">Rill - Today</string>
+    <string name="widget_today_description">Spending today including fees. Tap to log cash.</string>
+    <string name="widget_pace_name">Rill - Budget pace</string>
+    <string name="widget_pace_description">What is safe to spend per day, or how far over budget you are.</string>
+    <string name="widget_savings_name">Rill - Set aside</string>
+    <string name="widget_savings_description">Money set aside for the next investment batch, not your fund balance.</string>
 </resources>
