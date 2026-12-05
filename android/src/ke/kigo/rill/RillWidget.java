@@ -77,6 +77,10 @@ public final class RillWidget extends AppWidgetProvider {
         full.setTextColor(R.id.widget_saving, WidgetArt.label(context, surface));
         full.setTextColor(R.id.widget_action, 0xff182033);
         full.setInt(R.id.widget_action, "setBackgroundResource", R.drawable.widget_action_light);
+        if (surface == WidgetArt.Surface.NEUTRAL && !Palette.of(context).dark()) {
+            full.setInt(R.id.widget_action, "setBackgroundResource", R.drawable.widget_pill_light);
+            full.setTextColor(R.id.widget_action, 0xffffffff);
+        }
         full.setOnClickPendingIntent(android.R.id.background, open);
         if (toTag > 0) {
             full.setTextViewText(R.id.widget_action, "Review " + toTag);

@@ -20,6 +20,7 @@ public final class WidgetStatsTest {
         if (!WidgetStats.compact(99999).equals("999")) throw new AssertionError("Small amount");
         if (!WidgetStats.compact(629000).equals("6.3K")) throw new AssertionError("Rounded thousands");
         if (!WidgetStats.compact(100000000).equals("1M")) throw new AssertionError("Millions");
+        if (!WidgetStats.compact(99995000).equals("1M")) throw new AssertionError("Rounded unit boundary");
         System.out.println("WidgetStatsTest passed");
     }
     private static Entry e(String source, String ref, long time, long cents, long fee, String kind) {
