@@ -1,97 +1,24 @@
-<?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@android:id/background"
-    android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:background="@drawable/widget_light_bg"
-    android:orientation="vertical"
-    android:paddingStart="18dp"
-    android:paddingTop="14dp"
-    android:paddingEnd="14dp"
-    android:paddingBottom="14dp">
-
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
-
-        <ImageView
-            android:layout_width="18dp"
-            android:layout_height="18dp"
-            android:src="@drawable/ic_stat_rill"
-            android:tint="#FF205ECF"
-            android:importantForAccessibility="no" />
-
-        <TextView
-            android:id="@+id/widget_label"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:layout_marginStart="8dp"
-            android:fontFamily="@font/rill"
-            android:singleLine="true"
-            android:text="Spent this month"
-            android:textColor="#FF626B7B"
-            android:textSize="13sp" />
-
-        <TextView
-            android:id="@+id/widget_tag"
-            android:layout_width="wrap_content"
-            android:layout_height="28dp"
-            android:background="@drawable/widget_tag"
-            android:fontFamily="@font/rill"
-            android:gravity="center"
-            android:paddingStart="10dp"
-            android:paddingEnd="10dp"
-            android:text="2 to tag"
-            android:textColor="#FFFFA53B"
-            android:textSize="13sp"
-            android:textStyle="bold" />
-    </LinearLayout>
-
-    <TextView
-        android:id="@+id/widget_spent"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="2dp"
-        android:fontFamily="@font/rill"
-        android:singleLine="true"
-        android:text="KSh 12,645"
-        android:textColor="#FF182033"
-        android:textSize="30sp" />
-
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1"
-        android:gravity="bottom|center_vertical"
-        android:orientation="horizontal">
-
-        <TextView
-            android:id="@+id/widget_saving"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:fontFamily="@font/rill"
-            android:maxLines="2"
-            android:text="KSh 164 ready for Etica"
-            android:textColor="#FF08774E"
-            android:textSize="13sp" />
-
-        <TextView
-            android:id="@+id/widget_invest"
-            android:layout_width="wrap_content"
-            android:layout_height="36dp"
-            android:layout_marginStart="8dp"
-            android:background="@drawable/widget_pill_light"
-            android:fontFamily="@font/rill"
-            android:gravity="center"
-            android:paddingStart="16dp"
-            android:paddingEnd="16dp"
-            android:text="Invest"
-            android:textColor="#FFFFFFFF"
-            android:textSize="14sp"
-            android:textStyle="bold" />
+    android:id="@android:id/background" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@drawable/widget_light_bg" android:orientation="vertical" android:padding="10dp">
+    <TextView android:id="@+id/widget_label" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:fontFamily="@font/rill" android:includeFontPadding="false" android:maxLines="1" android:ellipsize="end"
+        android:text="Spent this month" android:textColor="#626B7B" android:textSize="12sp" />
+    <TextView android:id="@+id/widget_spent" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+        android:gravity="center_vertical" android:fontFamily="@font/rill" android:includeFontPadding="false" android:maxLines="1"
+        android:autoSizeTextType="uniform" android:autoSizeMinTextSize="14sp" android:autoSizeMaxTextSize="28sp"
+        android:autoSizeStepGranularity="1sp" android:text="KSh 12,645" android:textColor="#182033" android:textSize="28sp" />
+    <TextView android:id="@+id/widget_saving" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:fontFamily="@font/rill" android:includeFontPadding="false" android:maxLines="2" android:ellipsize="end"
+        android:text="KSh 164 ready to invest" android:textColor="#626B7B" android:textSize="11sp" />
+    <LinearLayout android:id="@+id/widget_actions" android:layout_width="match_parent" android:layout_height="28dp"
+        android:layout_marginTop="8dp" android:orientation="horizontal">
+        <TextView android:id="@+id/widget_tag" android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent"
+            android:layout_marginEnd="4dp" android:background="@drawable/widget_tag" android:gravity="center"
+            android:fontFamily="@font/rill" android:includeFontPadding="false" android:maxLines="1"
+            android:text="2 to tag" android:textColor="#FFA53B" android:textSize="11sp" />
+        <TextView android:id="@+id/widget_invest" android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent"
+            android:background="@drawable/widget_pill_light" android:gravity="center" android:fontFamily="@font/rill"
+            android:includeFontPadding="false" android:maxLines="1" android:text="Invest" android:textColor="#FFFFFF" android:textSize="12sp" android:textStyle="bold" />
     </LinearLayout>
 </LinearLayout>

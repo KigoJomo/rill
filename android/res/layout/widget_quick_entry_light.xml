@@ -1,38 +1,11 @@
-<?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/quick_entry"
-    android:layout_width="match_parent" android:layout_height="match_parent"
-    android:minWidth="160dp" android:minHeight="80dp"
-    android:background="@drawable/widget_quick_entry_light_bg"
-    android:paddingStart="14dp" android:paddingEnd="12dp"
-    android:paddingTop="8dp" android:paddingBottom="8dp"
-    android:gravity="center_vertical" android:orientation="horizontal"
-    android:contentDescription="@string/quick_entry_description">
-    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
-        android:layout_weight="1" android:orientation="vertical">
-        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:gravity="center_vertical" android:orientation="horizontal">
-            <ImageView android:layout_width="14dp" android:layout_height="14dp"
-                android:src="@drawable/ic_stat_rill" android:tint="#FF205ECF"
-                android:importantForAccessibility="no" />
-            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:layout_marginStart="5dp" android:fontFamily="@font/rill"
-                android:text="Rill" android:textColor="#FF626B7B" android:textSize="11sp" />
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/quick_entry"
+    android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/widget_surface_light"
+    android:clipToOutline="true" android:contentDescription="@string/quick_entry_description">
+    <ImageView android:id="@+id/quick_art" android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/widget_preview_cash" android:scaleType="centerCrop" android:importantForAccessibility="no" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="horizontal" android:gravity="center_vertical" android:padding="10dp">
+            <ImageView android:id="@+id/quick_icon" android:layout_width="24dp" android:layout_height="24dp" android:src="@drawable/ic_add" android:tint="#281A08" android:importantForAccessibility="no" />
+            <TextView android:id="@+id/quick_entry_title" android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent" android:layout_marginStart="8dp" android:gravity="center_vertical"
+                android:fontFamily="@font/rill" android:includeFontPadding="false" android:maxLines="1" android:autoSizeTextType="uniform"
+                android:autoSizeMinTextSize="10sp" android:autoSizeMaxTextSize="22sp" android:autoSizeStepGranularity="1sp" android:text="Log cash" android:textColor="#281A08" android:textSize="22sp" />
         </LinearLayout>
-        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:layout_marginTop="3dp" android:fontFamily="@font/rill"
-            android:singleLine="true" android:ellipsize="end"
-            android:text="@string/quick_entry_widget_title" android:textColor="#FF182033"
-            android:textSize="19sp" />
-        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:layout_marginTop="2dp" android:fontFamily="@font/rill"
-            android:singleLine="true" android:ellipsize="end"
-            android:text="@string/quick_entry_widget_hint" android:textColor="#FF626B7B"
-            android:textSize="10sp" />
-    </LinearLayout>
-    <!-- Rill home card's white circular Add control. The entire card is tappable. -->
-    <ImageView android:layout_width="44dp" android:layout_height="44dp"
-        android:layout_marginStart="8dp" android:background="@drawable/widget_quick_entry_add"
-        android:padding="10dp" android:src="@drawable/ic_add" android:tint="#FF000000"
-        android:importantForAccessibility="no" />
-</LinearLayout>
+</FrameLayout>

@@ -21,6 +21,9 @@
     </queries>
     <application android:label="Rill" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher"
         android:allowBackup="false" android:theme="@style/AppTheme" android:supportsRtl="true">
+        <activity android:name=".WidgetConfigure" android:exported="true">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" /></intent-filter>
+        </activity>
         <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTop"
             android:windowSoftInputMode="adjustResize|stateAlwaysHidden">
             <intent-filter>
@@ -60,6 +63,18 @@
             android:label="@string/quick_entry_widget_name">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/quick_entry_widget" />
+        </receiver>
+        <receiver android:name=".MetricWidget$Today" android:exported="false" android:label="@string/widget_today_name">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_today" />
+        </receiver>
+        <receiver android:name=".MetricWidget$Pace" android:exported="false" android:label="@string/widget_pace_name">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_pace" />
+        </receiver>
+        <receiver android:name=".MetricWidget$Savings" android:exported="false" android:label="@string/widget_savings_name">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_savings" />
         </receiver>
         <service android:name=".QuickEntryTile" android:exported="true"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE"

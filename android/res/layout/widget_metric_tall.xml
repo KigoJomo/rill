@@ -1,0 +1,12 @@
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/metric_root" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/widget_surface_dark" android:clipToOutline="true">
+<ImageView android:id="@+id/metric_art" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="centerCrop" android:importantForAccessibility="no" />
+<LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:padding="16dp" android:orientation="vertical">
+<LinearLayout android:layout_width="match_parent" android:layout_height="32dp" android:gravity="center_vertical">
+<ImageView android:id="@+id/metric_icon" android:layout_width="28dp" android:layout_height="28dp" android:src="@drawable/ic_calendar" android:importantForAccessibility="no" />
+<TextView android:id="@+id/metric_label" android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent" android:layout_marginStart="10dp" android:gravity="center_vertical" android:fontFamily="@font/rill" android:maxLines="1" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="10sp" android:autoSizeMaxTextSize="13sp" android:text="Today" android:includeFontPadding="false" android:singleLine="true" android:ellipsize="end" />
+<ImageView android:id="@+id/metric_action" android:layout_width="16dp" android:layout_height="16dp" android:importantForAccessibility="no" />
+</LinearLayout>
+<TextView android:id="@+id/metric_currency" android:layout_width="match_parent" android:layout_height="18dp" android:fontFamily="@font/rill" android:includeFontPadding="false" android:gravity="bottom" android:text="KSh" android:textSize="10sp" />
+<TextView android:id="@+id/metric_value" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:gravity="center_vertical" android:fontFamily="@font/rill" android:includeFontPadding="false" android:maxLines="1" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="12sp" android:autoSizeMaxTextSize="36sp" android:text="2,590" />
+<TextView android:id="@+id/metric_detail" android:layout_width="match_parent" android:layout_height="20dp" android:fontFamily="@font/rill" android:gravity="center_vertical" android:includeFontPadding="false" android:maxLines="1" android:ellipsize="end" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="9sp" android:autoSizeMaxTextSize="12sp" android:text="Spending including fees" />
+</LinearLayout></FrameLayout>

@@ -1,14 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:description="@string/quick_entry_description"
-    android:initialLayout="@layout/widget_quick_entry"
-    android:previewLayout="@layout/widget_quick_entry"
-    android:minWidth="160dp"
-    android:minHeight="80dp"
-    android:minResizeWidth="160dp"
-    android:minResizeHeight="80dp"
-    android:targetCellWidth="2"
+    android:initialLayout="@layout/widget_quick_entry_mini"
+    android:previewLayout="@layout/widget_quick_entry_mini"
+    android:minWidth="56dp"
+    android:minHeight="56dp"
+    android:minResizeWidth="56dp"
+    android:minResizeHeight="56dp"
+    android:targetCellWidth="1"
     android:targetCellHeight="1"
     android:resizeMode="horizontal|vertical"
     android:updatePeriodMillis="0"
-    android:widgetCategory="home_screen" />
+    android:widgetCategory="home_screen" android:configure="ke.kigo.rill.WidgetConfigure" android:widgetFeatures="reconfigurable|configuration_optional" />

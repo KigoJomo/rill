@@ -105,7 +105,7 @@ public final class MainActivity extends Activity {
     private static final int SMS_REQUEST = 94;
     private static final int CAPTURE_REQUEST = 95;
     private static final long MAX_INPUT_BYTES = 2_000_000;
-    private static final long PAYBILL_MAX_CENTS = 25_000_000;
+    static final long PAYBILL_MAX_CENTS = 25_000_000;
     private static final String SOURCE = "https://github.com/KigoJomo/rill";
     private static final ZoneId NAIROBI = ZoneId.of("Africa/Nairobi");
     private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH);
