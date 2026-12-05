@@ -27,8 +27,9 @@ public final class ThemeScreenshots extends Instrumentation {
             var prefs = context.getSharedPreferences(SavingPlan.PREFS, 0);
             long start = LocalDate.now(ZoneId.of("Africa/Nairobi")).withDayOfMonth(1)
                     .atStartOfDay(ZoneId.of("Africa/Nairobi")).toInstant().toEpochMilli();
+            String version = context.getPackageManager().getPackageInfo(context.getPackageName(), 0).versionName;
             prefs.edit().putBoolean("secure", false).putLong("start", start).putInt("batch", 500)
-                    .putInt("value", 10).putInt("cap", 50).putString("categorizedFor", "0.10.0").commit();
+                    .putInt("value", 10).putInt("cap", 50).putString("categorizedFor", version).commit();
             Updater.setAutomatic(context, false);
             Ledger ledger = Ledger.open(context);
             long now = System.currentTimeMillis();
