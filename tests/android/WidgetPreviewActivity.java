@@ -15,12 +15,13 @@ import java.util.List;
 
 /** Disposable launcher host: real RemoteViews, real binding and measured host sizes. Never released. */
 public final class WidgetPreviewActivity extends Activity {
+    private static int nextHost=177;
     AppWidgetHost host;
     final List<AppWidgetHostView> previews = new ArrayList<>();
     @Override public void onCreate(Bundle state) {
         setTheme(Palette.of(this).dark() ? R.style.AppTheme : R.style.AppThemeLight);
         super.onCreate(state);
-        host = new AppWidgetHost(this, 177);
+        host = new AppWidgetHost(this, nextHost++);
         host.startListening();
         Palette p = Palette.of(this);
         getWindow().getDecorView();

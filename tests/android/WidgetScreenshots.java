@@ -82,7 +82,7 @@ public final class WidgetScreenshots extends Instrumentation {
                 // Independently configured instances must not change one another.
                 runOnMainSync(()-> {
                     int colorful=roomy.previews.get(2).getAppWidgetId(),quiet=roomy.previews.get(3).getAppWidgetId();
-                    if(WidgetOptions.muted(new WidgetOptions(c,colorful)) || !WidgetOptions.muted(new WidgetOptions(c,quiet))) throw new AssertionError("Widget instance preferences leaked");
+                    if(WidgetOptions.muted(new WidgetOptions(c,colorful)) || !WidgetOptions.muted(new WidgetOptions(c,quiet))) throw new AssertionError("Widget instance preferences leaked: "+colorful+"="+WidgetOptions.muted(new WidgetOptions(c,colorful))+", "+quiet+"="+WidgetOptions.muted(new WidgetOptions(c,quiet)));
                 });
                 int configuredId=roomy.previews.get(2).getAppWidgetId();
                 WidgetConfigure config=(WidgetConfigure)startActivitySync(new Intent(c,WidgetConfigure.class).putExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID,configuredId).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
