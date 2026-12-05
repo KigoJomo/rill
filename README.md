@@ -118,9 +118,11 @@ To publish a release, raise `android:versionCode` and `android:versionName` in `
 
 Log cash fits one cell and grows to a wider action card. The overview shrinks to a two-column strip, or expands to show the budget/spending amount, money set aside, and one 48dp next-action button: review untagged payments first, otherwise invest when the saving batch is ready, otherwise log cash. A tap on its information opens Budget when planned, or Rill Home otherwise. Early investment remains available in the app.
 
-Three focused widgets resize between one-cell and wider summaries:
+Three focused widgets resize between one-cell, wider strips and taller detail cards:
 - **Today**: spending plus fees since Nairobi midnight; tap to log cash. Internal transfers are excluded and matching transfer echoes do not double-count fees.
 - **Budget pace**: the existing safe-per-day calculation, with an over-budget state; tap to open Budget. No budget shows a setup prompt.
 - **Set aside**: money waiting for the next investment batch, not a fund balance; tap to open Savings. No rule shows a setup prompt.
 
 The cards reuse Rill's native Grain artwork: blue for budget, blue/lilac for savings, orange for cash entry and a neutral surface for today's spending. Compact cards show a short label and an abbreviated amount; currency and the full amount remain in accessibility descriptions. Wider cards put currency in the header so the number stays dominant. Exact cell sizes depend on the launcher. All follow Settings > Appearance. Existing receipt/plan refreshes update them, and metric widgets request a periodic refresh every 30 minutes (subject to Android scheduling).
+
+Long-press an individual widget and choose the launcher's Reconfigure/Edit option for quiet neutral colours or full amounts on small cards. Each instance keeps its own choices; changing one does not change the others or the app theme. Over-budget warnings remain red. Setup is optional when adding a widget. Medium/tall cards add identifying icons and supporting context; one-cell cards keep only the essentials.

@@ -74,6 +74,17 @@ public final class WidgetScreenshots extends Instrumentation {
                     checkAction(activity,9,R.id.widget_action,0,true);
                 }
                 runOnMainSync(activity::finish); SystemClock.sleep(400);
+                WidgetPreviewActivity roomy=(WidgetPreviewActivity)startActivitySync(new Intent(c,WidgetPreviewActivity.class).putExtra("roomy",true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                SystemClock.sleep(1500);
+                runOnMainSync(()->{for(var widget:roomy.previews) if(error(widget)||!fits(widget,widget)) throw new AssertionError("Roomy widget layout");});
+                Bitmap extra=getUiAutomation().takeScreenshot();
+                try(var out=new FileOutputStream(new File(c.getFilesDir(),mode+"-widgets-roomy"+suffix+".png"))) {extra.compress(Bitmap.CompressFormat.PNG,100,out);}extra.recycle();
+                // Independently configured instances must not change one another.
+                runOnMainSync(()-> {
+                    int colorful=roomy.previews.get(2).getAppWidgetId(),quiet=roomy.previews.get(3).getAppWidgetId();
+                    if(WidgetOptions.muted(new WidgetOptions(c,colorful)) || !WidgetOptions.muted(new WidgetOptions(c,quiet))) throw new AssertionError("Widget instance preferences leaked");
+                });
+                runOnMainSync(roomy::finish);SystemClock.sleep(400);
             }
             if(Ledger.open(c).entries().size()!=6) throw new AssertionError("Widget changed transaction count");
             result.putString("stream","Widget host checks and screenshots passed.\n"); finish(Activity.RESULT_OK,result);

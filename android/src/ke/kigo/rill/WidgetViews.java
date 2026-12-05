@@ -11,15 +11,29 @@ import java.util.Map;
 final class WidgetViews {
     static RemoteViews metric(Context context, String title, String smallTitle, long cents, String detail,
                               PendingIntent action, WidgetArt.Surface surface, boolean addCash) {
-        RemoteViews mini = face(context, true, smallTitle, WidgetStats.compact(cents), detail, action, surface, addCash);
+        RemoteViews mini = face(context, true, smallTitle, WidgetOptions.exact(context) ? Money.plain(cents-cents%100) : WidgetStats.compact(cents), detail, action, surface, addCash);
         mini.setContentDescription(R.id.metric_root, title + ". " + Money.format(cents) + ". " + detail);
         RemoteViews wide = face(context, false, title + " · KSh", Money.plain(cents - cents % 100), detail, action, surface, addCash);
-        return new RemoteViews(Map.of(new SizeF(56, 56), mini, new SizeF(140, 56), wide));
+        RemoteViews tall = face(context, false, title + " - KSh", Money.plain(cents-cents%100), detail, action, surface, addCash, true);
+        return new RemoteViews(Map.of(new SizeF(56,56),mini,new SizeF(140,56),wide,new SizeF(140,140),tall));
     }
 
     static RemoteViews face(Context context, boolean mini, String title, String value, String detail,
                             PendingIntent action, WidgetArt.Surface surface, boolean addCash) {
-        RemoteViews views = new RemoteViews(context.getPackageName(), mini ? R.layout.widget_metric_mini : R.layout.widget_metric);
+        return face(context,mini,title,value,detail,action,surface,addCash,false);
+    }
+    static RemoteViews face(Context context, boolean mini, String title, String value, String detail,
+                            PendingIntent action, WidgetArt.Surface surface, boolean addCash, boolean tall) {
+        RemoteViews views = new RemoteViews(context.getPackageName(), tall ? R.layout.widget_metric_tall : mini ? R.layout.widget_metric_mini : R.layout.widget_metric);
+        if(tall) {
+            views.setTextViewText(R.id.metric_detail, detail);
+            views.setTextColor(R.id.metric_detail,WidgetArt.label(context,surface));
+        }
+        if(!mini) {
+            int icon=surface==WidgetArt.Surface.SAVINGS?R.drawable.ic_bank:surface==WidgetArt.Surface.BUDGET || surface==WidgetArt.Surface.OVER?R.drawable.ic_calendar:R.drawable.ic_tray;
+            views.setImageViewResource(R.id.metric_icon,icon);
+            views.setInt(R.id.metric_icon,"setColorFilter",WidgetArt.ink(context,surface));
+        }
         WidgetArt.apply(context, views, R.id.metric_root, R.id.metric_art, surface, mini);
         views.setTextViewText(R.id.metric_label, title);
         views.setTextViewText(R.id.metric_value, value);

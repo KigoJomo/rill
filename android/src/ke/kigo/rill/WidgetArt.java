@@ -13,6 +13,7 @@ final class WidgetArt {
     private static final EnumMap<Surface, Bitmap> images = new EnumMap<>(Surface.class);
 
     static void apply(Context context, RemoteViews views, int root, int image, Surface surface, boolean mini) {
+        surface = WidgetOptions.surface(context, surface);
         boolean dark = Palette.of(context).dark();
         views.setInt(root, "setBackgroundResource", mini
                 ? (dark ? R.drawable.widget_surface_mini_dark : R.drawable.widget_surface_mini_light)
@@ -22,11 +23,13 @@ final class WidgetArt {
     }
 
     static int ink(Context context, Surface surface) {
+        surface = WidgetOptions.surface(context, surface);
         return surface == Surface.NEUTRAL ? (Palette.of(context).dark() ? 0xfff8f9fc : 0xff182033)
                 : surface == Surface.CASH ? 0xff281a08 : 0xffffffff;
     }
 
     static int label(Context context, Surface surface) {
+        surface = WidgetOptions.surface(context, surface);
         return surface == Surface.NEUTRAL ? (Palette.of(context).dark() ? 0xffbdc3ce : 0xff5c6472)
                 : surface == Surface.CASH ? 0xff51330d : 0xe8ffffff;
     }

@@ -12,6 +12,7 @@ public abstract class MetricWidget extends AppWidgetProvider {
     public static final class Pace extends MetricWidget { @Override int kind() { return 1; } }
     public static final class Savings extends MetricWidget { @Override int kind() { return 2; } }
     abstract int kind();
+    @Override public void onDeleted(Context c,int[] ids) { WidgetOptions.remove(c,ids); }
     static void refreshAll(Context c) {
         AppWidgetManager m = AppWidgetManager.getInstance(c);
         if (m == null) return;
@@ -21,7 +22,7 @@ public abstract class MetricWidget extends AppWidgetProvider {
         }
     }
     @Override public void onUpdate(Context c, AppWidgetManager m, int[] ids) {
-        try { m.updateAppWidget(ids, views(c)); }
+        try { for(int id:ids) m.updateAppWidget(id, views(new WidgetOptions(c,id))); }
         catch (RuntimeException refused) { /* Keep the last successful display. */ }
     }
     @Override public void onAppWidgetOptionsChanged(Context c, AppWidgetManager m, int id, Bundle options) {
@@ -32,7 +33,7 @@ public abstract class MetricWidget extends AppWidgetProvider {
         var entries = ledger.entries();
         if (kind() == 0) {
             long spent = WidgetStats.todaySpent(entries, Budgets.today(), ZoneId.of("Africa/Nairobi"));
-            return WidgetViews.metric(c, "Today", "Today", spent, "Spending including fees. Tap to log cash", QuickEntry.pendingIntent(c), WidgetArt.Surface.NEUTRAL, true);
+            return WidgetViews.metric(c, "Today", "Today", spent, "Includes fees - Tap to log cash", QuickEntry.pendingIntent(c), WidgetArt.Surface.NEUTRAL, true);
         }
         if (kind() == 1) {
             var open = RillWidget.open(c, BudgetAlerts.ACTION_BUDGET, 21);
@@ -43,7 +44,7 @@ public abstract class MetricWidget extends AppWidgetProvider {
             if (look.left() < 0) return WidgetViews.metric(c, "Over budget", "Over", -look.left(),
                 "Tap to adjust your plan", open, WidgetArt.Surface.OVER, false);
             return WidgetViews.metric(c, "Per day", "Daily", look.safePerDay(),
-                look.daysLeft() + " days left. Daily allowance from your budget", open, WidgetArt.Surface.BUDGET, false);
+                look.daysLeft() + " days left this cycle", open, WidgetArt.Surface.BUDGET, false);
         }
         var open = RillWidget.open(c, PlanAlerts.ACTION_PLAN, 22);
         SavingPlan plan = SavingPlan.load(c);

@@ -47,6 +47,7 @@ adb shell am instrument -w ke.kigo.rill/.WidgetScreenshots | tee "$work/widgets-
 adb logcat -d -b crash
 for mode in light dark; do
     adb exec-out run-as ke.kigo.rill cat "files/$mode-widgets.png" > "dist/theme-screenshots/$mode-widgets.png"
+    adb exec-out run-as ke.kigo.rill cat "files/$mode-widgets-roomy.png" > "dist/theme-screenshots/$mode-widgets-roomy.png"
 done
 grep -q 'Widget host checks and screenshots passed' "$work/widgets-result.txt"
 
@@ -56,5 +57,6 @@ adb shell am instrument -w -e suffix -large-text ke.kigo.rill/.WidgetScreenshots
 adb logcat -d -b crash
 for mode in light dark; do
     adb exec-out run-as ke.kigo.rill cat "files/$mode-widgets-large-text.png" > "dist/theme-screenshots/$mode-widgets-large-text.png"
+    adb exec-out run-as ke.kigo.rill cat "files/$mode-widgets-roomy-large-text.png" > "dist/theme-screenshots/$mode-widgets-roomy-large-text.png"
 done
 grep -q 'Widget host checks and screenshots passed' "$work/widgets-large-result.txt"

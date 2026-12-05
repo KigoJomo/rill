@@ -22,13 +22,15 @@ public final class RillWidget extends AppWidgetProvider {
     @Override public void onUpdate(Context context, AppWidgetManager manager, int[] ids) { refresh(context); }
     @Override public void onAppWidgetOptionsChanged(Context context, AppWidgetManager manager, int id, Bundle options) { refresh(context); }
 
+    @Override public void onDeleted(Context c,int[] ids) { WidgetOptions.remove(c,ids); }
+
     static void refresh(Context context) {
         MetricWidget.refreshAll(context);
         AppWidgetManager manager = AppWidgetManager.getInstance(context);
         if (manager == null) return;
         int[] ids = manager.getAppWidgetIds(new ComponentName(context, RillWidget.class));
         if (ids == null || ids.length == 0) return;
-        try { manager.updateAppWidget(ids, views(context)); }
+        try { for(int id:ids) manager.updateAppWidget(id, views(new WidgetOptions(context,id))); }
         catch (RuntimeException ignored) { /* A launcher keeps its last successful display. */ }
     }
 
