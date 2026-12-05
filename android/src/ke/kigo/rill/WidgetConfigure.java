@@ -21,6 +21,8 @@ public final class WidgetConfigure extends Activity {
         TextView hint=new TextView(this);hint.setText("Neutral cards instead of blue, ocean and orange. Over-budget warnings stay red.");hint.setTextColor(palette.muted());body.addView(hint);
         Switch exact=new Switch(this);exact.setText("Full amounts on small cards");exact.setTextColor(palette.ink());exact.setMinHeight((int)(56*d));exact.setChecked(prefs.getBoolean(id+".exact",false));body.addView(exact);
         TextView amountHint=new TextView(this);amountHint.setText("Off: 2.6K. On: 2,590. Larger numbers may use smaller text. Wider cards always show full amounts.");amountHint.setTextColor(palette.muted());body.addView(amountHint);
+        boolean metric=info.provider.getClassName().startsWith(MetricWidget.class.getName()+"$");
+        if(!metric) {exact.setVisibility(android.view.View.GONE);amountHint.setVisibility(android.view.View.GONE);}
         Button save=new Button(this);save.setText("Save widget");body.addView(save);
         save.setOnClickListener(v->{prefs.edit().putBoolean(id+".neutral",neutral.isChecked()).putBoolean(id+".exact",exact.isChecked()).apply();
             android.appwidget.AppWidgetProvider provider=info.provider.getClassName().equals(QuickEntryWidget.class.getName())?new QuickEntryWidget():
