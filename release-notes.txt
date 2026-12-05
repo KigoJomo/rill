@@ -1,4 +1,5 @@
-Rill, in a different light.
-- Choose Light, Dark or Use device setting in Settings > Appearance.
-- Pale surfaces and dark ink keep the textured blue and orange cards.
-- Charts, sheets and launcher widgets adapt to your chosen appearance.
+Useful widgets, sized for your home screen.
+- Add cash, daily spending, budget pace and savings widgets in compact or roomier sizes.
+- Long-press a widget to choose quiet colours or full amounts on small metric cards.
+- Widgets follow your light or dark theme, with clearer icons and spacing.
+- Choose months from a clean grid with year navigation.
