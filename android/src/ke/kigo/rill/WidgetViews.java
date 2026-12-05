@@ -15,6 +15,8 @@ final class WidgetViews {
         mini.setContentDescription(R.id.metric_root, title + ". " + Money.format(cents) + ". " + detail);
         RemoteViews wide = face(context, false, title + " · KSh", Money.plain(cents - cents % 100), detail, action, surface, addCash);
         RemoteViews tall = face(context, false, title, Money.plain(cents-cents%100), detail, action, surface, addCash, true);
+        wide.setContentDescription(R.id.metric_root,title+". "+Money.format(cents)+". "+detail);
+        tall.setContentDescription(R.id.metric_root,title+". "+Money.format(cents)+". "+detail);
         return new RemoteViews(Map.of(new SizeF(56,56),mini,new SizeF(140,56),wide,new SizeF(140,140),tall));
     }
 
