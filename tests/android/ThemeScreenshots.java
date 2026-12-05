@@ -66,6 +66,23 @@ public final class ThemeScreenshots extends Instrumentation {
                     });
                     SystemClock.sleep(1200);
                     capture(context, mode + "-" + names[i]);
+                    if(tab==2) {
+                        runOnMainSync(()-> {
+                            try {
+                                var demo=new java.util.ArrayList<Entry>(ledger.entries());
+                                demo.add(new Entry("Cash","MONTH-FIXTURE",now-400L*86400000,"Demo",100L,0,"expense","Other"));
+                                Method picker=MainActivity.class.getDeclaredMethod("pickMonth",List.class);picker.setAccessible(true);picker.invoke(activity,demo);
+                            } catch(Exception e) {throw new RuntimeException(e);}
+                        });
+                        SystemClock.sleep(500);capture(context,mode+"-month-picker");
+                        clickDescription("Previous year");SystemClock.sleep(300);
+                        java.time.YearMonth chosen=java.time.YearMonth.now(ZoneId.of("Africa/Nairobi")).minusYears(1);
+                        clickDescription(chosen.format(java.time.format.DateTimeFormatter.ofPattern("MMMM yyyy",java.util.Locale.ENGLISH)));
+                        SystemClock.sleep(600);
+                        Field monthField=MainActivity.class.getDeclaredField("monthOffset");monthField.setAccessible(true);
+                        if(monthField.getInt(activity)!=12) throw new AssertionError("Month picker selected wrong period");
+                        if(ledger.entries().size()!=6) throw new AssertionError("Month picker changed ledger");
+                    }
                 }
                 runOnMainSync(() -> {
                     try {
@@ -115,6 +132,21 @@ public final class ThemeScreenshots extends Instrumentation {
             result.putString("stream", android.util.Log.getStackTraceString(e));
             finish(Activity.RESULT_CANCELED, result);
         }
+    }
+
+    private void clickDescription(String description) {
+        for(int attempt=0;attempt<20;attempt++) {
+            var root=getUiAutomation().getRootInActiveWindow();
+            if(root!=null && clickNode(root,description)) return;
+            SystemClock.sleep(100);
+        }
+        throw new AssertionError("Cannot activate " + description);
+    }
+    private boolean clickNode(android.view.accessibility.AccessibilityNodeInfo node,String description) {
+        if(node.getContentDescription()!=null && description.contentEquals(node.getContentDescription()) && node.isEnabled() && node.isClickable())
+            return node.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK);
+        for(int i=0;i<node.getChildCount();i++) { var child=node.getChild(i);if(child!=null && clickNode(child,description)) return true; }
+        return false;
     }
 
     private static double contrast(int a, int b) {

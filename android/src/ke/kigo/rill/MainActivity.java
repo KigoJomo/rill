@@ -2870,21 +2870,56 @@ public final class MainActivity extends Activity {
 
     private void pickMonth(List<Entry> entries) {
         YearMonth now = YearMonth.now(NAIROBI);
-        YearMonth first = entries.isEmpty() ? now
-                : YearMonth.from(Instant.ofEpochMilli(entries.get(entries.size() - 1).time()).atZone(NAIROBI));
-        if (first.isAfter(now)) first = now;
-        if (!first.isBefore(now)) first = now.minusMonths(1);
-        List<String> labels = new ArrayList<>();
-        DateTimeFormatter shortMonth = DateTimeFormatter.ofPattern("MMM yyyy", Locale.ENGLISH);
-        for (YearMonth m = now; !m.isBefore(first) && labels.size() < 120; m = m.minusMonths(1)) labels.add(m.format(shortMonth));
-        Sheet sheet = new Sheet("Choose a month");
-        String selected = labels.get(Math.min(monthOffset, labels.size() - 1));
-        sheet.body.addView(chips(labels.toArray(new String[0]), selected, choice -> {
-            sheet.dialog.dismiss();
-            monthOffset = labels.indexOf(choice); category = null; limit = 60;
-            render(false);
-        }));
-        sheet.show();
+        YearMonth earliest = now;
+        for (Entry entry : entries) {
+            YearMonth candidate=YearMonth.from(Instant.ofEpochMilli(entry.time()).atZone(NAIROBI));
+            if(candidate.isBefore(earliest)) earliest=candidate;
+        }
+        // Keep the existing ten-year limit and a previous-month choice for a new ledger.
+        if(!earliest.isBefore(now)) earliest=now.minusMonths(1);
+        if(earliest.isBefore(now.minusMonths(119))) earliest=now.minusMonths(119);
+        final YearMonth first=earliest;
+        final YearMonth selected=now.minusMonths(Math.min(monthOffset, java.time.temporal.ChronoUnit.MONTHS.between(first,now)));
+        Sheet sheet=new Sheet("Choose a month");
+        TextView hint=text(sheet.body,"Browse by year, then tap a month.",14,p.muted(),false);
+        hint.setPadding(0,0,0,dp(16));
+        LinearLayout navigation=new LinearLayout(this);navigation.setGravity(Gravity.CENTER_VERTICAL);
+        final int[] year={selected.getYear()};final Runnable[] draw={null};
+        View previous=iconButton(R.drawable.ic_chevron_left,"Previous year",()->{year[0]--;draw[0].run();});
+        View next=iconButton(R.drawable.ic_chevron_right,"Next year",()->{year[0]++;draw[0].run();});
+        TextView yearLabel=text(null,"",24,p.ink(),true);yearLabel.setGravity(Gravity.CENTER);
+        yearLabel.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        navigation.addView(previous,new LinearLayout.LayoutParams(dp(48),dp(48)));
+        navigation.addView(yearLabel,new LinearLayout.LayoutParams(0,dp(48),1));
+        navigation.addView(next,new LinearLayout.LayoutParams(dp(48),dp(48)));
+        sheet.body.addView(navigation);gap(sheet.body,16);
+        LinearLayout grid=column();sheet.body.addView(grid);
+        draw[0]=()->{
+            yearLabel.setText(Integer.toString(year[0]));grid.removeAllViews();
+            previous.setEnabled(year[0]>first.getYear());previous.setAlpha(previous.isEnabled()?1f:.25f);
+            next.setEnabled(year[0]<now.getYear());next.setAlpha(next.isEnabled()?1f:.25f);
+            for(int r=0;r<4;r++) {
+                LinearLayout line=new LinearLayout(this);
+                for(int col=0;col<3;col++) {
+                    YearMonth month=YearMonth.of(year[0],r*3+col+1);
+                    boolean available=!month.isBefore(first)&&!month.isAfter(now);
+                    boolean chosen=month.equals(selected);
+                    TextView cell=text(null,month.format(DateTimeFormatter.ofPattern("MMM",Locale.ENGLISH)),16,chosen?p.onPrimary():available?p.ink():p.muted(),chosen);
+                    cell.setGravity(Gravity.CENTER);cell.setMinHeight(dp(52));cell.setPadding(dp(4),dp(12),dp(4),dp(12));
+                    cell.setBackground(rounded(chosen?p.primary():Color.TRANSPARENT,0,14));
+                    cell.setSelected(chosen);cell.setEnabled(available);cell.setAlpha(available?1f:.35f);
+                    cell.setContentDescription(month.format(DateTimeFormatter.ofPattern("MMMM yyyy",Locale.ENGLISH))+(chosen?", selected":"")+(available?"":", unavailable"));
+                    if(available) {
+                        cell.setFocusable(true);
+                        cell.setForeground(new RippleDrawable(ColorStateList.valueOf(p.ripple()),null,rounded(Color.WHITE,0,14)));
+                        cell.setOnClickListener(v->{sheet.dialog.dismiss();monthOffset=(int)java.time.temporal.ChronoUnit.MONTHS.between(month,now);category=null;limit=60;render(false);});
+                    }
+                    LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(0,-2,1);params.setMargins(dp(3),dp(3),dp(3),dp(3));line.addView(cell,params);
+                }
+                grid.addView(line);
+            }
+        };
+        draw[0].run();sheet.show();
     }
 
     private List<Entry> inMonth(List<Entry> entries, YearMonth month, String account) {
