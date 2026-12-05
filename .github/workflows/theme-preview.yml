@@ -26,11 +26,21 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --name rill-preview --package 'system-images;android-35;google_apis;x86_64' --device pixel_5
+          export ANDROID_USER_HOME="$RUNNER_TEMP/rill-android"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --name rill-preview --package 'system-images;android-35;google_apis;x86_64' --device pixel_5 --path "$ANDROID_AVD_HOME/rill-preview.avd"
+          printf 'avd.ini.encoding=UTF-8\npath=%s/rill-preview.avd\ntarget=android-35\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/rill-preview.ini"
           "$ANDROID_HOME/emulator/emulator" -avd rill-preview -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > /tmp/rill-emulator.log 2>&1 &
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
-          timeout 120 adb wait-for-device
+          emulator_pid=$!
+          for attempt in $(seq 1 90); do
+            kill -0 "$emulator_pid" || { cat /tmp/rill-emulator.log; exit 1; }
+            [ "$(adb get-state 2>/dev/null || true)" = device ] && break
+            sleep 2
+          done
+          timeout 10 adb wait-for-device
           for attempt in $(seq 1 120); do
             [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && break
             sleep 2

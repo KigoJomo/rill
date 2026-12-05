@@ -12,7 +12,7 @@ record Palette(boolean dark, int bg, int surface, int surfaceAlt, int ink, int m
 
     static final Palette LIGHT = new Palette(false,
             0xfff4f5f8, 0xffffffff, 0xffe9ecf2, 0xff182033, 0xff626b7b, 0xffdce1e9,
-            0xff182033, 0xffffffff, 0xff205ecf, 0xff087b50, 0xff916000, 0xfffff3d8, 0xffbc3040, 0x18182033);
+            0xff182033, 0xffffffff, 0xff205ecf, 0xff08774e, 0xff916000, 0xfffff3d8, 0xffbc3040, 0x18182033);
 
     static String mode(Context context) {
         return context.getSharedPreferences(SavingPlan.PREFS, Context.MODE_PRIVATE).getString("appearance", "dark");

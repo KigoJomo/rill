@@ -313,6 +313,8 @@ public final class MainActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         resumed = true;
+        RillWidget.refresh(this);
+        QuickEntryWidget.refresh(this);
         PlanAlerts.refresh(this);
         PlanAlerts.schedule(this);
         // Once after this update: read the whole inbox again with the supported-institution parsers.

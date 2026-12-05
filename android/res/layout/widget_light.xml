@@ -76,7 +76,7 @@
             android:fontFamily="@font/rill"
             android:maxLines="2"
             android:text="KSh 164 ready for Etica"
-            android:textColor="#FF087B50"
+            android:textColor="#FF08774E"
             android:textSize="13sp" />
 
         <TextView
