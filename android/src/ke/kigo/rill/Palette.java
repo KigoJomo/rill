@@ -36,7 +36,7 @@ record Palette(boolean dark, int bg, int surface, int surfaceAlt, int ink, int m
     int readable(int color) {
         if (dark) return color;
         int r = (color >> 16) & 255, g = (color >> 8) & 255, b = color & 255;
-        while (luminance(r, g, b) > 0.18) { r = (int)(r * .9); g = (int)(g * .9); b = (int)(b * .9); }
+        while (luminance(r, g, b) > 0.14) { r = (int)(r * .9); g = (int)(g * .9); b = (int)(b * .9); }
         return 0xff000000 | r << 16 | g << 8 | b;
     }
 

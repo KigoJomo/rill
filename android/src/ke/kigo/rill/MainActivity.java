@@ -2841,7 +2841,7 @@ public final class MainActivity extends Activity {
     }
 
     private int sliceColor(String name, int index) {
-        return incomeMode ? Palette.SERIES[index % Palette.SERIES.length] : p.tint(name);
+        return incomeMode ? p.readable(Palette.SERIES[index % Palette.SERIES.length]) : p.tint(name);
     }
 
     private void toggleCategory(String name) {
@@ -3987,8 +3987,8 @@ public final class MainActivity extends Activity {
         name.setHint("e.g. Chama, Gym, Pets");
         label(sheet.body, "Colour");
         Set<Integer> taken = new HashSet<>(CustomCategories.custom(this).values());
-        for (Map.Entry<String, Integer> used : ledger.categoryUsage().entrySet()) taken.add(p.tint(used.getKey()));
-        int[] color = {editing != null ? p.tint(editing) : Categories.SWATCHES[0]};
+        for (Map.Entry<String, Integer> used : ledger.categoryUsage().entrySet()) taken.add(Palette.DARK.tint(used.getKey()));
+        int[] color = {editing != null ? Palette.DARK.tint(editing) : Categories.SWATCHES[0]};
         if (editing == null) {
             for (int swatch : Categories.SWATCHES) if (!taken.contains(swatch)) { color[0] = swatch; break; }
         }

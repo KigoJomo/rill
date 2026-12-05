@@ -45,7 +45,7 @@ public final class ThemeScreenshots extends Instrumentation {
             if (!Palette.of(context).dark()) throw new AssertionError("Existing default changed");
             for (String category : Categories.NAMES) {
                 int color = Palette.LIGHT.tint(category);
-                if (color != Palette.LIGHT.readable(color)) throw new AssertionError("Category contrast: " + category);
+                if (contrast(color, Palette.LIGHT.surfaceAlt()) < 4.5) throw new AssertionError("Category contrast: " + category);
             }
             for (String mode : new String[]{"light", "dark"}) {
                 prefs.edit().putString("appearance", mode).commit();
@@ -106,6 +106,17 @@ public final class ThemeScreenshots extends Instrumentation {
             result.putString("stream", android.util.Log.getStackTraceString(e));
             finish(Activity.RESULT_CANCELED, result);
         }
+    }
+
+    private static double contrast(int a, int b) {
+        double x = luminance(a), y = luminance(b);
+        return (Math.max(x, y) + .05) / (Math.min(x, y) + .05);
+    }
+
+    private static double luminance(int color) {
+        double[] c = {(color >> 16 & 255) / 255.0, (color >> 8 & 255) / 255.0, (color & 255) / 255.0};
+        for (int i = 0; i < 3; i++) c[i] = c[i] <= .04045 ? c[i] / 12.92 : Math.pow((c[i] + .055) / 1.055, 2.4);
+        return .2126 * c[0] + .7152 * c[1] + .0722 * c[2];
     }
 
     private void capture(Context context, String name) throws Exception {
