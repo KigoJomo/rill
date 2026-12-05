@@ -24,7 +24,6 @@ adb shell pm grant ke.kigo.rill android.permission.POST_NOTIFICATIONS
 adb shell appops set ke.kigo.rill SYSTEM_ALERT_WINDOW allow
 adb shell am instrument -w ke.kigo.rill/.ThemeScreenshots | tee "$work/result.txt"
 adb logcat -d -b crash
-grep -q 'Theme screenshots captured' "$work/result.txt"
 mkdir -p dist/theme-screenshots
 for mode in light dark; do
     for screen in home analytics savings budget settings appearance; do
@@ -32,4 +31,7 @@ for mode in light dark; do
     done
 done
 
-adb exec-out run-as ke.kigo.rill cat files/light-switched.png > dist/theme-screenshots/light-switched.png
+if adb shell run-as ke.kigo.rill test -f files/light-switched.png; then
+    adb exec-out run-as ke.kigo.rill cat files/light-switched.png > dist/theme-screenshots/light-switched.png
+fi
+grep -q 'Theme screenshots captured' "$work/result.txt"

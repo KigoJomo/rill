@@ -75,13 +75,21 @@ public final class ThemeScreenshots extends Instrumentation {
                 SystemClock.sleep(600);
                 capture(context, mode + "-appearance");
                 if (mode.equals("dark")) {
-                    var nodes = getUiAutomation().getRootInActiveWindow().findAccessibilityNodeInfosByText("Light");
                     boolean clicked = false;
-                    for (var node : nodes) {
-                        if (!"Light".contentEquals(node.getText())) continue;
-                        while (node != null && !node.isClickable()) node = node.getParent();
-                        if (node != null) clicked = node.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK);
-                        if (clicked) break;
+                    // The dialog can become visible before accessibility invalidates the old window.
+                    // Fetch a fresh tree until the row is actionable; never depend on one cached snapshot.
+                    for (int attempt = 0; attempt < 20 && !clicked; attempt++) {
+                        getUiAutomation().clearCache();
+                        var root = getUiAutomation().getRootInActiveWindow();
+                        if (root != null) {
+                            for (var node : root.findAccessibilityNodeInfosByText("Light")) {
+                                if (!"Light".contentEquals(node.getText())) continue;
+                                while (node != null && !node.isClickable()) node = node.getParent();
+                                if (node != null) clicked = node.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK);
+                                if (clicked) break;
+                            }
+                        }
+                        if (!clicked) SystemClock.sleep(250);
                     }
                     if (!clicked) throw new AssertionError("Could not select Light in Appearance");
                     SystemClock.sleep(2000);
