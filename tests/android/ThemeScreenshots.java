@@ -143,7 +143,7 @@ public final class ThemeScreenshots extends Instrumentation {
         throw new AssertionError("Cannot activate " + description);
     }
     private boolean clickNode(android.view.accessibility.AccessibilityNodeInfo node,String description) {
-        if(description.contentEquals(node.getContentDescription()) && node.isEnabled() && node.isClickable())
+        if(node.getContentDescription()!=null && description.contentEquals(node.getContentDescription()) && node.isEnabled() && node.isClickable())
             return node.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK);
         for(int i=0;i<node.getChildCount();i++) { var child=node.getChild(i);if(child!=null && clickNode(child,description)) return true; }
         return false;
