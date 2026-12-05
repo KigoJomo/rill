@@ -14,7 +14,7 @@ final class WidgetViews {
         RemoteViews mini = face(context, true, smallTitle, WidgetOptions.exact(context) ? Money.plain(cents-cents%100) : WidgetStats.compact(cents), detail, action, surface, addCash);
         mini.setContentDescription(R.id.metric_root, title + ". " + Money.format(cents) + ". " + detail);
         RemoteViews wide = face(context, false, title + " · KSh", Money.plain(cents - cents % 100), detail, action, surface, addCash);
-        RemoteViews tall = face(context, false, title + " - KSh", Money.plain(cents-cents%100), detail, action, surface, addCash, true);
+        RemoteViews tall = face(context, false, title, Money.plain(cents-cents%100), detail, action, surface, addCash, true);
         return new RemoteViews(Map.of(new SizeF(56,56),mini,new SizeF(140,56),wide,new SizeF(140,140),tall));
     }
 
@@ -27,6 +27,7 @@ final class WidgetViews {
         RemoteViews views = new RemoteViews(context.getPackageName(), tall ? R.layout.widget_metric_tall : mini ? R.layout.widget_metric_mini : R.layout.widget_metric);
         if(tall) {
             views.setTextViewText(R.id.metric_detail, detail);
+            views.setTextColor(R.id.metric_currency,WidgetArt.label(context,surface));
             views.setTextColor(R.id.metric_detail,WidgetArt.label(context,surface));
         }
         if(!mini) {
