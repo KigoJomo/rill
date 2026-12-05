@@ -531,6 +531,8 @@ public final class MainActivity extends Activity {
 
     private void applyBarAppearance(Window window) {
         window.setNavigationBarColor(p.bg());
+        // Material windows create their decor lazily; getInsetsController needs it on cold start.
+        window.getDecorView();
         window.getInsetsController().setSystemBarsAppearance(p.dark() ? 0 :
                 WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS,
                 WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS);
