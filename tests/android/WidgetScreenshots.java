@@ -35,6 +35,12 @@ public final class WidgetScreenshots extends Instrumentation {
                 if(bitmap==null) throw new AssertionError("No widget screenshot");
                 try(var out=new FileOutputStream(new File(c.getFilesDir(),mode+"-widgets"+suffix+".png"))) { bitmap.compress(Bitmap.CompressFormat.PNG,100,out); }
                 bitmap.recycle();
+                // Minimum wide height must also work for quick-entry and the overview.
+                for(int index:new int[]{1,8}) {
+                    var shortWidget=activity.previews.get(index);
+                    runOnMainSync(()->activity.resize(shortWidget,156,56)); SystemClock.sleep(500);
+                    runOnMainSync(()-> { if(!fits(shortWidget,shortWidget)) throw new AssertionError("Minimum-height widget"); });
+                }
                 // Resize one bound widget in place, through the same host API a launcher uses.
                 var resizing=activity.previews.get(2);
                 runOnMainSync(()-> {
