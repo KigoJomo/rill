@@ -24,6 +24,12 @@ final class WidgetViews {
         Palette p = Palette.of(c);
         RemoteViews v = new RemoteViews(c.getPackageName(), mini ? R.layout.widget_metric_mini : R.layout.widget_metric);
         v.setInt(R.id.metric_root, "setBackgroundResource", mini ? (p.dark() ? R.drawable.widget_mini_bg : R.drawable.widget_mini_light_bg) : (p.dark() ? R.drawable.widget_bg : R.drawable.widget_light_bg));
+        boolean largeText = c.getResources().getConfiguration().fontScale > 1.15f;
+        if (largeText) {
+            // Keep the amount intact before secondary context when a small cell cannot fit three lines.
+            v.setViewVisibility(R.id.metric_detail, android.view.View.GONE);
+            if (mini && detail.equals("KSh")) value = "KSh" + value;
+        }
         v.setTextViewText(R.id.metric_label, title); v.setTextViewText(R.id.metric_value, value); v.setTextViewText(R.id.metric_detail, detail);
         v.setTextColor(R.id.metric_label, p.muted()); v.setTextColor(R.id.metric_value, color); v.setTextColor(R.id.metric_detail, p.muted());
         v.setOnClickPendingIntent(R.id.metric_root, action);

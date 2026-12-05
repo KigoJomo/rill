@@ -8,7 +8,7 @@
         android:textColor="#8E8E93" />
     <TextView android:id="@+id/metric_value" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:gravity="center_vertical"
         android:fontFamily="@font/rill" android:includeFontPadding="false" android:maxLines="1"
-        android:autoSizeTextType="uniform" android:autoSizeMinTextSize="11sp" android:autoSizeMaxTextSize="20sp"
+        android:autoSizeTextType="uniform" android:autoSizeMinTextSize="8sp" android:autoSizeMaxTextSize="20sp"
         android:autoSizeStepGranularity="1sp" android:ellipsize="end" android:text="6.3K" android:textSize="20sp"
         android:textColor="#FFFFFF" />
     <TextView android:id="@+id/metric_detail" android:layout_width="match_parent" android:layout_height="wrap_content"

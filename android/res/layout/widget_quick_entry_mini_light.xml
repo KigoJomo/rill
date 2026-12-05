@@ -4,7 +4,7 @@
     android:contentDescription="@string/quick_entry_description">
     <ImageView android:layout_width="30dp" android:layout_height="30dp" android:src="@drawable/ic_add"
         android:tint="#182033" android:padding="3dp" android:importantForAccessibility="no" />
-    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center"
+    <TextView android:id="@+id/quick_entry_title" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center"
         android:fontFamily="@font/rill" android:includeFontPadding="false" android:maxLines="1"
         android:text="Log cash" android:textColor="#182033" android:textSize="10sp" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="8sp" android:autoSizeMaxTextSize="10sp" android:autoSizeStepGranularity="1sp" android:ellipsize="end" />
 </LinearLayout>

@@ -52,7 +52,7 @@ public final class WidgetScreenshots extends Instrumentation {
                 runOnMainSync(()-> {
                     TextView value=resizing.findViewById(R.id.metric_value);
                     TextView unit=resizing.findViewById(R.id.metric_detail);
-                    if(value==null || value.getText().toString().startsWith("KSh") || unit==null || !unit.getText().toString().equals("KSh") || !fits(resizing,resizing))
+                    if(value==null || (c.getResources().getConfiguration().fontScale<=1.15f && value.getText().toString().startsWith("KSh")) || unit==null || !unit.getText().toString().equals("KSh") || !fits(resizing,resizing))
                         throw new AssertionError("Resized compact layout");
                 });
                 if(mode.equals("dark")) {
@@ -85,6 +85,10 @@ public final class WidgetScreenshots extends Instrumentation {
         if(v instanceof TextView t && t.getText().length()>0) {
             int[] host=new int[2], pos=new int[2]; root.getLocationOnScreen(host);v.getLocationOnScreen(pos);
             if(pos[1]<host[1] || pos[1]+v.getHeight()>host[1]+root.getHeight()+1) return false;
+            if(t.getLayout()!=null && t.getLayout().getHeight()>t.getHeight()-t.getCompoundPaddingTop()-t.getCompoundPaddingBottom()+1)
+                throw new AssertionError("Clipped glyphs: " + t.getText());
+            if((t.getId()==R.id.metric_value || t.getId()==R.id.quick_entry_title) && t.getLayout()!=null && t.getLayout().getEllipsisCount(0)>0)
+                throw new AssertionError("Truncated primary text: " + t.getText());
         }
         if(v instanceof ViewGroup g) for(int i=0;i<g.getChildCount();i++) if(!fits(root,g.getChildAt(i))) return false;
         return true;
