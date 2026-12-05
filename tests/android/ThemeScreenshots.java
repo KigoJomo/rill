@@ -66,6 +66,17 @@ public final class ThemeScreenshots extends Instrumentation {
                     });
                     SystemClock.sleep(1200);
                     capture(context, mode + "-" + names[i]);
+                    if(tab==2) {
+                        runOnMainSync(()-> {
+                            try {
+                                var demo=new java.util.ArrayList<Entry>(ledger.entries());
+                                demo.add(new Entry("Cash","MONTH-FIXTURE",now-400L*86400000,"Demo",100L,0,"expense","Other"));
+                                Method picker=MainActivity.class.getDeclaredMethod("pickMonth",List.class);picker.setAccessible(true);picker.invoke(activity,demo);
+                            } catch(Exception e) {throw new RuntimeException(e);}
+                        });
+                        SystemClock.sleep(500);capture(context,mode+"-month-picker");
+                        getUiAutomation().performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK);SystemClock.sleep(300);
+                    }
                 }
                 runOnMainSync(() -> {
                     try {

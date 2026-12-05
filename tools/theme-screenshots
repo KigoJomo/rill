@@ -31,7 +31,7 @@ adb shell am instrument -w ke.kigo.rill/.ThemeScreenshots | tee "$work/result.tx
 adb logcat -d -b crash
 mkdir -p dist/theme-screenshots
 for mode in light dark; do
-    for screen in home analytics savings budget settings appearance; do
+    for screen in home analytics savings budget settings appearance month-picker; do
         adb exec-out run-as ke.kigo.rill cat "files/$mode-$screen.png" > "dist/theme-screenshots/$mode-$screen.png"
     done
 done
