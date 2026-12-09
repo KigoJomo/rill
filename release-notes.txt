@@ -1,5 +1,5 @@
-Useful widgets, sized for your home screen.
-- Add cash, daily spending, budget pace and savings widgets in compact or roomier sizes.
-- Long-press a widget to choose quiet colours or full amounts on small metric cards.
-- Widgets follow your light or dark theme, with clearer icons and spacing.
-- Choose months from a clean grid with year navigation.
+Smoother everyday use, and fixes for small things that went wrong.
+- Search by amount, like 500 or 1,250, and step through Analytics a month at a time.
+- Payments outside a day list show their date; tap a payment’s code to copy it.
+- Adding by hand: Today and Yesterday in one tap, and income skips the category.
+- Fixes for renamed categories, pasting several messages and alerts for deleted payments.
