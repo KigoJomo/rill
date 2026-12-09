@@ -23,6 +23,9 @@ final class GlassDrawable extends Drawable {
     private final float radius;
     private final float stroke;
     private final float light;
+    /** On a pale surface the rim is drawn in ink, since white on white leaves no edge. */
+    private boolean onLight;
+    private int ink;
 
     GlassDrawable(int tint, float radius, float stroke) {
         this(tint, radius, stroke, 1f);
@@ -37,8 +40,23 @@ final class GlassDrawable extends Drawable {
         rim.setStrokeWidth(stroke);
     }
 
+    /**
+     * For a pale surface: the rim becomes a soft ink line, darker where white glass would catch
+     * the light, and the sheen goes, so chips and buttons keep their edge on white sheets.
+     */
+    GlassDrawable onLight(int inkColor) {
+        onLight = true;
+        ink = inkColor & 0xffffff;
+        return this;
+    }
+
     private int white(float alpha) {
         return ((int) (Math.min(1f, alpha * light) * 255) << 24) | 0xffffff;
+    }
+
+    private int edge(float alpha) {
+        if (!onLight) return white(alpha);
+        return ((int) ((0.12f + alpha * 0.16f) * 255) << 24) | ink;
     }
 
     @Override protected void onBoundsChange(Rect bounds) {
@@ -48,10 +66,10 @@ final class GlassDrawable extends Drawable {
         float w = bounds.width(), h = bounds.height();
         float reach = Math.min(w, h * 2.2f);
         rim.setShader(new LinearGradient(bounds.left, bounds.top, bounds.left + reach, bounds.top + reach * h / Math.max(w, 1) + h,
-                new int[]{white(0.62f), white(0.10f), white(0.04f), white(0.10f), white(0.38f)},
+                new int[]{edge(0.62f), edge(0.10f), edge(0.04f), edge(0.10f), edge(0.38f)},
                 new float[]{0f, 0.22f, 0.5f, 0.78f, 1f}, Shader.TileMode.MIRROR));
         sheen.setShader(new LinearGradient(0, bounds.top, 0, bounds.top + h * 0.55f,
-                white(0.13f), white(0f), Shader.TileMode.CLAMP));
+                onLight ? 0 : white(0.13f), white(0f), Shader.TileMode.CLAMP));
     }
 
     @Override public void draw(Canvas canvas) {
