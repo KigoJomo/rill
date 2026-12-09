@@ -49,6 +49,9 @@ record Palette(boolean dark, int bg, int surface, int surfaceAlt, int ink, int m
         return s <= .04045 ? s / 12.92 : Math.pow((s + .055) / 1.055, 2.4);
     }
 
+    /** Behind positive words: a confirmed deposit, a payment just saved. */
+    int positiveBg() { return dark ? 0xff16301f : 0xffe3f3e9; }
+
     /** A stable, vivid colour per category, shared by the donut, lists and avatars. */
     int tint(String category) {
         int color = switch (category) {

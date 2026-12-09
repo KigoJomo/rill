@@ -106,11 +106,16 @@ public final class MainActivity extends Activity {
     private static final int CAPTURE_REQUEST = 95;
     private static final long MAX_INPUT_BYTES = 2_000_000;
     static final long PAYBILL_MAX_CENTS = 25_000_000;
+    /** Height of a full-width button, in dp. Pairs of buttons side by side use it too. */
+    private static final int BUTTON = 52;
+    /** Corner radius of a full-width card or group, in dp. Tiles inside or beside one go smaller. */
+    private static final int CARD = 26;
     private static final String SOURCE = "https://github.com/KigoJomo/rill";
     private static final ZoneId NAIROBI = ZoneId.of("Africa/Nairobi");
     private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH);
     private static final DateTimeFormatter DAY_YEAR = DateTimeFormatter.ofPattern("EEE d MMM yyyy", Locale.ENGLISH);
     private static final DateTimeFormatter SHORT = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH).withZone(NAIROBI);
+    private static final DateTimeFormatter SHORT_YEAR = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH).withZone(NAIROBI);
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("h:mm a", Locale.ENGLISH).withZone(NAIROBI);
     private static final DateTimeFormatter FULL = DateTimeFormatter.ofPattern("EEE d MMM yyyy, h:mm a", Locale.ENGLISH).withZone(NAIROBI);
     private static final DateTimeFormatter MONTH = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.ENGLISH);
@@ -173,6 +178,7 @@ public final class MainActivity extends Activity {
             monthOffset = state.getInt("monthOffset");
             source = state.getString("source", ALL);
             category = state.getString("category");
+            payee = state.getString("payee");
             onlyReview = state.getBoolean("onlyReview");
             query = state.getString("query", "");
             incomeMode = state.getBoolean("incomeMode");
@@ -286,6 +292,7 @@ public final class MainActivity extends Activity {
         state.putInt("monthOffset", monthOffset);
         state.putString("source", source);
         state.putString("category", category);
+        state.putString("payee", payee);
         state.putBoolean("onlyReview", onlyReview);
         state.putString("query", query);
         state.putBoolean("incomeMode", incomeMode);
@@ -421,9 +428,9 @@ public final class MainActivity extends Activity {
         }
         gap(sheet.body, 14);
         sheet.body.addView(pillButton("Install update", true, () -> { sheet.dialog.dismiss(); startInstall(ready); }),
-                new LinearLayout.LayoutParams(-1, dp(52)));
+                new LinearLayout.LayoutParams(-1, dp(BUTTON)));
         gap(sheet.body, 8);
-        sheet.body.addView(pillButton("Later", false, sheet.dialog::dismiss), new LinearLayout.LayoutParams(-1, dp(52)));
+        sheet.body.addView(pillButton("Later", false, sheet.dialog::dismiss), new LinearLayout.LayoutParams(-1, dp(BUTTON)));
         TextView safe = text(sheet.body, "✓  Checked: it’s really Rill. Your data stays.", 13, p.muted(), false);
         safe.setGravity(Gravity.CENTER);
         safe.setPadding(0, dp(14), 0, 0);
@@ -489,13 +496,17 @@ public final class MainActivity extends Activity {
         } else if (Intent.ACTION_SEND.equals(action)) {
             CharSequence shared = intent.getCharSequenceExtra(Intent.EXTRA_TEXT);
             intent.setAction(null);
-            if (shared != null && shared.length() <= MAX_INPUT_BYTES) paste(shared.toString());
+            if (shared != null && shared.length() > MAX_INPUT_BYTES) {
+                onceShown(() -> problem("That’s too much text at once", "Share fewer messages, or use Add › Import past messages."));
+            }
+            else if (shared != null) paste(shared.toString());
         } else if (ReviewAlerts.ACTION_REVIEW.equals(action)) {
             String reference = intent.getStringExtra(ReviewAlerts.EXTRA_REFERENCE);
             intent.setAction(null);
             String source = intent.getStringExtra(ReviewActions.EXTRA_SOURCE);
             Entry entry = reference == null ? null : ledger.find(source == null ? "M-PESA" : source, reference);
             if (entry != null) { tab = 0; render(false); edit(entry); }
+            else onceShown(() -> answer("That payment isn’t in Rill any more", false));
         } else if (RillWidget.ACTION_TAG.equals(action)) {
             intent.setAction(null);
             tab = 0; render(false);
@@ -507,6 +518,7 @@ public final class MainActivity extends Activity {
             SavingPlan plan = SavingPlan.load(this);
             long pending = plan.pending(ledger.entries(), ledger.funding());
             if (pending >= SavingPlan.ETICA_MINIMUM * 100L) invest(Math.min(PAYBILL_MAX_CENTS, pending - pending % 100L));
+            else onceShown(() -> answer("Nothing to invest yet: under " + Money.format(SavingPlan.ETICA_MINIMUM * 100L) + " is set aside", false));
         } else if (Updater.ACTION_UPDATE.equals(action)) {
             intent.setAction(null);
             offerUpdate(true);
@@ -520,6 +532,14 @@ public final class MainActivity extends Activity {
             tab = TAB_SAVINGS;
             render(false);
         }
+    }
+
+    /**
+     * Runs once the window is on screen. Opened from a notification or the widget, Rill handles
+     * the intent in onCreate, before a notice has a window to show in.
+     */
+    private void onceShown(Runnable action) {
+        getWindow().getDecorView().post(action);
     }
 
     private void applySecure(Window window) {
@@ -754,7 +774,7 @@ public final class MainActivity extends Activity {
         Updater.Ready update = Updater.ready(this);
         if (update != null) {
             LinearLayout banner = card(content, p.surface(), 0);
-            banner.setBackground(new GlassDrawable(0x1f2f7cf6, dp(26), dp(1), 1.2f));
+            banner.setBackground(new GlassDrawable(0x1f2f7cf6, dp(CARD), dp(1), 1.2f));
             banner.setOrientation(LinearLayout.HORIZONTAL);
             banner.setGravity(Gravity.CENTER_VERTICAL);
             LinearLayout copy = column();
@@ -764,7 +784,7 @@ public final class MainActivity extends Activity {
             TextView go = smallPill("Install", true);
             go.setOnClickListener(view -> offerUpdate(true));
             banner.addView(go);
-            clickable(banner, () -> offerUpdate(true), 26);
+            clickable(banner, () -> offerUpdate(true), CARD);
         }
 
         setupCard(plan);
@@ -785,7 +805,7 @@ public final class MainActivity extends Activity {
             TextView go = smallPill("Tag now", true);
             banner.addView(go);
             go.setOnClickListener(view -> startTagging(review));
-            clickable(banner, () -> startTagging(review), 28);
+            clickable(banner, () -> startTagging(review), CARD);
         }
 
         sectionTitle(fund() + " savings", plan.active() ? "Details" : null, () -> { tab = TAB_SAVINGS; render(false); });
@@ -795,11 +815,11 @@ public final class MainActivity extends Activity {
         if (entries.isEmpty()) {
             emptyCard(content, "No transactions yet",
                     "Pay with M-PESA as usual and Rill picks up the receipt. You can also bring in your past messages from M-PESA and your banks.");
-            content.addView(pillButton("Import past messages", true, this::importSms), new LinearLayout.LayoutParams(-1, dp(52)));
+            content.addView(pillButton("Import past messages", true, this::importSms), new LinearLayout.LayoutParams(-1, dp(BUTTON)));
         }
         LinearLayout recent = entries.isEmpty() ? null : txGroup(content);
         for (Entry entry : entries.subList(0, Math.min(5, entries.size()))) {
-            addTx(recent, txRow(entry, plan, needsReview(entry, reviewed)));
+            addTx(recent, txRow(entry, plan, needsReview(entry, reviewed), true));
         }
     }
 
@@ -849,7 +869,7 @@ public final class MainActivity extends Activity {
             long amount = Math.min(PAYBILL_MAX_CENTS, pending - pending % 100L);
             TextView invest = pillButton("Invest " + Money.format(amount), true, () -> invest(amount));
             invest.setPadding(dp(28), 0, dp(28), 0);
-            LinearLayout.LayoutParams investParams = new LinearLayout.LayoutParams(-2, dp(50));
+            LinearLayout.LayoutParams investParams = new LinearLayout.LayoutParams(-2, dp(BUTTON));
             investParams.gravity = Gravity.CENTER_HORIZONTAL;
             content.addView(invest, investParams);
         } else {
@@ -941,12 +961,12 @@ public final class MainActivity extends Activity {
     private void reviewView(List<Entry> review, SavingPlan plan) {
         titleBar("Tag payments", review.size() == 1 ? "1 payment" : review.size() + " payments",
                 glassButton(R.drawable.ic_arrow_left, "Back", () -> { onlyReview = false; render(false); }), null);
-        content.addView(pillButton("Tag them one by one", true, () -> startTagging(review)), new LinearLayout.LayoutParams(-1, dp(52)));
+        content.addView(pillButton("Tag them one by one", true, () -> startTagging(review)), new LinearLayout.LayoutParams(-1, dp(BUTTON)));
         gap(content, 14);
         LinearLayout list = txGroup(content);
         for (int i = 0; i < review.size(); i++) {
             Entry entry = review.get(i);
-            View row = txRow(entry, plan, true);
+            View row = txRow(entry, plan, true, true);
             List<Entry> after = new ArrayList<>(review.subList(i + 1, review.size()));
             clickable(row, () -> edit(entry, after, null, null), 0);
             addTx(list, row);
@@ -1001,7 +1021,7 @@ public final class MainActivity extends Activity {
         if (!Budgets.planned(this, period)) {
             emptyCard(content, "No budget for " + period.label(), past ? "Nothing was planned then." : "Plan one to start.");
             if (!past) content.addView(pillButton("Plan it", true, () -> budgetSetup(period, suggestedPlan(entries, rule, cycle, today), true)),
-                    new LinearLayout.LayoutParams(-1, dp(52)));
+                    new LinearLayout.LayoutParams(-1, dp(BUTTON)));
             return;
         }
         Budget.Actuals actual = Budget.actuals(entries, Budgets.deposits(ledger), period, NAIROBI);
@@ -1046,7 +1066,7 @@ public final class MainActivity extends Activity {
             chip = look.daysLeft() == 1 ? "Last day" : look.daysLeft() + " days left";
         }
         FrameLayout hero = new FrameLayout(this);
-        Fill fill = new Fill(this, 28, true);
+        Fill fill = new Fill(this, CARD, true);
         fill.setTrack(p.dark() ? p.surfaceAlt() : 0xff53627b);
         fill.setColor(color);
         float level = future ? 1f : planned <= 0 ? 0f : left < 0 ? 1f : left / (float) planned;
@@ -1449,7 +1469,7 @@ public final class MainActivity extends Activity {
                     saved[0] = true;
                     sheet.dialog.dismiss();
                     coverSheet(period, line, spent - budget[0], actual);
-                }), new LinearLayout.LayoutParams(-1, dp(50)));
+                }), new LinearLayout.LayoutParams(-1, dp(BUTTON)));
             }
         }
 
@@ -1521,16 +1541,16 @@ public final class MainActivity extends Activity {
             label(sheet.body, "Paid");
             SavingPlan rule = SavingPlan.load(this);
             LinearLayout list = txGroup(sheet.body);
-            list.setBackground(rounded(p.surfaceAlt(), 0, 24));
+            list.setBackground(rounded(p.surfaceAlt(), 0, CARD));
             int shown = Math.min(4, payments.size());
-            for (Entry entry : payments.subList(0, shown)) addTx(list, txRow(entry, rule, false));
+            for (Entry entry : payments.subList(0, shown)) addTx(list, txRow(entry, rule, false, true));
             if (payments.size() > shown) {
                 TextView more = text(sheet.body, "All " + payments.size(), 15, p.link(), true);
                 more.setGravity(Gravity.CENTER);
                 more.setPadding(0, dp(10), 0, dp(4));
                 clickable(more, () -> {
                     more.setVisibility(View.GONE);
-                    for (Entry entry : payments.subList(shown, payments.size())) addTx(list, txRow(entry, rule, false));
+                    for (Entry entry : payments.subList(shown, payments.size())) addTx(list, txRow(entry, rule, false, true));
                 }, 14);
             }
         }
@@ -1658,7 +1678,7 @@ public final class MainActivity extends Activity {
             if (editing == null && value[0] <= 0) { field.setError("How much?"); return; }
             sheet.dialog.dismiss();
             onSave.accept(picked, value[0]);
-        }), new LinearLayout.LayoutParams(-1, dp(52)));
+        }), new LinearLayout.LayoutParams(-1, dp(BUTTON)));
         if (editing != null) {
             TextView remove = text(sheet.body, "Remove", 15, p.danger(), false);
             remove.setGravity(Gravity.CENTER);
@@ -1760,7 +1780,7 @@ public final class MainActivity extends Activity {
                 sheet.dialog.dismiss();
                 tab = TAB_SAVINGS;
                 render(false);
-            }), new LinearLayout.LayoutParams(-1, dp(50)));
+            }), new LinearLayout.LayoutParams(-1, dp(BUTTON)));
         }
         sheet.dialog.setOnDismissListener(d -> {
             if (!past && goal[0] != start.save()) {
@@ -2044,7 +2064,7 @@ public final class MainActivity extends Activity {
         LinearLayout row = new LinearLayout(this);
         row.setPadding(0, dp(22), 0, 0);
         if (back != null) {
-            row.addView(pillButton("Back", false, back), new LinearLayout.LayoutParams(0, dp(52), 1));
+            row.addView(pillButton("Back", false, back), new LinearLayout.LayoutParams(0, dp(BUTTON), 1));
             row.addView(new View(this), new LinearLayout.LayoutParams(dp(10), 1));
         }
         row.addView(pillButton(nextLabel, true, next), new LinearLayout.LayoutParams(0, dp(52), back == null ? 1 : 1.4f));
@@ -2077,7 +2097,7 @@ public final class MainActivity extends Activity {
             if (value[0] <= 0) { if (onRemove != null) onRemove.run(); }
             else onSet.accept(value[0]);
             sheet.dialog.dismiss();
-        }), new LinearLayout.LayoutParams(-1, dp(52)));
+        }), new LinearLayout.LayoutParams(-1, dp(BUTTON)));
         if (onRemove != null) {
             TextView remove = text(sheet.body, "Remove", 15, p.danger(), false);
             remove.setGravity(Gravity.CENTER);
@@ -2222,7 +2242,7 @@ public final class MainActivity extends Activity {
             } else {
                 toast("This period: " + fresh.label());
             }
-        }), new LinearLayout.LayoutParams(-1, dp(52)));
+        }), new LinearLayout.LayoutParams(-1, dp(BUTTON)));
         if (ledger.hasBudget()) {
             boolean off = Budgets.off(this);
             gap(sheet.body, 8);
@@ -2231,7 +2251,7 @@ public final class MainActivity extends Activity {
                 sheet.dialog.dismiss();
                 refreshAfterChange();
                 if (off) quiet("Budget is back on"); else toast("Budget paused. Your plans are kept.");
-            }), new LinearLayout.LayoutParams(-1, dp(52)));
+            }), new LinearLayout.LayoutParams(-1, dp(BUTTON)));
             TextView pauseNote = text(sheet.body, "Pausing takes it off Home, the widget and payment notes.", 12, p.muted(), false);
             pauseNote.setGravity(Gravity.CENTER);
             pauseNote.setPadding(0, dp(10), 0, 0);
@@ -2268,7 +2288,7 @@ public final class MainActivity extends Activity {
                 prefs.edit().putBoolean("budgetPromptDone", true).apply();
                 render(true);
             }));
-            clickable(banner, () -> { tab = TAB_BUDGET; render(false); }, 28);
+            clickable(banner, () -> { tab = TAB_BUDGET; render(false); }, CARD);
             return;
         }
         if (Budgets.off(this)) return;
@@ -2286,7 +2306,7 @@ public final class MainActivity extends Activity {
             default -> CALM;
         };
         FrameLayout card = new FrameLayout(this);
-        Fill fill = new Fill(this, 26, true);
+        Fill fill = new Fill(this, CARD, true);
         fill.setTrack(p.dark() ? p.surfaceAlt() : 0xff53627b);
         fill.setColor(color);
         fill.setLevel(look.left() < 0 ? 1f : look.left() / (float) look.planned(), false);
@@ -2307,7 +2327,7 @@ public final class MainActivity extends Activity {
         copy.addView(pill);
         card.addView(copy, new FrameLayout.LayoutParams(-1, -1));
         card.setContentDescription("Budget: " + Money.format(Math.abs(look.left())) + (look.left() >= 0 ? " left to spend" : " over budget"));
-        clickable(card, () -> { tab = TAB_BUDGET; budgetOffset = 0; render(false); }, 26);
+        clickable(card, () -> { tab = TAB_BUDGET; budgetOffset = 0; render(false); }, CARD);
         pressable(card);
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, dp(104));
         params.bottomMargin = dp(10);
@@ -2318,7 +2338,11 @@ public final class MainActivity extends Activity {
 
     private void analyticsView(List<Entry> entries, SavingPlan plan) {
         YearMonth month = YearMonth.now(NAIROBI).minusMonths(monthOffset);
+        boolean stepping = !searching();
+        int oldest = oldestMonthOffset(entries);
         titleBar("Analytics", (searching() ? "All months" : month.format(MONTH)) + (ALL.equals(source) ? "" : " · " + source), () -> pickMonth(entries),
+                stepping && monthOffset < oldest ? () -> showMonth(monthOffset + 1) : null,
+                stepping && monthOffset > 0 ? () -> showMonth(monthOffset - 1) : null,
                 glassButton(R.drawable.ic_search, searchOpen ? "Close search" : "Search", () -> {
                     searchOpen = !searchOpen;
                     focusSearch = searchOpen;
@@ -2868,6 +2892,19 @@ public final class MainActivity extends Activity {
         render(true);
     }
 
+    /** How many months back the first transaction is, and at least one so last month is there to look at. */
+    private static int oldestMonthOffset(List<Entry> entries) {
+        YearMonth now = YearMonth.now(NAIROBI);
+        if (entries.isEmpty()) return 1;
+        YearMonth first = YearMonth.from(Instant.ofEpochMilli(entries.get(entries.size() - 1).time()).atZone(NAIROBI));
+        return (int) Math.min(119, Math.max(1, java.time.temporal.ChronoUnit.MONTHS.between(first, now)));
+    }
+
+    private void showMonth(int offset) {
+        monthOffset = offset; category = null; payee = null; limit = 60;
+        render(true);
+    }
+
     private void pickMonth(List<Entry> entries) {
         YearMonth now = YearMonth.now(NAIROBI);
         YearMonth earliest = now;
@@ -2912,7 +2949,7 @@ public final class MainActivity extends Activity {
                     if(available) {
                         cell.setFocusable(true);
                         cell.setForeground(new RippleDrawable(ColorStateList.valueOf(p.ripple()),null,rounded(Color.WHITE,0,14)));
-                        cell.setOnClickListener(v->{sheet.dialog.dismiss();monthOffset=(int)java.time.temporal.ChronoUnit.MONTHS.between(month,now);category=null;limit=60;render(false);});
+                        cell.setOnClickListener(v->{sheet.dialog.dismiss();monthOffset=(int)java.time.temporal.ChronoUnit.MONTHS.between(month,now);category=null;payee=null;limit=60;render(false);});
                     }
                     LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(0,-2,1);params.setMargins(dp(3),dp(3),dp(3),dp(3));line.addView(cell,params);
                 }
@@ -2945,13 +2982,20 @@ public final class MainActivity extends Activity {
         icon.setImageTintList(ColorStateList.valueOf(p.muted()));
         box.addView(icon, new LinearLayout.LayoutParams(dp(20), dp(20)));
         EditText input = new EditText(this);
-        input.setHint("Search payees, categories, codes");
+        input.setHint("Search payees, amounts, codes");
         input.setHintTextColor(p.muted());
         input.setTextColor(p.ink());
         input.setTextSize(16);
         input.setBackground(null);
         input.setSingleLine();
         input.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
+        // Results update as you type, so the search key just puts the keyboard away to show them.
+        input.setOnEditorActionListener((view, action, event) -> {
+            if (action != EditorInfo.IME_ACTION_SEARCH) return false;
+            getSystemService(android.view.inputmethod.InputMethodManager.class).hideSoftInputFromWindow(view.getWindowToken(), 0);
+            view.clearFocus();
+            return true;
+        });
         input.setText(query);
         input.setPadding(dp(10), dp(14), dp(10), dp(14));
         box.addView(input, new LinearLayout.LayoutParams(0, -2, 1));
@@ -2996,6 +3040,27 @@ public final class MainActivity extends Activity {
         renderList(pool, SavingPlan.load(this), ledger.reviewed(), month);
     }
 
+    /**
+     * Whether a search finds a payment: by payee, category, type, account or code, or by amount.
+     * "500", "KSh 1,500" or "99.50" find payments of that amount; a part such as "15" finds those
+     * starting with it, as you type.
+     */
+    private static boolean matches(Entry entry, String needle) {
+        if (needle.isEmpty()) return true;
+        String category = entry.kind().equals("expense") ? entry.category() : typeName(entry.kind());
+        for (String text : new String[]{entry.merchant(), Names.pretty(entry.merchant()), category, entry.source(), entry.reference()}) {
+            if (text.toLowerCase(Locale.ROOT).contains(needle)) return true;
+        }
+        String typed = needle.replaceFirst("^(?:ksh|kes)\\.?\\s*", "").replace(",", "").trim();
+        if (!typed.matches("\\d{1,9}(?:\\.\\d{0,2})?")) return false;
+        String shillings = Long.toString(entry.cents() / 100);
+        if (!typed.contains(".")) return shillings.startsWith(typed);
+        String[] parts = typed.split("\\.", -1);
+        if (!parts[0].equals(shillings)) return false;
+        String cents = String.format(Locale.ROOT, "%02d", entry.cents() % 100);
+        return cents.startsWith(parts[1]);
+    }
+
     private void renderList(List<Entry> inMonth, SavingPlan plan, Set<String> reviewed, YearMonth month) {
         listHost.removeAllViews();
         String needle = query.toLowerCase(Locale.ROOT);
@@ -3004,9 +3069,7 @@ public final class MainActivity extends Activity {
                 .filter(entry -> searching || incomeMode == inflow(entry))
                 .filter(entry -> searching || category == null || (entry.kind().equals("expense") && entry.category().equals(category)))
                 .filter(entry -> searching || payee == null || entry.merchant().equals(payee))
-                .filter(entry -> needle.isEmpty() || entry.merchant().toLowerCase(Locale.ROOT).contains(needle)
-                        || entry.category().toLowerCase(Locale.ROOT).contains(needle)
-                        || entry.reference().toLowerCase(Locale.ROOT).contains(needle))
+                .filter(entry -> matches(entry, needle))
                 .collect(Collectors.toList());
         if (visible.isEmpty()) {
             boolean anything = !ledger.entries().isEmpty();
@@ -3033,8 +3096,7 @@ public final class MainActivity extends Activity {
             LocalDate day = Instant.ofEpochMilli(entry.time()).atZone(NAIROBI).toLocalDate();
             if (!day.equals(currentDay)) {
                 currentDay = day;
-                String label = day.equals(today) ? "Today" : day.equals(today.minusDays(1)) ? "Yesterday"
-                        : day.getYear() == today.getYear() ? day.format(DAY) : day.format(DAY_YEAR);
+                String label = dayLabel(day, today);
                 LinearLayout dayRow = new LinearLayout(this);
                 dayRow.setPadding(dp(6), listHost.getChildCount() == 0 ? 0 : dp(14), dp(6), dp(8));
                 dayRow.addView(text(null, label, 14, p.muted(), false), new LinearLayout.LayoutParams(0, -2, 1));
@@ -3043,17 +3105,43 @@ public final class MainActivity extends Activity {
                 listHost.addView(dayRow);
                 dayGroup = txGroup(listHost);
             }
-            addTx(dayGroup, txRow(entry, plan, needsReview(entry, reviewed)));
+            addTx(dayGroup, txRow(entry, plan, needsReview(entry, reviewed), false));
         }
         if (visible.size() > limit) {
             TextView more = pillButton("Show " + Math.min(60, visible.size() - limit) + " more", false, () -> { limit += 60; refreshList(); });
-            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, dp(52));
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, dp(BUTTON));
             params.topMargin = dp(6);
             listHost.addView(more, params);
         }
     }
 
-    private View txRow(Entry entry, SavingPlan plan, boolean review) {
+    /** "28 Nov", or "28 Nov 2025" when it isn't this year. */
+    private static String shortDate(long time) {
+        Instant at = Instant.ofEpochMilli(time);
+        return at.atZone(NAIROBI).getYear() == LocalDate.now(NAIROBI).getYear() ? SHORT.format(at) : SHORT_YEAR.format(at);
+    }
+
+    private static String dayLabel(LocalDate day, LocalDate today) {
+        return day.equals(today) ? "Today" : day.equals(today.minusDays(1)) ? "Yesterday"
+                : day.getYear() == today.getYear() ? day.format(DAY) : day.format(DAY_YEAR);
+    }
+
+    /**
+     * When a row on its own: today and yesterday with the time, older ones by date, since a time
+     * alone reads as today. Rows under a day heading show just the time.
+     */
+    private static String when(long time, boolean withDay) {
+        Instant at = Instant.ofEpochMilli(time);
+        if (!withDay) return TIME.format(at);
+        LocalDate today = LocalDate.now(NAIROBI);
+        LocalDate day = at.atZone(NAIROBI).toLocalDate();
+        if (day.equals(today)) return TIME.format(at);
+        if (day.equals(today.minusDays(1))) return "Yesterday " + TIME.format(at);
+        return shortDate(time);
+    }
+
+    /** {@code withDay}: the row isn't under a day heading, so it says which day. */
+    private View txRow(Entry entry, SavingPlan plan, boolean review, boolean withDay) {
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setMinimumHeight(dp(74));
@@ -3073,7 +3161,7 @@ public final class MainActivity extends Activity {
         String where = (entry.source().equals("M-PESA") ? "" : " · " + entry.source())
                 + (about != null && about.account() != null ? " " + about.account() : "")
                 + (about != null && about.original() != null ? " · " + about.original() : "");
-        TextView sub = text(middle, label + where + " · " + TIME.format(Instant.ofEpochMilli(entry.time())), 14, p.muted(), false);
+        TextView sub = text(middle, label + where + " · " + when(entry.time(), withDay), 14, p.muted(), false);
         sub.setSingleLine();
         sub.setEllipsize(TextUtils.TruncateAt.END);
         row.addView(middle, new LinearLayout.LayoutParams(0, -2, 1));
@@ -3111,7 +3199,7 @@ public final class MainActivity extends Activity {
     /** Transactions share one card, split by inset hairlines, rather than a card each. */
     private LinearLayout txGroup(LinearLayout parent) {
         LinearLayout group = column();
-        group.setBackground(rounded(p.surface(), 0, 24));
+        group.setBackground(rounded(p.surface(), 0, CARD));
         group.setClipToOutline(true);
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
         params.bottomMargin = dp(10);
@@ -3313,7 +3401,7 @@ public final class MainActivity extends Activity {
             LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, dp(200));
             params.bottomMargin = dp(14);
             content.addView(introCard(), params);
-            content.addView(pillButton("Choose a saving rule", true, () -> editPlan(plan)), new LinearLayout.LayoutParams(-1, dp(54)));
+            content.addView(pillButton("Choose a saving rule", true, () -> editPlan(plan)), new LinearLayout.LayoutParams(-1, dp(BUTTON)));
         } else {
             float progress = target > 0 ? Math.min(1f, pending / (float) target) : 0f;
             View hero = moneyCard(OCEAN, pending, "ready to invest", memberLabel(), Math.round(progress * 100) + "% of " + Money.format(target), progress);
@@ -3327,11 +3415,11 @@ public final class MainActivity extends Activity {
             if (pending >= minimum) {
                 long amount = Math.min(PAYBILL_MAX_CENTS, pending - pending % 100L);
                 buttons.addView(pillButton((pending >= target ? "Invest " : "Early · ") + Money.format(amount), true,
-                        () -> invest(amount)), new LinearLayout.LayoutParams(0, dp(54), 1f));
+                        () -> invest(amount)), new LinearLayout.LayoutParams(0, dp(BUTTON), 1));
                 View spacer = new View(this);
                 buttons.addView(spacer, new LinearLayout.LayoutParams(dp(10), 1));
             }
-            buttons.addView(pillButton("Record deposit", false, () -> recordFunding(pending)), new LinearLayout.LayoutParams(0, dp(54), 1f));
+            buttons.addView(pillButton("Record deposit", false, () -> recordFunding(pending)), new LinearLayout.LayoutParams(0, dp(BUTTON), 1));
             content.addView(buttons);
         }
 
@@ -3343,10 +3431,10 @@ public final class MainActivity extends Activity {
                 LinearLayout.LayoutParams params = (LinearLayout.LayoutParams) card.getLayoutParams();
                 params.topMargin = dp(12);
                 text(card, fund() + " payment found", 17, p.warn(), true);
-                text(card, Money.format(receipt.cents()) + " on " + SHORT.format(Instant.ofEpochMilli(receipt.time()))
+                text(card, Money.format(receipt.cents()) + " on " + shortDate(receipt.time())
                         + " · " + receipt.reference(), 14, p.warn(), false);
                 gap(card, 12);
-                card.addView(pillButton("Count it toward my plan", true, () -> applyCapturedPayment(receipt)), new LinearLayout.LayoutParams(-1, dp(48)));
+                card.addView(pillButton("Count it toward my plan", true, () -> applyCapturedPayment(receipt)), new LinearLayout.LayoutParams(-1, dp(BUTTON)));
             }
         }
 
@@ -3372,7 +3460,7 @@ public final class MainActivity extends Activity {
                     chevron(), () -> editPlan(plan));
             settingsRow(rule, 0, 0, "Invest when it reaches", null, valueChevron(Money.format(target)), () -> editPlan(plan));
             settingsRow(rule, 0, 0, "Reminder", null, valueChevron(reminderLabel(PlanAlerts.remindDays(this))), this::pickReminder);
-            TextView since = text(content, "Counting since " + SHORT.format(Instant.ofEpochMilli(plan.start()))
+            TextView since = text(content, "Counting since " + shortDate(plan.start())
                     + (plan.ziidi() ? ". M-PESA payments are skipped, as Ziidi or JiPay saves from them." : "."), 13, p.muted(), false);
             since.setPadding(dp(6), dp(6), dp(6), 0);
         }
@@ -3405,9 +3493,9 @@ public final class MainActivity extends Activity {
         for (Ledger.Funding deposit : funding.subList(0, shown)) {
             TextView status = smallPill(deposit.confirmed() ? "Confirmed" : "Settling", false);
             status.setTextColor(deposit.confirmed() ? p.positive() : p.warn());
-            status.setBackground(rounded(deposit.confirmed() ? 0xff16301f : p.warnBg(), 0, 16));
+            status.setBackground(rounded(deposit.confirmed() ? p.positiveBg() : p.warnBg(), 0, 16));
             status.setClickable(false);
-            settingsRow(deposits, 0, 0, Money.format(deposit.cents()), SHORT.format(Instant.ofEpochMilli(deposit.time()))
+            settingsRow(deposits, 0, 0, Money.format(deposit.cents()), shortDate(deposit.time())
                     + (deposit.reference() == null ? "" : " · " + deposit.reference()), status, () -> showDeposit(deposit));
         }
         if (funding.size() > 5) {
@@ -3449,10 +3537,10 @@ public final class MainActivity extends Activity {
         if (!capture || !Capture.liveOn(this) || !popup || !alerts) {
             groupLabel("Needs attention");
             LinearLayout fix = group(content, p.surface());
-            if (!capture) settingsRow(fix, R.drawable.ic_bell, 0xffff6b6b, "Read payment messages", "Off. Rill can’t see new payments.", smallPill("Turn on", true), this::captureSettings);
-            else if (!Capture.liveOn(this)) settingsRow(fix, R.drawable.ic_bell, 0xfff7a33b, "Faster payment capture", "Allow SMS to log payments instantly.", smallPill("Allow", true), this::captureSettings);
-            if (!popup) settingsRow(fix, R.drawable.ic_bell, 0xfff7a33b, "Payment popups", "Off. Check-ins come as notifications instead.", smallPill("Turn on", true), this::askPopup);
-            if (!alerts) settingsRow(fix, R.drawable.ic_bell, 0xfff7a33b, "Notifications", "Off. You won’t hear when it’s time to invest.", smallPill("Turn on", true), this::askAlerts);
+            if (!capture) settingsRow(fix, R.drawable.ic_bell, p.danger(), "Read payment messages", "Off. Rill can’t see new payments.", smallPill("Turn on", true), this::captureSettings);
+            else if (!Capture.liveOn(this)) settingsRow(fix, R.drawable.ic_bell, p.warn(), "Faster payment capture", "Allow SMS to log payments instantly.", smallPill("Allow", true), this::captureSettings);
+            if (!popup) settingsRow(fix, R.drawable.ic_bell, p.warn(), "Payment popups", "Off. Check-ins come as notifications instead.", smallPill("Turn on", true), this::askPopup);
+            if (!alerts) settingsRow(fix, R.drawable.ic_bell, p.warn(), "Notifications", "Off. You won’t hear when it’s time to invest.", smallPill("Turn on", true), this::askAlerts);
         }
 
         gap(content, 14);
@@ -3518,7 +3606,7 @@ public final class MainActivity extends Activity {
     /** A rounded group of settings rows, separated by hairlines, like iOS. */
     private LinearLayout group(LinearLayout parent, int color) {
         LinearLayout group = column();
-        group.setBackground(rounded(color, 0, 24));
+        group.setBackground(rounded(color, 0, CARD));
         group.setClipToOutline(true);
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
         params.bottomMargin = dp(4);
@@ -3627,7 +3715,7 @@ public final class MainActivity extends Activity {
             gap(sheet.body, 12);
             text(sheet.body, "Seeing “Restricted setting” when you turn on receipts? Open App info, tap ⋮ › Allow restricted settings, then try again.", 13, p.muted(), false);
             gap(sheet.body, 8);
-            sheet.body.addView(pillButton("Open App info", false, leaving(sheet, this::appInfo)), new LinearLayout.LayoutParams(-1, dp(48)));
+            sheet.body.addView(pillButton("Open App info", false, leaving(sheet, this::appInfo)), new LinearLayout.LayoutParams(-1, dp(BUTTON)));
         }
         sheet.show();
     }
@@ -3823,7 +3911,7 @@ public final class MainActivity extends Activity {
         if (lastSaved != null) {
             LinearLayout done = new LinearLayout(this);
             done.setGravity(Gravity.CENTER_VERTICAL);
-            done.setBackground(rounded(p.dark() ? 0xff15291d : 0xffe3f3e9, 0, 16));
+            done.setBackground(rounded(p.positiveBg(), 0, 16));
             done.setPadding(dp(14), dp(4), dp(4), dp(4));
             done.addView(text(null, "✓  " + lastSaved, 14, p.positive(), false), new LinearLayout.LayoutParams(0, -2, 1));
             TextView undo = text(null, "Undo", 14, p.ink(), true);
@@ -3841,8 +3929,24 @@ public final class MainActivity extends Activity {
         }
         text(sheet.body, "", 36, p.ink(), false).setText(amount(entry.cents(), inflow ? "+" : ""));
         text(sheet.body, FULL.format(Instant.ofEpochMilli(entry.time())), 14, p.muted(), false);
-        text(sheet.body, entry.source() + " · " + entry.reference()
+        TextView code = text(sheet.body, entry.source() + " · " + entry.reference()
                 + (entry.feeCents() > 0 ? " · fee " + Money.format(entry.feeCents()) : ""), 14, p.muted(), false);
+        if (!entry.reference().startsWith("MAN-")) {
+            // The code is what M-PESA, a bank or a shop asks for when something went wrong.
+            android.graphics.drawable.Drawable copyIcon = getDrawable(R.drawable.ic_copy).mutate();
+            copyIcon.setTint(p.muted());
+            copyIcon.setBounds(0, 0, dp(15), dp(15));
+            code.setCompoundDrawablesRelative(null, null, copyIcon, null);
+            code.setCompoundDrawablePadding(dp(6));
+            code.setPadding(0, dp(4), dp(8), dp(4));
+            code.setContentDescription(entry.source() + " code " + entry.reference() + ". Copy");
+            code.setLayoutParams(new LinearLayout.LayoutParams(-2, -2));
+            clickable(code, () -> {
+                copy(entry.source() + " code", entry.reference());
+                // Android shows its own "Copied" with the code hidden, so Rill adds nothing.
+                buzz(code, HapticFeedbackConstants.CONFIRM);
+            }, 10);
+        }
         gap(sheet.body, 18);
 
         SavingPlan plan = SavingPlan.load(this);
@@ -3906,7 +4010,7 @@ public final class MainActivity extends Activity {
         gap(sheet.body, 14);
         if (ambiguous) {
             sheet.body.addView(pillButton("It was just a transfer", false,
-                    () -> saveAndContinue(sheet, entry, "transfer", "Other", false, queue)), new LinearLayout.LayoutParams(-1, dp(50)));
+                    () -> saveAndContinue(sheet, entry, "transfer", "Other", false, queue)), new LinearLayout.LayoutParams(-1, dp(BUTTON)));
             gap(sheet.body, 6);
         }
         LinearLayout links = new LinearLayout(this);
@@ -4120,19 +4224,20 @@ public final class MainActivity extends Activity {
             } else {
                 CustomCategories.rename(this, editing, typed, color[0], icon[0]);
                 if (!typed.equals(editing)) ledger.moveCategory(editing, typed);
+                if (editing.equals(category)) category = typed;
                 quiet(typed.equals(editing) ? "Saved " + typed : "Renamed to " + typed);
             }
             buzz(sheet.body, HapticFeedbackConstants.CONFIRM);
             sheet.dialog.dismiss();
             if (onSaved != null) onSaved.accept(typed);
             refreshAfterChange();
-        }), new LinearLayout.LayoutParams(-1, dp(52)));
+        }), new LinearLayout.LayoutParams(-1, dp(BUTTON)));
         if (editing != null && ledger.categoryUsage().getOrDefault(editing, 0) > 0) {
             gap(sheet.body, 8);
             sheet.body.addView(pillButton("Move its payments into another", false, () -> {
                 sheet.dialog.dismiss();
                 mergeSheet(editing);
-            }), new LinearLayout.LayoutParams(-1, dp(52)));
+            }), new LinearLayout.LayoutParams(-1, dp(BUTTON)));
         }
         if (editing != null) {
             gap(sheet.body, 8);
@@ -4151,7 +4256,7 @@ public final class MainActivity extends Activity {
                             toast("Deleted " + editing);
                         });
             });
-            sheet.body.addView(delete, new LinearLayout.LayoutParams(-1, dp(52)));
+            sheet.body.addView(delete, new LinearLayout.LayoutParams(-1, dp(BUTTON)));
         }
         sheet.show();
         if (editing == null) name.post(() -> {
@@ -4351,28 +4456,63 @@ public final class MainActivity extends Activity {
         String[] account = {"Cash"};
         String[] picked = {null};
         LocalDate[] date = {initialDate == null ? LocalDate.now(NAIROBI) : initialDate};
+        TextView[] accountLabel = new TextView[1];
+        EditText[] descriptionBox = new EditText[1];
+        LinearLayout[] categorySection = new LinearLayout[1];
 
-        sheet.body.addView(chips(new String[]{"Expense", "Income"}, "Expense", choice -> kind[0] = choice.toLowerCase(Locale.ROOT)));
+        sheet.body.addView(chips(new String[]{"Expense", "Income"}, "Expense", choice -> {
+            kind[0] = choice.toLowerCase(Locale.ROOT);
+            boolean income = kind[0].equals("income");
+            // Money in has no category, so the picker goes rather than taking a pick it would drop.
+            accountLabel[0].setText(income ? "Received in" : "Paid from");
+            descriptionBox[0].setHint(income ? "e.g. Salary, or a chama payout" : "e.g. Mama mboga");
+            categorySection[0].setVisibility(income ? View.GONE : View.VISIBLE);
+        }));
         gap(sheet.body, 12);
         EditText amount = field(sheet.body, "Amount (KSh)", "", InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
         EditText description = field(sheet.body, "Description", "", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
         description.setHint("e.g. Mama mboga");
-        label(sheet.body, "Paid from");
+        descriptionBox[0] = description;
+        accountLabel[0] = label(sheet.body, "Paid from");
         List<String> paidFrom = new ArrayList<>();
         paidFrom.add("Cash");
         paidFrom.addAll(Accounts.banks(this));
         sheet.body.addView(chips(paidFrom.toArray(new String[0]), "Cash", choice -> account[0] = choice));
         gap(sheet.body, 12);
         label(sheet.body, "Date");
-        TextView dateChip = chip(date[0].format(DAY_YEAR), false);
-        dateChip.setOnClickListener(view -> new DatePickerDialog(this, (picker, y, m, d) -> {
-            date[0] = LocalDate.of(y, m + 1, d);
-            dateChip.setText(date[0].format(DAY_YEAR));
-        }, date[0].getYear(), date[0].getMonthValue() - 1, date[0].getDayOfMonth()).show());
-        sheet.body.addView(dateChip, new LinearLayout.LayoutParams(-2, -2));
+        // Most things added by hand happened today or yesterday, so those are a tap; anything else opens a calendar.
+        LocalDate today = LocalDate.now(NAIROBI);
+        LocalDate yesterday = today.minusDays(1);
+        String other = "Pick a date";
+        String[] dayOptions = {"Today", "Yesterday", date[0].isBefore(yesterday) ? date[0].format(DAY_YEAR) : other};
+        String firstDay = date[0].equals(today) ? "Today" : date[0].equals(yesterday) ? "Yesterday" : dayOptions[2];
+        TextView[] otherDay = new TextView[1];
+        FlowLayout days = chips(dayOptions, firstDay, choice -> {
+            date[0] = choice.equals("Today") ? today : yesterday;
+            otherDay[0].setText(other);
+        });
+        TextView pickDay = (TextView) days.getChildAt(2);
+        otherDay[0] = pickDay;
+        pickDay.setOnClickListener(view -> {
+            buzz(view, HapticFeedbackConstants.CLOCK_TICK);
+            DatePickerDialog picker = new DatePickerDialog(this, (dialog, y, m, d) -> {
+                date[0] = LocalDate.of(y, m + 1, d);
+                boolean recent = !date[0].isBefore(yesterday);
+                pickDay.setText(recent ? other : date[0].format(DAY_YEAR));
+                for (int i = 0; i < 3; i++) {
+                    styleChip((TextView) days.getChildAt(i), i == (date[0].equals(today) ? 0 : date[0].equals(yesterday) ? 1 : 2));
+                }
+            }, date[0].getYear(), date[0].getMonthValue() - 1, date[0].getDayOfMonth());
+            picker.getDatePicker().setMaxDate(today.atTime(LocalTime.MAX).atZone(NAIROBI).toInstant().toEpochMilli());
+            picker.show();
+        });
+        sheet.body.addView(days);
         gap(sheet.body, 12);
-        label(sheet.body, "Category");
-        sheet.body.addView(categoryPicker(null, choice -> picked[0] = choice));
+        LinearLayout categoryHolder = column();
+        categorySection[0] = categoryHolder;
+        label(categoryHolder, "Category");
+        categoryHolder.addView(categoryPicker(null, choice -> picked[0] = choice));
+        sheet.body.addView(categoryHolder);
         gap(sheet.body, 16);
         sheet.body.addView(pillButton("Add", true, () -> {
             long cents;
@@ -4389,8 +4529,7 @@ public final class MainActivity extends Activity {
             if (name.isEmpty()) { description.setError("Add a short description"); return; }
             if (name.length() > 100) name = name.substring(0, 100);
             String cat = kind[0].equals("expense") ? (picked[0] == null ? "Uncategorized" : picked[0]) : "Uncategorized";
-            LocalDate today = LocalDate.now(NAIROBI);
-            LocalTime time = date[0].equals(today) ? LocalTime.now(NAIROBI) : LocalTime.NOON;
+            LocalTime time = date[0].equals(LocalDate.now(NAIROBI)) ? LocalTime.now(NAIROBI) : LocalTime.NOON;
             long when = date[0].atTime(time).atZone(NAIROBI).toInstant().toEpochMilli();
             String reference = "MAN-" + Long.toString(System.currentTimeMillis(), 36).toUpperCase(Locale.ROOT);
             Entry added = new Entry(account[0], reference, when, name, cents, 0, kind[0], cat);
@@ -4401,7 +4540,9 @@ public final class MainActivity extends Activity {
             monthOffset = (int) Math.max(0, java.time.temporal.ChronoUnit.MONTHS.between(chosenMonth, YearMonth.now(NAIROBI)));
             tab = TAB_ANALYTICS; incomeMode = kind[0].equals("income"); category = null; source = ALL; onlyReview = false; query = "";
             refreshAfterChange();
-        }), new LinearLayout.LayoutParams(-1, dp(50)));
+        }), new LinearLayout.LayoutParams(-1, dp(BUTTON)));
+        sheet.dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+                | WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
         sheet.show();
         amount.requestFocus();
     }
@@ -4479,7 +4620,7 @@ public final class MainActivity extends Activity {
             month.setPadding(dp(4), dp(8), 0, dp(8));
             sheet.body.addView(month);
         } else {
-            text(sheet.body, "Changing the rule recalculates everything since " + SHORT.format(Instant.ofEpochMilli(current.start())) + ". Recorded deposits are kept.", 13, p.muted(), false);
+            text(sheet.body, "Changing the rule recalculates everything since " + shortDate(current.start()) + ". Recorded deposits are kept.", 13, p.muted(), false);
         }
         gap(sheet.body, 16);
         sheet.body.addView(pillButton("Save rule", true, () -> {
@@ -4496,7 +4637,7 @@ public final class MainActivity extends Activity {
             sheet.dialog.dismiss();
             refreshAfterChange();
             toast(current.active() ? "Saving rule updated" : "Saving rule on");
-        }), new LinearLayout.LayoutParams(-1, dp(50)));
+        }), new LinearLayout.LayoutParams(-1, dp(BUTTON)));
         if (current.active()) {
             TextView stop = text(sheet.body, "Turn off saving rule", 15, p.danger(), true);
             stop.setGravity(Gravity.CENTER);
@@ -4536,7 +4677,7 @@ public final class MainActivity extends Activity {
             refreshAfterChange();
             if (marked > 0) toast("Member number saved · " + marked + (marked == 1 ? " payment" : " payments") + " now count as invested");
             else quiet(typed.isEmpty() ? "Member number removed" : "Member number saved");
-        }), new LinearLayout.LayoutParams(-1, dp(50)));
+        }), new LinearLayout.LayoutParams(-1, dp(BUTTON)));
         sheet.show();
         member.requestFocus();
     }
@@ -4551,7 +4692,7 @@ public final class MainActivity extends Activity {
             gap(sheet.body, 12);
             copyRow(sheet.body, "Amount", Money.format(cents), BigDecimal.valueOf(cents, 2).stripTrailingZeros().toPlainString());
             gap(sheet.body, 14);
-            sheet.body.addView(pillButton("Open M-PESA", true, this::openMpesa), new LinearLayout.LayoutParams(-1, dp(50)));
+            sheet.body.addView(pillButton("Open M-PESA", true, this::openMpesa), new LinearLayout.LayoutParams(-1, dp(BUTTON)));
             gap(sheet.body, 10);
             text(sheet.body, "M-PESA’s receipt for it counts toward your plan by itself.", 13, p.muted(), false);
             sheet.show();
@@ -4592,7 +4733,7 @@ public final class MainActivity extends Activity {
             text(route, platform.name() + " has no PayBill number saved. Add one, or pay by bank transfer.", 15, p.muted(), false);
             gap(route, 12);
             route.addView(pillButton("Add PayBill details", true, () -> { sheet.dialog.dismiss(); platformSheet(platform); }),
-                    new LinearLayout.LayoutParams(-1, dp(50)));
+                    new LinearLayout.LayoutParams(-1, dp(BUTTON)));
             return;
         }
         text(route, "In M-PESA, choose Lipa na M-PESA › Pay Bill and enter these. Check them on the confirmation screen before your PIN.", 14, p.muted(), false);
@@ -4601,7 +4742,7 @@ public final class MainActivity extends Activity {
         memberRow(route, sheet, platform, "Account number");
         copyRow(route, "Amount", Money.format(cents), BigDecimal.valueOf(cents, 2).stripTrailingZeros().toPlainString());
         gap(route, 14);
-        route.addView(pillButton("Open M-PESA", true, this::openMpesa), new LinearLayout.LayoutParams(-1, dp(50)));
+        route.addView(pillButton("Open M-PESA", true, this::openMpesa), new LinearLayout.LayoutParams(-1, dp(BUTTON)));
         platformAppButton(route, platform);
         gap(route, 10);
         text(route, "When M-PESA’s receipt arrives, Rill offers to count it toward your plan.", 13, p.muted(), false);
@@ -4613,7 +4754,7 @@ public final class MainActivity extends Activity {
                     + "Find them on " + platform.name() + "’s website, app or statement, or ask their support, then save them here once.", 15, p.muted(), false);
             gap(route, 12);
             route.addView(pillButton("Add bank details", true, () -> { sheet.dialog.dismiss(); platformSheet(platform); }),
-                    new LinearLayout.LayoutParams(-1, dp(50)));
+                    new LinearLayout.LayoutParams(-1, dp(BUTTON)));
             return;
         }
         text(route, "In your bank’s app, send money to this account. PesaLink or a same-bank transfer arrives within minutes; EFT can take a day or two. "
@@ -4627,7 +4768,7 @@ public final class MainActivity extends Activity {
         gap(route, 14);
         long pending = cents;
         route.addView(pillButton("I’ve sent it · Record deposit", true, () -> { sheet.dialog.dismiss(); recordFunding(pending); }),
-                new LinearLayout.LayoutParams(-1, dp(50)));
+                new LinearLayout.LayoutParams(-1, dp(BUTTON)));
         platformAppButton(route, platform);
         gap(route, 10);
         text(route, "Bank transfers don’t send Rill a receipt, so record the deposit once it’s gone. Your bank’s reference is the code to use.", 13, p.muted(), false);
@@ -4650,7 +4791,7 @@ public final class MainActivity extends Activity {
         route.addView(pillButton("Open " + platform.name(), false, () -> {
             if (!platform.app().isEmpty()) openApp(platform.app(), platform.site().isEmpty() ? "https://www.google.com/search?q=" + Uri.encode(platform.name()) : platform.site());
             else openUrl(platform.site());
-        }), new LinearLayout.LayoutParams(-1, dp(50)));
+        }), new LinearLayout.LayoutParams(-1, dp(BUTTON)));
     }
 
     // ---------------------------------------------------------------- banks and platforms
@@ -4732,7 +4873,7 @@ public final class MainActivity extends Activity {
             sheet.dialog.dismiss();
             refreshAfterChange();
             quiet("Saved");
-        }), new LinearLayout.LayoutParams(-1, dp(52)));
+        }), new LinearLayout.LayoutParams(-1, dp(BUTTON)));
         sheet.show();
     }
 
@@ -4783,10 +4924,10 @@ public final class MainActivity extends Activity {
             for (Ledger.Unread message : unread) all.append(message.source()).append(": ").append(message.template()).append("\n\n");
             gap(sheet.body, 10);
             sheet.body.addView(pillButton("Copy them", true, () -> copy("Messages Rill couldn’t read", all.toString().trim())),
-                    new LinearLayout.LayoutParams(-1, dp(50)));
+                    new LinearLayout.LayoutParams(-1, dp(BUTTON)));
             gap(sheet.body, 8);
             sheet.body.addView(pillButton("Clear the list", false, () -> { ledger.forgetUnread(); sheet.dialog.dismiss(); render(true); }),
-                    new LinearLayout.LayoutParams(-1, dp(50)));
+                    new LinearLayout.LayoutParams(-1, dp(BUTTON)));
         }
         sheet.show();
     }
@@ -4852,7 +4993,7 @@ public final class MainActivity extends Activity {
             sheet.dialog.dismiss();
             refreshAfterChange();
             toast("Recorded " + Money.format(cents) + " to " + fund());
-        }), new LinearLayout.LayoutParams(-1, dp(50)));
+        }), new LinearLayout.LayoutParams(-1, dp(BUTTON)));
         sheet.show();
     }
 
@@ -4871,7 +5012,7 @@ public final class MainActivity extends Activity {
                 ledger.confirmFunding(deposit.id());
                 refreshAfterChange();
                 quiet("Marked as confirmed");
-            }), new LinearLayout.LayoutParams(-1, dp(52)));
+            }), new LinearLayout.LayoutParams(-1, dp(BUTTON)));
             gap(sheet.body, 8);
         }
         TextView delete = dangerButton("Delete this record");
@@ -4880,11 +5021,11 @@ public final class MainActivity extends Activity {
             ledger.removeFunding(deposit.id());
             refreshAfterChange();
             snack("Deposit record deleted. " + fund() + " isn’t affected.", "Undo", () -> {
-                ledger.fund(deposit.cents(), deposit.time(), deposit.reference() == null ? "R" + deposit.time() : deposit.reference(), deposit.confirmed());
+                ledger.fund(deposit.cents(), deposit.time(), deposit.reference(), deposit.confirmed());
                 refreshAfterChange();
             });
         });
-        sheet.body.addView(delete, new LinearLayout.LayoutParams(-1, dp(52)));
+        sheet.body.addView(delete, new LinearLayout.LayoutParams(-1, dp(BUTTON)));
         sheet.show();
     }
 
@@ -5099,11 +5240,11 @@ public final class MainActivity extends Activity {
         gap(sheet.body, 18);
         if (!review.isEmpty()) {
             sheet.body.addView(pillButton("Tag them now", true, () -> { sheet.dialog.dismiss(); startTagging(review); }),
-                    new LinearLayout.LayoutParams(-1, dp(52)));
+                    new LinearLayout.LayoutParams(-1, dp(BUTTON)));
             gap(sheet.body, 8);
         }
         sheet.body.addView(pillButton(review.isEmpty() ? "Done" : "Later", review.isEmpty(), sheet.dialog::dismiss),
-                new LinearLayout.LayoutParams(-1, dp(52)));
+                new LinearLayout.LayoutParams(-1, dp(BUTTON)));
         sheet.show();
     }
 
@@ -5123,11 +5264,18 @@ public final class MainActivity extends Activity {
         LinearLayout buttons = new LinearLayout(this);
         TextView pasteButton = pillButton("Paste", false, () -> {
             ClipData clip = getSystemService(ClipboardManager.class).getPrimaryClip();
-            if (clip != null && clip.getItemCount() > 0 && clip.getItemAt(0).coerceToText(this) != null) {
-                input.setText(clip.getItemAt(0).coerceToText(this));
+            CharSequence copied = clip != null && clip.getItemCount() > 0 ? clip.getItemAt(0).coerceToText(this) : null;
+            if (copied == null || copied.toString().isBlank()) {
+                input.setError("Nothing copied yet. Copy a message in your SMS app first.");
+                return;
             }
+            // Adds to what's there, so messages can be copied and pasted one at a time.
+            String before = input.getText().toString().strip();
+            input.setText(before.isEmpty() ? copied.toString().strip() : before + "\n\n" + copied.toString().strip());
+            input.setSelection(input.length());
+            input.setError(null);
         });
-        buttons.addView(pasteButton, new LinearLayout.LayoutParams(0, dp(50), 1));
+        buttons.addView(pasteButton, new LinearLayout.LayoutParams(0, dp(BUTTON), 1));
         View spacer = new View(this);
         buttons.addView(spacer, new LinearLayout.LayoutParams(dp(8), 1));
         buttons.addView(pillButton("Import", true, () -> {
@@ -5147,7 +5295,7 @@ public final class MainActivity extends Activity {
             if (entries.isEmpty()) { input.setError("No M-PESA confirmation with an amount and date found"); return; }
             sheet.dialog.dismiss();
             importEntries(entries);
-        }), new LinearLayout.LayoutParams(0, dp(50), 1));
+        }), new LinearLayout.LayoutParams(0, dp(BUTTON), 1));
         sheet.body.addView(buttons);
         sheet.show();
     }
@@ -5347,13 +5495,13 @@ public final class MainActivity extends Activity {
             sheet.dialog.dismiss();
             if (onPrimary != null) onPrimary.run();
         });
-        sheet.body.addView(go, new LinearLayout.LayoutParams(-1, dp(52)));
+        sheet.body.addView(go, new LinearLayout.LayoutParams(-1, dp(BUTTON)));
         if (secondary != null) {
             gap(sheet.body, 8);
             sheet.body.addView(pillButton(secondary, false, () -> {
                 sheet.dialog.dismiss();
                 if (onSecondary != null) onSecondary.run();
-            }), new LinearLayout.LayoutParams(-1, dp(52)));
+            }), new LinearLayout.LayoutParams(-1, dp(BUTTON)));
         }
         sheet.show();
     }
@@ -5401,6 +5549,16 @@ public final class MainActivity extends Activity {
     }
 
     private void titleBar(String title, String subtitle, Runnable onSubtitle, View left, View right) {
+        titleBar(title, subtitle, onSubtitle, null, null, left, right);
+    }
+
+    /**
+     * {@code onEarlier} and {@code onLater} put arrows either side of the subtitle, to step a
+     * month at a time without opening the picker. A null one keeps its place but hides, so the
+     * month stays centred at either end.
+     */
+    private void titleBar(String title, String subtitle, Runnable onSubtitle, Runnable onEarlier, Runnable onLater,
+                          View left, View right) {
         FrameLayout bar = new FrameLayout(this);
         LinearLayout middle = column();
         middle.setGravity(Gravity.CENTER_HORIZONTAL);
@@ -5423,7 +5581,18 @@ public final class MainActivity extends Activity {
                 clickable(sub, onSubtitle, 14);
                 sub.setContentDescription(subtitle + ". Change month");
             }
-            middle.addView(sub, new LinearLayout.LayoutParams(-2, -2));
+            if (onEarlier == null && onLater == null) {
+                middle.addView(sub, new LinearLayout.LayoutParams(-2, -2));
+            } else {
+                LinearLayout stepper = new LinearLayout(this);
+                stepper.setGravity(Gravity.CENTER_VERTICAL);
+                stepper.addView(monthArrow(R.drawable.ic_chevron_left, "Previous month", onEarlier));
+                stepper.addView(sub, new LinearLayout.LayoutParams(-2, -2, 1));
+                stepper.addView(monthArrow(R.drawable.ic_chevron_right, "Next month", onLater));
+                LinearLayout.LayoutParams stepperParams = new LinearLayout.LayoutParams(-2, dp(34));
+                stepperParams.gravity = Gravity.CENTER_HORIZONTAL;
+                middle.addView(stepper, stepperParams);
+            }
         }
         bar.addView(middle, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER));
         if (left != null) {
@@ -5437,6 +5606,17 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, dp(66));
         params.bottomMargin = dp(14);
         content.addView(bar, params);
+    }
+
+    private View monthArrow(int icon, String description, Runnable onClick) {
+        View arrow = iconButton(icon, description, p.muted(), onClick == null ? () -> { } : () -> {
+            buzz(content, HapticFeedbackConstants.CLOCK_TICK);
+            onClick.run();
+        });
+        arrow.setPadding(dp(6), dp(6), dp(6), dp(6));
+        arrow.setLayoutParams(new LinearLayout.LayoutParams(dp(34), dp(34)));
+        arrow.setVisibility(onClick == null ? View.INVISIBLE : View.VISIBLE);
+        return arrow;
     }
 
     private void sectionTitle(String title, String action, Runnable onClick) {
@@ -5759,7 +5939,7 @@ public final class MainActivity extends Activity {
 
     private LinearLayout card(LinearLayout parent, int color, int stroke) {
         LinearLayout card = column();
-        card.setBackground(rounded(color, stroke, 28));
+        card.setBackground(rounded(color, stroke, CARD));
         card.setPadding(dp(20), dp(18), dp(20), dp(18));
         card.setClipToOutline(true);
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);

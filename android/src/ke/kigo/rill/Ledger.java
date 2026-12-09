@@ -837,7 +837,9 @@ final class Ledger extends SQLiteOpenHelper {
         ContentValues row = new ContentValues();
         row.put("cents", cents);
         row.put("time", time);
-        row.put("reference", reference.toUpperCase(Locale.ROOT));
+        // Older records may have no reference; restoring one keeps it that way.
+        if (reference == null) row.putNull("reference");
+        else row.put("reference", reference.toUpperCase(Locale.ROOT));
         row.put("confirmed", confirmed ? 1 : 0);
         return getWritableDatabase().insertWithOnConflict("funding", null, row, SQLiteDatabase.CONFLICT_IGNORE) != -1;
     }
