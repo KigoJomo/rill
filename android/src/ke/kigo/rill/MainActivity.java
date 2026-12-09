@@ -4073,7 +4073,7 @@ public final class MainActivity extends Activity {
             option.setGravity(Gravity.CENTER);
             option.setPadding(dp(12), dp(5), dp(12), dp(5));
             option.setBackground(new RippleDrawable(ColorStateList.valueOf(p.ripple()),
-                    on ? rounded(p.primary(), 0, 14) : new GlassDrawable(p.glass(), -1, dp(1)), null));
+                    on ? rounded(p.primary(), 0, 14) : glass(), null));
             option.setSelected(on);
             option.setContentDescription("Sort categories " + (az ? "alphabetically" : "by most used"));
             option.setOnClickListener(view -> {
@@ -5527,7 +5527,7 @@ public final class MainActivity extends Activity {
                 icon.setImageResource(icons[i]);
                 icon.setImageTintList(ColorStateList.valueOf(p.ink()));
                 icon.setPadding(dp(12), dp(12), dp(12), dp(12));
-                icon.setBackground(new GlassDrawable(p.glass(), -1, dp(1)));
+                icon.setBackground(glass());
                 LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(dp(46), dp(46));
                 iconParams.setMarginEnd(dp(14));
                 row.addView(icon, iconParams);
@@ -5714,7 +5714,7 @@ public final class MainActivity extends Activity {
     private LinearLayout segmented(String[] options, int selected, IntConsumer onPick) {
         LinearLayout row = new LinearLayout(this);
         row.setPadding(dp(4), dp(4), dp(4), dp(4));
-        row.setBackground(new GlassDrawable(p.glass(), -1, dp(1)));
+        row.setBackground(glass());
         for (int i = 0; i < options.length; i++) {
             int index = i;
             boolean on = i == selected;
@@ -5748,7 +5748,7 @@ public final class MainActivity extends Activity {
         pill.setPadding(dp(16), 0, dp(16), 0);
         pill.setTextColor(primary ? p.onPrimary() : p.ink());
         pill.setBackground(new RippleDrawable(ColorStateList.valueOf(p.ripple()),
-                primary ? rounded(p.primary(), 0, 18) : new GlassDrawable(p.glass(), -1, dp(1)), null));
+                primary ? rounded(p.primary(), 0, 18) : glass(), null));
         return pill;
     }
 
@@ -5825,11 +5825,17 @@ public final class MainActivity extends Activity {
         return chip;
     }
 
+    /** A glass pill for chips and secondary buttons, with an edge that shows in light mode too. */
+    private GlassDrawable glass() {
+        GlassDrawable glass = new GlassDrawable(p.glass(), -1, dp(1));
+        return p.dark() ? glass : glass.onLight(p.ink());
+    }
+
     private void styleChip(TextView chip, boolean selected) {
         chip.setSelected(selected);
         chip.setTextColor(selected ? p.onPrimary() : p.ink());
         chip.setBackground(new RippleDrawable(ColorStateList.valueOf(p.ripple()),
-                selected ? rounded(p.primary(), 0, 21) : new GlassDrawable(p.glass(), -1, dp(1)), null));
+                selected ? rounded(p.primary(), 0, 21) : glass(), null));
     }
 
     private TextView pillButton(String label, boolean primary, Runnable onClick) {
@@ -5844,7 +5850,7 @@ public final class MainActivity extends Activity {
         button.setEllipsize(TextUtils.TruncateAt.END);
         button.setTextColor(primary ? p.onPrimary() : p.ink());
         button.setBackground(new RippleDrawable(ColorStateList.valueOf(primary ? 0x33000000 : p.ripple()),
-                primary ? rounded(p.primary(), 0, 28) : new GlassDrawable(p.glass(), -1, dp(1)), null));
+                primary ? rounded(p.primary(), 0, 28) : glass(), null));
         pressable(button);
         if (onClick != null) button.setOnClickListener(view -> onClick.run());
         return button;
@@ -5858,7 +5864,7 @@ public final class MainActivity extends Activity {
         button.setScaleType(ImageView.ScaleType.FIT_CENTER);
         button.setPadding(dp(12), dp(12), dp(12), dp(12));
         button.setContentDescription(description);
-        button.setBackground(new RippleDrawable(ColorStateList.valueOf(p.ripple()), new GlassDrawable(p.glass(), -1, dp(1)), null));
+        button.setBackground(new RippleDrawable(ColorStateList.valueOf(p.ripple()), glass(), null));
         button.setOnClickListener(view -> onClick.run());
         pressable(button);
         button.setLayoutParams(new LinearLayout.LayoutParams(dp(48), dp(48)));
