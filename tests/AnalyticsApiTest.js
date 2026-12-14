@@ -7,8 +7,14 @@ const site = require("../site/api/analytics/site");
 const appActive = require("../site/api/analytics/app-active");
 const dashboard = require("../site/api/analytics-dashboard");
 const download = require("../site/api/download");
+const cron = require("../site/api/analytics-cron");
+const digest = require("../site/api/analytics-digest");
 
 const keys = new Map();
+let githubReleases = [
+  { tag_name: "v0.13.2", published_at: new Date().toISOString(), draft: false, assets: [{ name: "rill-0.13.2.apk", download_count: 30 }, { name: "rill-0.13.2.apk.sha256", download_count: 9 }] },
+  { tag_name: "v0.13.1", published_at: "2026-12-09T10:06:37Z", draft: false, assets: [{ name: "rill-0.13.1.apk", download_count: 8 }] }
+];
 const counters = new Map();
 const hashes = new Map();
 const expiries = new Map();
@@ -53,11 +59,17 @@ before(() => {
       const h = hashes.get(key); h.set(field, (h.get(field) || 0) + 1); expiries.set(key, Number(expiry));
       return { ok: true, json: async () => ({ result: h.get(field) }) };
     }
-    if (command === "EVAL" && args[0].includes("'INCR'")) {
-      const [, , key, expiry] = args;
-      counters.set(key, (counters.get(key) || 0) + 1); expiries.set(key, Number(expiry));
+    if (command === "EVAL" && args[0].includes("'INCRBY'")) {
+      const [, , key, expiry, by] = args;
+      counters.set(key, (Number(counters.get(key)) || 0) + Number(by)); expiries.set(key, Number(expiry));
       return { ok: true, json: async () => ({ result: counters.get(key) }) };
     }
+    if (command === "EVAL" && args[0].includes("'SET'")) {
+      const [, , key, value, expiry] = args;
+      counters.set(key, value); expiries.set(key, Number(expiry));
+      return { ok: true, json: async () => ({ result: 1 }) };
+    }
+    if (command === "SET") { counters.set(args[0], args[1]); return { ok: true, json: async () => ({ result: "OK" }) }; }
     if (command === "EVAL") {
       const numberOfKeys = Number(args[1]);
       const keyArgs = args.slice(2, 2 + numberOfKeys);
@@ -87,6 +99,7 @@ before(() => {
   const redisFetch = global.fetch;
   global.fetch = async (url, options) => {
     if (String(url).startsWith("https://redis.test/")) return redisFetch(url, options);
+    if (String(url).startsWith("https://api.github.com/")) return { ok: true, json: async () => githubReleases };
     return { ok: false, status: 302, headers: { get: name => name === "location" ? "https://github.com/KigoJomo/rill/releases/tag/v0.13.1" : null } };
   };
 });
@@ -338,4 +351,94 @@ test("redirect does not wait indefinitely for analytics storage", async () => {
     assert.equal(res.statusCode, 302);
     assert.equal(res.headers.location, "https://github.com/KigoJomo/rill/releases/download/v0.13.1/rill-0.13.1.apk");
   } finally { clearTimeout(keepAlive); global.fetch = normalFetch; }
+});
+
+// ---------- new data: phone type, country, button, app details ----------
+
+const day = offset => { const d = new Date(`${today}T00:00:00.000Z`); d.setUTCDate(d.getUTCDate() + offset); return d.toISOString().slice(0, 10); };
+const dash = async query => JSON.parse((await invoke(dashboard, { method: "GET", headers: auth(), query })).body);
+
+test("first visits record phone type and country; taps record the button", async () => {
+  const visit = { day: today, visitor: "a".repeat(32), eventId: "1".repeat(32), event: "visit", source: "direct", device: "ios" };
+  assert.equal((await invoke(site, { method: "POST", headers: { "x-vercel-ip-country": "ke" }, body: visit })).statusCode, 204);
+  assert.equal((await invoke(site, { method: "POST", headers: { "x-vercel-ip-country": "US" }, body: { ...visit, eventId: "2".repeat(32), device: "android" } })).statusCode, 204); // same visitor
+  assert.equal((await invoke(site, { method: "POST", headers: {}, body: { ...visit, visitor: "b".repeat(32), eventId: "3".repeat(32), device: "android" } })).statusCode, 204);
+  assert.equal((await invoke(site, { method: "POST", body: { ...visit, eventId: "4".repeat(32), device: "fridge" } })).statusCode, 400);
+  const tap = { day: today, visitor: "a".repeat(32), eventId: "5".repeat(32), event: "download_click", placement: "hero" };
+  await invoke(site, { method: "POST", body: tap });
+  await invoke(site, { method: "POST", body: tap }); // retry
+  await invoke(site, { method: "POST", body: { ...tap, eventId: "6".repeat(32), placement: "install" } });
+  assert.equal((await invoke(site, { method: "POST", body: { ...tap, eventId: "7".repeat(32), placement: "Hero!" } })).statusCode, 400);
+  const body = await dash({ days: "7" });
+  assert.deepEqual(body.devices, [{ name: "ios", visitors: 1 }, { name: "android", visitors: 1 }]);
+  assert.deepEqual(body.countries.map(c => c.name).sort(), ["KE", "unknown"]);
+  assert.deepEqual(body.placements.map(p => [p.name, p.taps]).sort(), [["hero", 1], ["install", 1]]);
+  assert.ok(body.health.lastSite > 0);
+});
+
+test("app details count once per install per day and reject malformed fields", async () => {
+  const event = { day: today, visitor: "c".repeat(32), version: "0.13.3", installAge: "day", texts: { read: 12, unrecognised: 1 } };
+  assert.equal((await invoke(appActive, { method: "POST", body: event })).statusCode, 204);
+  assert.equal((await invoke(appActive, { method: "POST", body: event })).statusCode, 204); // retry
+  assert.equal((await invoke(appActive, { method: "POST", body: { ...event, visitor: "d".repeat(32), installAge: "older", texts: { read: 3, unrecognised: 0 } } })).statusCode, 204);
+  assert.equal((await invoke(appActive, { method: "POST", body: { day: today, visitor: "e".repeat(32) } })).statusCode, 204); // pre-0.13.3 apps
+  for (const bad of [{ version: "v1" }, { installAge: "decade" }, { texts: { read: -1, unrecognised: 0 } }, { texts: { read: 10001, unrecognised: 0 } }, { texts: "lots" }]) {
+    assert.equal((await invoke(appActive, { method: "POST", body: { day: today, visitor: "f".repeat(32), ...bad } })).statusCode, 400, JSON.stringify(bad));
+  }
+  const body = await dash({ days: "1" });
+  assert.equal(body.days[0].appActiveInstalls, 3);
+  assert.equal(body.days[0].newInstalls, 1);
+  assert.deepEqual(body.app.versions.list, [{ name: "0.13.3", installs: 2 }]);
+  assert.deepEqual(body.app.ages, { day: 1, older: 1 });
+  assert.equal(body.app.textsRead, 15);
+  assert.equal(body.app.textsUnrecognised, 1);
+  assert.ok(body.health.lastApp > 0);
+});
+
+test("custom ranges are validated and comparisons are honest about tracking start", async () => {
+  const ok = await dash({ from: day(-2), to: today });
+  assert.equal(ok.days.length, 3);
+  assert.equal(ok.trackingStart, "2026-12-14");
+  assert.equal(ok.previous.days, 3);
+  assert.equal(ok.previous.comparable, day(-5) >= "2026-12-14");
+  const status = async query => (await invoke(dashboard, { method: "GET", headers: auth(), query })).statusCode;
+  assert.equal(await status({ from: today, to: day(-1) }), 400);
+  assert.equal(await status({ from: today, to: day(1) }), 400);
+  assert.equal(await status({ from: day(-500), to: today }), 400);
+  assert.equal(await status({ from: "2026-02-30", to: today }), 400);
+});
+
+test("GitHub snapshots turn into APK downloads per day, and releases are marked", async () => {
+  process.env.CRON_SECRET = "cron-test-secret";
+  assert.equal((await invoke(cron, { method: "GET", headers: {} })).statusCode, 401);
+  delete process.env.CRON_SECRET;
+  counters.set(`rill:analytics:v1:{${day(-1)}}:github-apk-total`, "20");
+  const body = await dash({ days: "7" });
+  const row = body.days.find(r => r.day === today);
+  assert.equal(row.apkDownloads, 18); // 30 + 8 now, 20 yesterday
+  assert.equal(body.days.find(r => r.day === day(-3)).apkDownloads, null);
+  assert.equal(body.github.latest.tag, "v0.13.2");
+  assert.equal(body.github.latest.apk, 30);
+  assert.ok(body.github.inRange.some(r => r.tag === "v0.13.2"));
+  assert.ok(body.github.inRange.every(r => r.day >= body.from && r.day <= body.to));
+  assert.equal((await dash({ from: today, to: today })).github.inRange.map(r => r.tag).join(), "v0.13.2");
+  assert.equal((await invoke(cron, { method: "GET", headers: {} })).statusCode, 204);
+  assert.equal(counters.get(`rill:analytics:v1:{${today}}:github-apk-total`), "38");
+});
+
+test("the digest needs its machine key and flags spikes", async () => {
+  delete process.env.RILL_DIGEST_KEY;
+  assert.equal((await invoke(digest, { method: "GET", headers: { authorization: "Bearer anything" } })).statusCode, 401);
+  process.env.RILL_DIGEST_KEY = "k".repeat(32);
+  assert.equal((await invoke(digest, { method: "GET", headers: { authorization: "Bearer " + "x".repeat(32) } })).statusCode, 401);
+  for (let i = 0; i < 25; i++) {
+    const id = i.toString(16).padStart(32, "0");
+    await invoke(site, { method: "POST", body: { day: today, visitor: id, eventId: id, event: "visit", source: "whatsapp" } });
+  }
+  const res = await invoke(digest, { method: "GET", headers: { authorization: "Bearer " + "k".repeat(32) } });
+  assert.equal(res.statusCode, 200);
+  const body = JSON.parse(res.body);
+  assert.equal(body.today.visitors, 25);
+  assert.deepEqual(body.spike, { visitorsToday: 25, weeklyAverage: 0 });
+  assert.equal(body.apkDownloadsAllTime, 38);
 });

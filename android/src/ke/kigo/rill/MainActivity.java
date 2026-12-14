@@ -3788,14 +3788,15 @@ public final class MainActivity extends Activity {
             gap(sheet.body, 8);
             Toggle analytics = new Toggle(this, AppAnalytics.enabled(this), p.accent(), p.track());
             LinearLayout analyticsRow = settingsRow(group, 0, 0, "Optional app analytics",
-                    AppAnalytics.enabled(this) ? "On · one anonymous daily activity count" : "Off · share nothing",
+                    AppAnalytics.enabled(this) ? "On · one anonymous daily count" : "Off · share nothing",
                     analytics, null);
             clickable(analyticsRow, () -> {
                 boolean next = !AppAnalytics.enabled(this);
                 if (next) {
                     confirmSheet("Share anonymous usage?",
-                            "If you agree, Rill sends one Nairobi date and random daily code when you open the app, at most once per day. It measures daily active installs. "
-                                    + "It does not include your ledger, messages, account, or a lasting device ID. If offline, the code stays on your phone and retries on a later app open. "
+                            "If you agree, Rill sends one report when you open the app, at most once per day: the Nairobi date, a random daily code, the app version, "
+                                    + "roughly how long ago you installed Rill, and how many payment texts it read and couldn’t understand that day. "
+                                    + "It does not include your ledger, message text, amounts, names, account, or a lasting device ID. If offline, the code stays on your phone and retries on a later app open. "
                                     + "You can turn this off here at any time; that clears unsent codes and stops future reporting. Previously received daily counts are retained and cannot be linked back to you.", "Allow", false, () -> {
                                 AppAnalytics.setEnabled(this, true);
                                 analytics.setChecked(true);
@@ -3811,7 +3812,7 @@ public final class MainActivity extends Activity {
         gap(sheet.body, 14);
         text(sheet.body, "Your ledger is stored only on this phone. Rill keeps each message’s amount, payee, date and fee, not its text. "
                 + "It checks GitHub for updates. "
-                + (AppAnalytics.available(this) ? "Optional app analytics sends one Nairobi date and random daily code after you opt in and open Rill. "
+                + (AppAnalytics.available(this) ? "Optional app analytics, after you opt in, sends one daily report when you open Rill: the date, a random daily code, the app version, a rough install age and counts of texts read, never their content. "
                     + "Offline codes stay on this phone for retry; turning analytics off clears them. Received daily counts are retained anonymously."
                     : "Optional app analytics is disabled in this build."), 14, p.muted(), false);
         sheet.dialog.setOnDismissListener(d -> render(true));
@@ -5243,7 +5244,11 @@ public final class MainActivity extends Activity {
             }
             Ledger books = Ledger.open(app);
             int added = books.addRequested(result.facts()).size();
-            for (SmsImport.Unread message : result.unread()) books.noteUnread(message.source(), message.body(), message.time());
+            int unrecognised = 0;
+            for (SmsImport.Unread message : result.unread()) {
+                if (books.noteUnread(message.source(), message.body(), message.time())) unrecognised++;
+            }
+            AppAnalytics.countTexts(app, added, unrecognised);
             books.markInvestments(Accounts.members(app));
             int categorized = books.autoCategorize();
             PlanAlerts.refresh(app);

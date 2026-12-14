@@ -931,15 +931,21 @@ final class Ledger extends SQLiteOpenHelper {
     /**
      * Notes a message Rill didn't recognise, so a new kind of alert is visible rather than silently
      * missed. Numbers are masked: what's kept is the shape of the message, not its amounts or codes.
-     * The same message seen again by a later sweep isn't counted twice.
+     * The same message seen again by a later sweep isn't counted twice. Returns whether it was new.
      */
-    void noteUnread(String source, String body, long time) {
+    boolean noteUnread(String source, String body, long time) {
         String template = body.replaceAll("[\\s\\p{Z}]+", " ").trim().replaceAll("\\d", "#");
         if (template.length() > 600) template = template.substring(0, 600);
         SQLiteDatabase db = getWritableDatabase();
         db.execSQL("INSERT OR IGNORE INTO unread (source, template, count, last) VALUES (?, ?, 0, 0)", new Object[]{source, template});
-        db.execSQL("UPDATE unread SET count = count + 1, last = ? WHERE source = ? AND template = ? AND last < ?",
-                new Object[]{time, source, template, time});
+        try (android.database.sqlite.SQLiteStatement update = db.compileStatement(
+                "UPDATE unread SET count = count + 1, last = ? WHERE source = ? AND template = ? AND last < ?")) {
+            update.bindLong(1, time);
+            update.bindString(2, source);
+            update.bindString(3, template);
+            update.bindLong(4, time);
+            return update.executeUpdateDelete() > 0;
+        }
     }
 
     List<Unread> unread() {
