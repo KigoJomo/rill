@@ -56,6 +56,15 @@ jobs:
           distribution: temurin
           java-version: '21'
 
+      - uses: actions/setup-node@v4
+        if: steps.version.outputs.new == 'true'
+        with:
+          node-version: 22
+
+      - name: Website analytics API tests
+        if: steps.version.outputs.new == 'true'
+        run: node --test tests/AnalyticsApiTest.js
+
       - name: Core tests
         if: steps.version.outputs.new == 'true'
         run: ./test-core

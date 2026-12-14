@@ -308,6 +308,7 @@ public final class MainActivity extends Activity {
     }
 
     @Override protected void onStop() {
+        AppAnalytics.onBackground();
         unregisterReceiver(changes);
         // A notice belongs to the screen it was about; it doesn't wait for the next visit.
         if (noticeNext != null) noticeTimer.removeCallbacks(noticeNext);
@@ -320,6 +321,7 @@ public final class MainActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         resumed = true;
+        AppAnalytics.onForeground(this);
         RillWidget.refresh(this);
         QuickEntryWidget.refresh(this);
         PlanAlerts.refresh(this);
@@ -3782,9 +3784,36 @@ public final class MainActivity extends Activity {
             applySecure(getWindow());
             applySecure(sheet.dialog.getWindow());
         }, 0);
+        if (AppAnalytics.available(this)) {
+            gap(sheet.body, 8);
+            Toggle analytics = new Toggle(this, AppAnalytics.enabled(this), p.accent(), p.track());
+            LinearLayout analyticsRow = settingsRow(group, 0, 0, "Optional app analytics",
+                    AppAnalytics.enabled(this) ? "On · one anonymous daily activity count" : "Off · share nothing",
+                    analytics, null);
+            clickable(analyticsRow, () -> {
+                boolean next = !AppAnalytics.enabled(this);
+                if (next) {
+                    confirmSheet("Share anonymous usage?",
+                            "If you agree, Rill sends one Nairobi date and random daily code when you open the app, at most once per day. It measures daily active installs. "
+                                    + "It does not include your ledger, messages, account, or a lasting device ID. If offline, the code stays on your phone and retries on a later app open. "
+                                    + "You can turn this off here at any time; that clears unsent codes and stops future reporting. Previously received daily counts are retained and cannot be linked back to you.", "Allow", false, () -> {
+                                AppAnalytics.setEnabled(this, true);
+                                analytics.setChecked(true);
+                                render(true);
+                            }, "Keep off", null);
+                } else {
+                    AppAnalytics.setEnabled(this, false);
+                    analytics.setChecked(false);
+                    render(true);
+                }
+            }, 0);
+        }
         gap(sheet.body, 14);
         text(sheet.body, "Your ledger is stored only on this phone. Rill keeps each message’s amount, payee, date and fee, not its text. "
-                + "It goes online only to check GitHub for updates.", 14, p.muted(), false);
+                + "It checks GitHub for updates. "
+                + (AppAnalytics.available(this) ? "Optional app analytics sends one Nairobi date and random daily code after you opt in and open Rill. "
+                    + "Offline codes stay on this phone for retry; turning analytics off clears them. Received daily counts are retained anonymously."
+                    : "Optional app analytics is disabled in this build."), 14, p.muted(), false);
         sheet.dialog.setOnDismissListener(d -> render(true));
         sheet.show();
     }

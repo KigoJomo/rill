@@ -1,6 +1,9 @@
 {
   "cleanUrls": true,
-  "rewrites": [{ "source": "/download", "destination": "/api/download" }],
+  "rewrites": [
+    { "source": "/download", "destination": "/api/download" },
+    { "source": "/dashboard", "destination": "/dashboard.html" }
+  ],
   "headers": [
     { "source": "/(fonts|shots)/(.*)", "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }] },
     { "source": "/(.*)", "headers": [

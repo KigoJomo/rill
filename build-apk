@@ -38,10 +38,16 @@ cleanup() {
 }
 trap cleanup EXIT
 mkdir -p "$work/classes" "$work/dex" "$work/generated"
+mkdir -p "$work/release-res/values"
+analytics_enabled=false
+if [[ "${RILL_RELEASE:-}" == 1 ]]; then analytics_enabled=true; fi
+printf '<resources><bool name="analytics_collection_enabled">%s</bool></resources>\n' \
+    "$analytics_enabled" > "$work/release-res/values/analytics.xml"
 
 "$tools/aapt2" compile --dir android/res -o "$work/resources.zip"
+"$tools/aapt2" compile --dir "$work/release-res" -o "$work/analytics.zip"
 "$tools/aapt2" link -I "$platform" --manifest "$manifest" --java "$work/generated" \
-    -o "$work/base.apk" "$work/resources.zip"
+    -o "$work/base.apk" "$work/resources.zip" "$work/analytics.zip"
 java_sources=(android/src/**/*.java "$work"/generated/**/*.java)
 javac --release 17 -cp "$platform" -d "$work/classes" "${java_sources[@]}"
 # Compile again against the oldest supported Android, so an API it lacks fails the build

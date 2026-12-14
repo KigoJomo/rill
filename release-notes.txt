@@ -1,2 +1,5 @@
-Clearer buttons in light mode.
-- Category chips and buttons now have a visible edge on white sheets and cards.
+Optional anonymous daily activity counts, with consent and an off switch.
+- Rill sends one random daily code only after you opt in and open the app.
+- Your ledger and messages are never included in analytics.
+- Analytics waits for a connection and safely retries when you open Rill again.
+- Version 0.13.2.
