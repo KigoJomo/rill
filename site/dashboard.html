@@ -68,6 +68,16 @@ button { font: inherit; color: inherit; }
 .bar { height: 6px; border-radius: 6px; background: var(--surface-2); margin-top: 14px; overflow: hidden; }
 .bar i { display: block; height: 100%; width: 0; border-radius: inherit; background: var(--ocean); transition: width .8s var(--ease); }
 
+.duo { display: grid; grid-template-columns: 1.4fr 1fr; gap: 14px; margin-top: 14px; }
+.list { list-style: none; margin: 16px 0 0; padding: 0; display: grid; gap: 12px; }
+.list li { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; align-items: baseline; font-size: 15px; }
+.list li span:last-child { color: var(--soft); font-weight: 600; }
+.list li .bar { grid-column: 1 / -1; margin: 0; height: 4px; }
+.list .empty { color: var(--muted); font-size: 14px; }
+.rel { display: flex; justify-content: space-between; font-size: 14px; color: var(--muted); padding: 7px 0; border-bottom: 1px solid var(--line); }
+.rel:last-child { border-bottom: 0; }
+.rel b { color: var(--soft); font-weight: 600; }
+
 /* table */
 .daily { margin-top: 14px; padding: 8px 8px 4px; }
 .daily summary { list-style: none; display: flex; align-items: center; justify-content: space-between; padding: 14px 16px; cursor: pointer; font-weight: 600; }
@@ -113,7 +123,7 @@ td.z { color: var(--faint); }
   .hero { border-radius: 26px; padding: 24px 20px 14px; }
   .legend { display: none; }
   .chart { height: 180px; }
-  .cards { grid-template-columns: 1fr; }
+  .cards, .duo { grid-template-columns: 1fr; }
   .card .v { font-size: 38px; }
   .hide-sm { display: none; }
 }
@@ -176,15 +186,28 @@ td.z { color: var(--faint); }
       </div>
     </section>
 
+    <section class="duo">
+      <div class="card">
+        <div class="k">Where visitors come from</div>
+        <ul class="list" id="sources"></ul>
+      </div>
+      <div class="card" id="github-card">
+        <div class="k">APK downloads on GitHub</div>
+        <div class="v" id="gh-total">0</div>
+        <div class="s">All time, including in-app updates</div>
+        <div id="gh-releases" style="margin-top:12px"></div>
+      </div>
+    </section>
+
     <details class="card daily" id="daily">
       <summary>Day by day <span>Latest first <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span></summary>
       <div class="scroll"><table>
-        <thead><tr><th>Day</th><th>Visitors</th><th class="hide-sm">Page views</th><th>Downloads</th><th class="hide-sm">Reached GitHub</th><th>Active installs</th></tr></thead>
+        <thead><tr><th>Day</th><th>Visitors</th><th class="hide-sm">Page views</th><th>Downloads</th><th class="hide-sm">Shared links</th><th>Active installs</th></tr></thead>
         <tbody id="rows"></tbody>
       </table></div>
     </details>
 
-    <p class="note">Days run on Nairobi time. Visitors and downloads are counted once per person per day, so a period's total adds up daily people rather than unique people. A download is a tap on a download button; “Reached GitHub” counts taps whose redirect to the APK went through. Active installs are opted-in phones that opened Rill that day; the big number is the daily average. No IDs last longer than a day.</p>
+    <p class="note">Days run on Nairobi time. Visitors and downloads are counted once per person per day, so a period's total adds up daily people rather than unique people. Downloads are people who tapped the site’s download button plus opens of a shared <code>/download</code> link (QR codes, WhatsApp, bookmarks); shared-link opens can’t be told apart per person, so each one counts. Active installs are opted-in phones that opened Rill that day; the big number is the daily average. No IDs last longer than a day.</p>
   </main>
 </div>
 
@@ -197,6 +220,12 @@ const nf = new Intl.NumberFormat("en-KE");
 const dayFmt = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
 const shortFmt = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 const asDate = d => new Date(d + "T00:00:00Z");
+const SOURCE_NAMES = {
+  direct: "Direct or typed", whatsapp: "WhatsApp", "com.whatsapp": "WhatsApp", "com.whatsapp.w4b": "WhatsApp Business",
+  "com.google.android.gm": "Gmail", "com.google.android.googlequicksearchbox": "Google app", "org.telegram.messenger": "Telegram",
+  "t.co": "X", "x.com": "X", "facebook.com": "Facebook", "instagram.com": "Instagram", "linkedin.com": "LinkedIn",
+  "google.com": "Google", "bing.com": "Bing", "github.com": "GitHub", "kigo.ke": "kigo.ke"
+};
 let range = Number(localStorage.getItem("rill-dash-range")) || 30;
 let data = null;
 
@@ -232,9 +261,8 @@ async function load() {
     const r = DEMO ? demoResponse() : await fetch("/api/analytics-dashboard?days=" + range, { headers: { Authorization: "Bearer " + await token() }, cache: "no-store" });
     const body = await r.json().catch(() => ({}));
     if (r.status === 401) return gate("Signed out", "Your session ended. Sign in again to continue.", { actions: [button("Sign in", "primary", () => window.Clerk.redirectToSignIn())] });
-    if (r.status === 403) return gate("Not on the list", "This account can sign in but can’t see Rill’s numbers. To let it in, add this ID to RILL_DASHBOARD_USERS in Vercel and redeploy.", {
-      id: body.userId,
-      actions: [button("Copy ID", "primary", e => navigator.clipboard.writeText(body.userId).then(() => e.target.textContent = "Copied")), button("Use another account", "ghost", () => window.Clerk.signOut())]
+    if (r.status === 403) return gate("Admins only", "This account isn’t the kigo.ke admin, so it can’t see Rill’s numbers.", {
+      actions: [button("Use another account", "primary", () => window.Clerk.signOut())]
     });
     showBoard();
     if (!r.ok) return banner(body.error === "storage_not_configured"
@@ -261,26 +289,46 @@ function delta(el, now, before, hasPrev) {
 function render() {
   const rows = data.days, prev = data.previous, n = rows.length || 1;
   const hasPrev = prev.days > 0;
-  const visitors = sum(rows, "uniqueVisitors"), downloads = sum(rows, "uniqueDownloaders");
-  const reached = sum(rows, "downloadRedirects"), activeAvg = sum(rows, "appActiveInstalls") / n;
+  const visitors = sum(rows, "uniqueVisitors"), fromSite = sum(rows, "uniqueDownloaders"), shared = sum(rows, "directDownloads");
+  const downloads = fromSite + shared, activeAvg = sum(rows, "appActiveInstalls") / n;
   const today = rows[rows.length - 1] || {};
   $("#visitors").textContent = nf.format(visitors);
   delta($("#visitors-delta"), visitors, prev.uniqueVisitors, hasPrev);
   $("#vs").textContent = hasPrev ? "vs the " + prev.days + " days before" : "";
   $("#downloads").textContent = nf.format(downloads);
-  delta($("#dl-delta"), downloads, prev.uniqueDownloaders, hasPrev);
-  $("#downloads-sub").innerHTML = "<b>" + nf.format(reached) + "</b> reached GitHub · <b>" + nf.format(today.uniqueDownloaders || 0) + "</b> today";
-  const conv = visitors ? downloads / visitors * 100 : 0;
+  delta($("#dl-delta"), downloads, prev.uniqueDownloaders + prev.directDownloads, hasPrev);
+  $("#downloads-sub").innerHTML = "<b>" + nf.format(fromSite) + "</b> from the site · <b>" + nf.format(shared) + "</b> from shared links";
+  const conv = visitors ? fromSite / visitors * 100 : 0;
   $("#conversion").innerHTML = (conv >= 10 || conv === 0 ? Math.round(conv) : conv.toFixed(1)) + "<span>%</span>";
   requestAnimationFrame(() => $("#conversion-bar").style.width = Math.min(conv, 100) + "%");
   $("#active").innerHTML = nf.format(Math.round(activeAvg)) + "<span>/day</span>";
   delta($("#act-delta"), activeAvg, prev.appActiveInstalls / Math.max(prev.days, 1), hasPrev);
   $("#active-sub").innerHTML = "<b>" + nf.format(today.appActiveInstalls || 0) + "</b> opened Rill today";
 
+  const top = data.sources || [], most = top.length ? top[0].visitors : 1;
+  $("#sources").replaceChildren(...(top.length ? top.slice(0, 6).map(src => {
+    const li = document.createElement("li"), name = document.createElement("span"), n = document.createElement("span"), bar = document.createElement("div"), fill = document.createElement("i");
+    name.textContent = SOURCE_NAMES[src.name] || src.name; n.textContent = nf.format(src.visitors);
+    bar.className = "bar"; bar.append(fill); li.append(name, n, bar);
+    requestAnimationFrame(() => fill.style.width = (src.visitors / most * 100) + "%");
+    return li;
+  }) : [Object.assign(document.createElement("li"), { className: "empty", textContent: "No visits with a source in this period yet." })]));
+  const gh = data.github;
+  $("#github-card").hidden = !gh;
+  if (gh) {
+    $("#gh-total").textContent = nf.format(gh.total);
+    $("#gh-releases").replaceChildren(...gh.releases.slice(0, 4).map(rel => {
+      const d = document.createElement("div"); d.className = "rel";
+      const t = document.createElement("span"); t.textContent = rel.tag + " · " + shortFmt.format(new Date(rel.published));
+      const b = document.createElement("b"); b.textContent = nf.format(rel.apk);
+      d.append(t, b); return d;
+    }));
+  }
+
   const cell = (v, cls = "") => { const td = document.createElement("td"); td.textContent = typeof v === "number" ? nf.format(v) : v; if (v === 0) td.className = "z"; if (cls) td.classList.add(cls); return td; };
   $("#rows").replaceChildren(...rows.slice().reverse().map(r => {
     const tr = document.createElement("tr");
-    tr.append(cell(r.day === data.today ? "Today" : dayFmt.format(asDate(r.day))), cell(r.uniqueVisitors), cell(r.visits, "hide-sm"), cell(r.uniqueDownloaders), cell(r.downloadRedirects, "hide-sm"), cell(r.appActiveInstalls));
+    tr.append(cell(r.day === data.today ? "Today" : dayFmt.format(asDate(r.day))), cell(r.uniqueVisitors), cell(r.visits, "hide-sm"), cell(r.uniqueDownloaders + r.directDownloads), cell(r.directDownloads, "hide-sm"), cell(r.appActiveInstalls));
     return tr;
   }));
   drawChart();
@@ -306,10 +354,10 @@ function drawChart() {
   const rows = data.days, svg = $("#plot"), box = $("#chart");
   const W = box.clientWidth, H = box.clientHeight, pad = 8, top = 12;
   svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
-  const max = Math.max(4, ...rows.map(r => r.uniqueVisitors), ...rows.map(r => r.uniqueDownloaders)) * 1.12;
+  const max = Math.max(4, ...rows.map(r => r.uniqueVisitors), ...rows.map(r => r.uniqueDownloaders + r.directDownloads)) * 1.12;
   const x = i => pad + (rows.length < 2 ? (W - 2 * pad) / 2 : i * (W - 2 * pad) / (rows.length - 1));
   const y = v => top + (H - top) * (1 - v / max);
-  const vp = rows.map((r, i) => [x(i), y(r.uniqueVisitors)]), dp = rows.map((r, i) => [x(i), y(r.uniqueDownloaders)]);
+  const vp = rows.map((r, i) => [x(i), y(r.uniqueVisitors)]), dp = rows.map((r, i) => [x(i), y(r.uniqueDownloaders + r.directDownloads)]);
   const line = smooth(vp);
   const grid = [0.25, 0.5, 0.75].map(f => `<line x1="${pad}" x2="${W - pad}" y1="${top + (H - top) * f}" y2="${top + (H - top) * f}" stroke="rgba(255,255,255,.1)" stroke-dasharray="2 6"/>`).join("");
   svg.innerHTML = `<defs><linearGradient id="fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".38"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>${grid}
@@ -317,7 +365,7 @@ function drawChart() {
     <path d="${line}" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/>
     <path d="${smooth(dp)}" fill="none" stroke="rgba(255,255,255,.75)" stroke-width="2" stroke-dasharray="4 5" stroke-linecap="round"/>
     <g id="hover" opacity="0"><line id="hl" y1="${top}" y2="${H}" stroke="rgba(255,255,255,.5)"/><circle id="hv" r="5" fill="#fff" stroke="#1a4cb4" stroke-width="2.5"/><circle id="hd" r="4" fill="#1a4cb4" stroke="#fff" stroke-width="2"/></g>`;
-  $("#empty").hidden = rows.some(r => r.uniqueVisitors || r.uniqueDownloaders);
+  $("#empty").hidden = rows.some(r => r.uniqueVisitors || r.uniqueDownloaders || r.directDownloads);
   const ticks = rows.length <= 7 ? rows.map((_, i) => i) : [0, Math.round((rows.length - 1) / 3), Math.round((rows.length - 1) * 2 / 3), rows.length - 1];
   $("#xaxis").replaceChildren(...ticks.map(i => { const s = document.createElement("span"); s.textContent = rows[i].day === data.today ? "Today" : shortFmt.format(asDate(rows[i].day)); return s; }));
 
@@ -330,7 +378,7 @@ function drawChart() {
     svg.querySelector("#hl").setAttribute("x1", x(i)); svg.querySelector("#hl").setAttribute("x2", x(i));
     svg.querySelector("#hv").setAttribute("cx", x(i)); svg.querySelector("#hv").setAttribute("cy", vp[i][1]);
     svg.querySelector("#hd").setAttribute("cx", x(i)); svg.querySelector("#hd").setAttribute("cy", dp[i][1]);
-    tip.innerHTML = `<b>${r.day === data.today ? "Today" : dayFmt.format(asDate(r.day))}</b>${nf.format(r.uniqueVisitors)} visitors · ${nf.format(r.uniqueDownloaders)} downloads`;
+    tip.innerHTML = `<b>${r.day === data.today ? "Today" : dayFmt.format(asDate(r.day))}</b>${nf.format(r.uniqueVisitors)} visitors · ${nf.format(r.uniqueDownloaders + r.directDownloads)} downloads`;
     tip.style.left = Math.min(Math.max(x(i), tip.offsetWidth / 2), W - tip.offsetWidth / 2) + "px";
     tip.style.opacity = 1;
   };
@@ -356,11 +404,13 @@ function demoResponse() {
     const d = new Date(today + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() - (from + n - 1 - k));
     const t = from + n - 1 - k, v = Math.round(38 + 22 * Math.sin(t / 4) + 30 * Math.exp(-t / 12) + (t * 7 % 11));
     const dl = Math.round(v * (0.16 + (t % 5) / 60));
-    return { day: d.toISOString().slice(0, 10), visits: Math.round(v * 1.4), uniqueVisitors: v, downloadClicks: dl + 2, uniqueDownloaders: dl, downloadRedirects: Math.max(0, dl - 1), appActiveInstalls: 120 + Math.round(30 * Math.exp(-t / 20)) + (t % 4) };
+    return { day: d.toISOString().slice(0, 10), visits: Math.round(v * 1.4), uniqueVisitors: v, downloadClicks: dl + 2, uniqueDownloaders: dl, downloadRedirects: Math.max(0, dl - 1), directDownloads: Math.round(dl / 3), appActiveInstalls: 120 + Math.round(30 * Math.exp(-t / 20)) + (t % 4) };
   });
   const days = mk(0, range), prevRows = mk(range, range);
   const previous = { days: range }; for (const k of Object.keys(days[0]).filter(k => k !== "day")) previous[k] = prevRows.reduce((s, r) => s + r[k], 0);
-  return { status: 200, ok: true, json: async () => ({ timezone: "Africa/Nairobi", today, range, days, previous }) };
+  const sources = [["direct", .46], ["whatsapp", .21], ["google.com", .14], ["x.com", .08], ["github.com", .06], ["kigo.ke", .05]].map(([name, f]) => ({ name, visitors: Math.round(previous.uniqueVisitors * f) }));
+  const github = { total: 412, releases: [["v0.13.2", 3], ["v0.13.1", 61], ["v0.13.0", 22], ["v0.12.0", 47]].map(([tag, apk], i) => ({ tag, apk, published: new Date(Date.now() - i * 4 * 864e5).toISOString() })) };
+  return { status: 200, ok: true, json: async () => ({ timezone: "Africa/Nairobi", today, range, days, previous, sources, github }) };
 }
 
 /* ---------- Clerk ---------- */

@@ -9,6 +9,8 @@ const dashboard = require("../site/api/analytics-dashboard");
 const download = require("../site/api/download");
 
 const keys = new Map();
+const counters = new Map();
+const hashes = new Map();
 const expiries = new Map();
 const originalFetch = global.fetch;
 const today = new Intl.DateTimeFormat("en-CA", {
@@ -19,7 +21,7 @@ const signer = crypto.generateKeyPairSync("rsa", { modulusLength: 2048 });
 function sessionToken(claims = {}, key = signer.privateKey) {
   const now = Math.floor(Date.now() / 1000);
   const enc = v => Buffer.from(JSON.stringify(v)).toString("base64url");
-  const body = `${enc({ alg: "RS256", typ: "JWT", kid: "test" })}.${enc({ sub: "user_owner", azp: "https://rill.kigo.ke", iat: now, nbf: now, exp: now + 60, ...claims })}`;
+  const body = `${enc({ alg: "RS256", typ: "JWT", kid: "test" })}.${enc({ sub: "user_owner", azp: "https://rill.kigo.ke", metadata: { role: "dis_guy" }, iat: now, nbf: now, exp: now + 60, ...claims })}`;
   return `${body}.${crypto.sign("RSA-SHA256", Buffer.from(body), key).toString("base64url")}`;
 }
 const auth = claims => ({ authorization: `Bearer ${sessionToken(claims)}` });
@@ -42,10 +44,20 @@ before(() => {
   process.env.KV_REST_API_URL = "https://redis.test";
   process.env.KV_REST_API_TOKEN = "test-only";
   process.env.CLERK_JWT_KEY = signer.publicKey.export({ type: "spki", format: "pem" });
-  process.env.RILL_DASHBOARD_USERS = "user_owner";
   global.fetch = async (url, options = {}) => {
     const parts = new URL(url).pathname.split("/").slice(1).map(decodeURIComponent);
     const [command, ...args] = parts;
+    if (command === "EVAL" && args[0].includes("HINCRBY")) {
+      const [, , key, field, expiry] = args;
+      if (!hashes.has(key)) hashes.set(key, new Map());
+      const h = hashes.get(key); h.set(field, (h.get(field) || 0) + 1); expiries.set(key, Number(expiry));
+      return { ok: true, json: async () => ({ result: h.get(field) }) };
+    }
+    if (command === "EVAL" && args[0].includes("'INCR'")) {
+      const [, , key, expiry] = args;
+      counters.set(key, (counters.get(key) || 0) + 1); expiries.set(key, Number(expiry));
+      return { ok: true, json: async () => ({ result: counters.get(key) }) };
+    }
     if (command === "EVAL") {
       const numberOfKeys = Number(args[1]);
       const keyArgs = args.slice(2, 2 + numberOfKeys);
@@ -62,8 +74,10 @@ before(() => {
     }
     if (command === "pipeline") {
       const result = JSON.parse(options.body).map(([cmd, key]) => {
-        assert.equal(cmd, "SCARD");
-        return { result: (keys.get(key) || new Set()).size };
+        if (cmd === "SCARD") return { result: (keys.get(key) || new Set()).size };
+        if (cmd === "GET") return { result: counters.has(key) ? String(counters.get(key)) : null };
+        if (cmd === "HGETALL") return { result: [...(hashes.get(key) || new Map())].flatMap(([f, n]) => [f, String(n)]) };
+        throw new Error(`Unexpected pipeline command: ${cmd}`);
       });
       return { ok: true, json: async () => result };
     }
@@ -78,7 +92,7 @@ before(() => {
 });
 
 after(() => { global.fetch = originalFetch; });
-beforeEach(() => { keys.clear(); expiries.clear(); });
+beforeEach(() => { keys.clear(); expiries.clear(); counters.clear(); hashes.clear(); });
 
 test("app foreground event retries deduplicate to one daily active install", async () => {
   const req = { method: "POST", body: { day: today, visitor: "a".repeat(32) } };
@@ -101,10 +115,31 @@ test("dashboard requires a valid Clerk session", async () => {
   assert.equal((await invoke(dashboard, { method: "GET", headers: { authorization: `Bearer ${sessionToken({}, stranger)}` }, query: days })).statusCode, 401);
 });
 
-test("signed-in users outside the allowlist are refused with their ID", async () => {
-  const res = await invoke(dashboard, { method: "GET", headers: auth({ sub: "user_someone" }), query: { days: "7" } });
-  assert.equal(res.statusCode, 403);
-  assert.equal(JSON.parse(res.body).userId, "user_someone");
+test("signed-in users without kigo.ke's admin role are refused", async () => {
+  assert.equal((await invoke(dashboard, { method: "GET", headers: auth({ sub: "user_someone", metadata: {} }), query: { days: "7" } })).statusCode, 403);
+  assert.equal((await invoke(dashboard, { method: "GET", headers: auth({ metadata: { role: "other_hooman" } }), query: { days: "7" } })).statusCode, 403);
+  assert.equal((await invoke(dashboard, { method: "GET", headers: auth({ metadata: undefined, public_metadata: { role: "dis_guy" } }), query: { days: "7" } })).statusCode, 200);
+});
+
+test("traffic sources are tallied once per visitor per day", async () => {
+  const visit = { day: today, visitor: "a".repeat(32), eventId: "1".repeat(32), event: "visit", source: "whatsapp" };
+  await invoke(site, { method: "POST", body: visit });
+  await invoke(site, { method: "POST", body: { ...visit, eventId: "2".repeat(32), source: "google.com" } }); // same visitor, later page
+  await invoke(site, { method: "POST", body: { ...visit, visitor: "b".repeat(32), eventId: "3".repeat(32), source: undefined } });
+  assert.equal((await invoke(site, { method: "POST", body: { ...visit, eventId: "4".repeat(32), source: "<script>" } })).statusCode, 400);
+  const body = JSON.parse((await invoke(dashboard, { method: "GET", headers: auth(), query: { days: "7" } })).body);
+  assert.deepEqual(body.sources, [{ name: "whatsapp", visitors: 1 }, { name: "direct", visitors: 1 }]);
+});
+
+test("shared /download links and the second domain are counted", async () => {
+  assert.equal((await invoke(download, browserDownloadRequest({}, "/download"))).statusCode, 302);
+  assert.equal((await invoke(download, browserDownloadRequest({}, "/download"))).statusCode, 302);
+  assert.equal((await invoke(download, browserDownloadRequest({ host: "rill.aqutte.co.ke" }))).statusCode, 302);
+  assert.equal((await invoke(download, browserDownloadRequest({ host: "evil.example" }, "/download"))).statusCode, 302);
+  assert.equal((await invoke(download, browserDownloadRequest({ "user-agent": "curl/8" }, "/download"))).statusCode, 302);
+  const row = JSON.parse((await invoke(dashboard, { method: "GET", headers: auth(), query: { days: "1" } })).body).days[0];
+  assert.equal(row.directDownloads, 2);
+  assert.equal(row.downloadRedirects, 1);
 });
 
 test("dashboard returns the period and the one before it", async () => {
@@ -218,6 +253,52 @@ test("trusted modified and middle-click download activations are counted once ea
   assert.notEqual(clicks[0].eventId, clicks[1].eventId);
   const redirects = new URL(link.href).searchParams.get("rill_redirect");
   assert.match(redirects, /^[a-f0-9]{32}$/);
+});
+
+function runSiteScript({ hostname = "rill.kigo.ke", search = "", referrer = "", visibilityState = "visible" } = {}) {
+  const handlers = new Map(); const sent = []; let random = 0;
+  const document = {
+    visibilityState, referrer,
+    addEventListener(name, handler) { handlers.set(name, handler); },
+    removeEventListener(name) { handlers.delete(name); },
+    querySelectorAll() { return []; }
+  };
+  vm.runInNewContext(fs.readFileSync(require.resolve("../site/analytics.js"), "utf8"), {
+    location: { hostname, origin: `https://${hostname}`, search, href: `https://${hostname}/${search}` },
+    navigator: { webdriver: false, userAgent: "Mozilla/5.0 Chrome/124.0.0.0 Safari/537.36" },
+    document,
+    localStorage: { value: null, getItem() { return this.value; }, setItem(_key, value) { this.value = value; } },
+    crypto: { getRandomValues(bytes) { for (let i = 0; i < bytes.length; i++) bytes[i] = ++random; return bytes; } },
+    fetch: async (_url, options) => { sent.push(JSON.parse(options.body)); return { ok: true }; },
+    setTimeout, URL, URLSearchParams, Uint8Array, Intl, Date
+  });
+  return { sent, handlers, document };
+}
+
+test("site visits carry their traffic source", async () => {
+  const cases = [
+    [{ referrer: "https://www.google.com/search?q=rill" }, "google.com"],
+    [{ referrer: "https://rill.kigo.ke/privacy" }, "direct"],
+    [{ search: "?utm_source=WhatsApp" }, "whatsapp"],
+    [{ hostname: "rill.aqutte.co.ke", referrer: "android-app://com.whatsapp/" }, "com.whatsapp"],
+    [{}, "direct"]
+  ];
+  for (const [options, expected] of cases) {
+    const { sent } = runSiteScript(options);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    assert.equal(sent[0].source, expected, JSON.stringify(options));
+  }
+});
+
+test("a page opened in a background tab counts once it is viewed", async () => {
+  const { sent, handlers, document } = runSiteScript({ visibilityState: "hidden" });
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(sent.length, 0);
+  document.visibilityState = "visible";
+  handlers.get("visibilitychange")();
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(sent.filter(e => e.event === "visit").length, 1);
+  assert.equal(handlers.has("visibilitychange"), false);
 });
 
 test("automated QA pages mark their download redirects as opted out", () => {

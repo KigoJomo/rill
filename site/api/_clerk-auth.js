@@ -67,10 +67,14 @@ function authorizedParties() {
   return AUTHORIZED_PARTIES.concat(extra);
 }
 
-// Clerk user IDs allowed to read analytics. Anyone with GitHub can sign in to
-// the kigo.ke instance, so an empty list lets nobody in.
-function allowedUsers() {
-  return (process.env.RILL_DASHBOARD_USERS || "").split(",").map(s => s.trim()).filter(Boolean);
+// Same rule as kigo.ke's own /dash: the instance puts the user's public
+// metadata in the session token, and the site admin's role is "dis_guy".
+// Anyone else who signs in with GitHub is refused.
+const ADMIN_ROLE = "dis_guy";
+function isAdmin(claims) {
+  const c = claims || {};
+  const role = c.role ?? c.metadata?.role ?? c.publicMetadata?.role ?? c.public_metadata?.role;
+  return role === ADMIN_ROLE;
 }
 
-module.exports = { verifySession, allowedUsers, frontendApi };
+module.exports = { verifySession, isAdmin, frontendApi };

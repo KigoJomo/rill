@@ -2,6 +2,12 @@ const PREFIX = "rill:analytics:v1:";
 const RETENTION_SECONDS = 400 * 24 * 60 * 60;
 const REQUEST_TIMEOUT_MS = 1200;
 const ADD_ONE_SCRIPT = "local n=redis.call('SADD',KEYS[1],ARGV[1]); redis.call('EXPIREAT',KEYS[1],ARGV[2]); return n";
+const INCR_SCRIPT = "local n=redis.call('INCR',KEYS[1]); redis.call('EXPIREAT',KEYS[1],ARGV[1]); return n";
+const HINCR_SCRIPT = "local n=redis.call('HINCRBY',KEYS[1],ARGV[1],1); redis.call('EXPIREAT',KEYS[1],ARGV[2]); return n";
+// Hosts that serve the public site; both count.
+const SITE_HOSTS = ["rill.kigo.ke", "rill.aqutte.co.ke"];
+// A traffic source is a bare hostname ("google.com") or a short tag ("whatsapp", "direct").
+const SOURCE = /^[a-z0-9][a-z0-9.-]{0,62}$/;
 const ADD_SITE_SCRIPT = "local e=redis.call('SADD',KEYS[1],ARGV[1]); redis.call('EXPIREAT',KEYS[1],ARGV[3]); local v=redis.call('SADD',KEYS[2],ARGV[2]); redis.call('EXPIREAT',KEYS[2],ARGV[3]); return {e,v}";
 
 function keyFor(kind, day) {
@@ -73,25 +79,41 @@ async function count(kind, day) {
   return Number(await command("SCARD", keyFor(kind, day))) || 0;
 }
 
-// Many SCARDs in one round trip (Upstash REST pipeline). Returns numbers in order.
-async function countMany(pairs) {
-  if (!pairs.length) return [];
+async function increment(kind, day) {
+  return Number(await command("EVAL", INCR_SCRIPT, 1, keyFor(kind, day), expiresAtNairobiDay(day)));
+}
+
+async function tally(kind, day, field) {
+  return Number(await command("EVAL", HINCR_SCRIPT, 1, keyFor(kind, day), field, expiresAtNairobiDay(day)));
+}
+
+// Read many daily keys in one round trip (Upstash REST pipeline).
+// reads: [op, kind, day] with op "set" (SCARD → number), "counter" (GET → number) or "tally" (HGETALL → object).
+async function readMany(reads) {
+  if (!reads.length) return [];
   const { base, token } = store();
+  const ops = { set: "SCARD", counter: "GET", tally: "HGETALL" };
   const response = await fetch(`${base}/pipeline`, {
     method: "POST",
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-    body: JSON.stringify(pairs.map(([kind, day]) => ["SCARD", keyFor(kind, day)])),
+    body: JSON.stringify(reads.map(([op, kind, day]) => [ops[op], keyFor(kind, day)])),
     cache: "no-store",
-    signal: AbortSignal.timeout(4000)
+    signal: AbortSignal.timeout(5000)
   });
   if (!response.ok) throw new Error("analytics storage request failed");
   const results = await response.json();
-  if (!Array.isArray(results) || results.some(r => r && r.error)) throw new Error("analytics storage command failed");
-  return results.map(r => Number(r && r.result) || 0);
+  if (!Array.isArray(results) || results.length !== reads.length || results.some(r => !r || r.error)) throw new Error("analytics storage command failed");
+  return results.map((r, i) => {
+    if (reads[i][0] !== "tally") return Number(r.result) || 0;
+    const flat = Array.isArray(r.result) ? r.result : [];
+    const out = {};
+    for (let j = 0; j + 1 < flat.length; j += 2) out[flat[j]] = Number(flat[j + 1]) || 0;
+    return out;
+  });
 }
 
 function configured() {
   return Boolean((process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL) && (process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN));
 }
 
-module.exports = { addSiteEvent, addUnique, configured, count, countMany, expiresAtNairobiDay, todayNairobi, validEventDay };
+module.exports = { SITE_HOSTS, SOURCE, addSiteEvent, addUnique, configured, count, expiresAtNairobiDay, increment, readMany, tally, todayNairobi, validEventDay };

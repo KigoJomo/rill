@@ -22,7 +22,7 @@
   <h1>Privacy</h1>
   <p class="date">Last updated 14 December 2026</p>
 
-  <div class="short grain"><b>The short version</b>Rill has no account. Your financial records stay on your phone. Optional app analytics sends only a Nairobi date and a random ID that changes each day. The website counts visits and download button clicks using a random daily ID.</div>
+  <div class="short grain"><b>The short version</b>Rill has no account. Your financial records stay on your phone. Optional app analytics sends only a Nairobi date and a random ID that changes each day. The website counts visits, download clicks and the referring site's name using a random daily ID.</div>
 
   <h2>What Rill reads</h2>
   <ul>
@@ -45,7 +45,7 @@
   <p>Rill has no ads or crash reporting, and we don't sell or share your information.</p>
 
   <h2>This website</h2>
-  <p>rill.kigo.ke uses no cookies. It counts page visits and download button clicks, plus a separate count of button-triggered browser redirects at <code>/download</code>. Unique daily visitors and button clickers are counted using a random ID stored in your browser's local storage and rotated each Nairobi day. Each download activation also uses a random one-use ID so a retried redirect is counted once. The site ignores browser automation and obvious bots; preview deployments and visits marked with <code>?rill_analytics=off</code> are excluded. Download redirects require a browser navigation and exclude common bots and prefetches. A click or redirect is not a confirmed download or install. Daily IDs expire 400 days after the event's Nairobi date. The download button redirects to GitHub, which handles the APK download. Android's own update checks go directly to GitHub and aren't included in the website redirect count. Vercel may also keep standard server logs, including IP addresses, to run and protect the site; those addresses are not included in Rill's analytics counts.</p>
+  <p>rill.kigo.ke (also served at rill.aqutte.co.ke) uses no cookies. It counts page visits and download button clicks, a separate count of button-triggered browser redirects at <code>/download</code>, and a plain daily count of other browser visits to <code>/download</code>, such as a shared link or the QR code. For each visitor's first visit of the day it also counts where they came from: the name of the referring website (for example google.com, never the full address), a <code>utm_source</code> or <code>ref</code> tag in the link, or "direct". Unique daily visitors and button clickers are counted using a random ID stored in your browser's local storage and rotated each Nairobi day. Each download activation also uses a random one-use ID so a retried redirect is counted once. The site ignores browser automation and obvious bots; preview deployments and visits marked with <code>?rill_analytics=off</code> are excluded. Download redirects require a browser navigation and exclude common bots and prefetches. A click or redirect is not a confirmed download or install. Daily IDs expire 400 days after the event's Nairobi date. The download button redirects to GitHub, which handles the APK download. Android's own update checks go directly to GitHub and aren't included in the website redirect count. Vercel may also keep standard server logs, including IP addresses, to run and protect the site; those addresses are not included in Rill's analytics counts.</p>
 
   <h2>Your control</h2>
   <ul>
