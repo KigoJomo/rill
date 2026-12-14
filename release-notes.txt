@@ -1,5 +1,5 @@
-Optional anonymous daily activity counts, with consent and an off switch.
-- Rill sends one random daily code only after you opt in and open the app.
+Optional analytics now shares a little more, still with consent and an off switch.
+- With analytics on, Rill also sends its version and a rough install age, like "this week".
+- It counts payment texts read and not recognised, never their content or amounts.
 - Your ledger and messages are never included in analytics.
-- Analytics waits for a connection and safely retries when you open Rill again.
-- Version 0.13.2.
+- Version 0.13.3.

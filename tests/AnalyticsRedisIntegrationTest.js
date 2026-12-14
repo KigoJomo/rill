@@ -4,7 +4,7 @@ const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const net = require("node:net");
 const http = require("node:http");
-const { addSiteEvent, addUnique, count, expiresAtNairobiDay, increment, readMany, tally } = require("../site/api/_analytics-store");
+const { addSiteEvent, addUnique, count, expiresAtNairobiDay, increment, readMany, setDaily, tally, touch } = require("../site/api/_analytics-store");
 
 function parseResp(buffer, offset = 0) {
   if (offset >= buffer.length) return null;
@@ -101,6 +101,8 @@ test("analytics store Lua deduplicates real events and assigns Nairobi retention
   const uniqueKey = `rill:analytics:v1:{${day}}:${uniqueKind}`;
   const counterKind = `ci-counter-${suffix}`, tallyKind = `ci-tally-${suffix}`;
   const counterKey = `rill:analytics:v1:{${day}}:${counterKind}`, tallyKey = `rill:analytics:v1:{${day}}:${tallyKind}`;
+  const valueKind = `ci-value-${suffix}`, valueKey = `rill:analytics:v1:{${day}}:${valueKind}`;
+  const lastSource = `ci-${suffix}`, lastKey = `rill:analytics:v1:last:${lastSource}`;
 
   try {
     assert.equal(await addUnique(uniqueKind, day, "same-id"), true);
@@ -121,12 +123,21 @@ test("analytics store Lua deduplicates real events and assigns Nairobi retention
     assert.deepEqual(await readMany([["set", `${siteKind}-visitors`, day], ["counter", counterKind, day], ["counter", `ci-missing-${suffix}`, day], ["tally", tallyKind, day]]),
       [1, 2, 0, { whatsapp: 2, direct: 1 }]);
 
+    assert.equal(await increment(counterKind, day, 5), 7);
+    await setDaily(valueKind, day, 412);
+    await setDaily(valueKind, day, 415); // later snapshot replaces the earlier one
+    await touch(lastSource);
+    const [snapshot, missing, last] = await readMany([["value", valueKind, day], ["value", `ci-missing-${suffix}`, day], ["last", lastSource]]);
+    assert.equal(Number(snapshot), 415);
+    assert.equal(missing, null);
+    assert.ok(Math.abs(Number(last) - Date.now()) < 60000);
+
     const expectedExpiry = expiresAtNairobiDay(day);
-    for (const key of [eventKey, visitorKey, uniqueKey, counterKey, tallyKey]) {
+    for (const key of [eventKey, visitorKey, uniqueKey, counterKey, tallyKey, valueKey]) {
       const expiry = await redisCommand("EXPIRETIME", key);
       assert.equal(expiry, expectedExpiry, `${key} should expire at the store's exact Nairobi retention timestamp`);
     }
   } finally {
-    await redisCommand("DEL", eventKey, visitorKey, uniqueKey, counterKey, tallyKey);
+    await redisCommand("DEL", eventKey, visitorKey, uniqueKey, counterKey, tallyKey, valueKey, lastKey);
   }
 });

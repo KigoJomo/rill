@@ -33,11 +33,19 @@
       } catch (_) {}
       return "direct";
     };
-    const post = (event) => {
+    // Coarse phone type only: Rill is Android-only, so iPhone visitors are the ones it loses.
+    const device = () => {
+      const ua = navigator.userAgent || "";
+      if (/android/i.test(ua)) return "android";
+      if (/iphone|ipad|ipod/i.test(ua) || (/macintosh/i.test(ua) && navigator.maxTouchPoints > 1)) return "ios";
+      if (/windows|macintosh|linux|cros/i.test(ua)) return "desktop";
+      return "other";
+    };
+    const post = (event, extra = {}) => {
       const day = currentDay();
       const visitor = getVisitor(day);
       const eventId = randomId();
-      const payload = JSON.stringify(event === "visit" ? { day, visitor, eventId, event, source: source() } : { day, visitor, eventId, event });
+      const payload = JSON.stringify(event === "visit" ? { day, visitor, eventId, event, source: source(), device: device() } : { day, visitor, eventId, event, ...extra });
       const send = () => fetch("/api/analytics/site", { method: "POST", headers: { "Content-Type": "application/json" }, body: payload, keepalive: true }).then(r => r.ok).catch(() => false);
       send().then(ok => { if (!ok) setTimeout(send, 1500); });
     };
@@ -64,7 +72,8 @@
           link.href = target.href;
         }
       } catch (_) {}
-      post("download_click");
+      const placement = /^[a-z]{1,20}$/.test(link.dataset ? link.dataset.placement || "" : "") ? link.dataset.placement : "other";
+      post("download_click", { placement });
     };
     document.addEventListener("click", onDownloadActivation, true);
     document.addEventListener("auxclick", onDownloadActivation, true);

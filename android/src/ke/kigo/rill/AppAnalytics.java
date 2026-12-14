@@ -2,6 +2,7 @@ package ke.kigo.rill;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.content.pm.PackageInfo;
 
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
@@ -19,6 +20,9 @@ final class AppAnalytics {
     private static final String CONSENT = "consent";
     private static final String PREFIX = "pending_";
     private static final String SENT_PREFIX = "sent_";
+    /** Payment texts read and left unrecognised since the last event was created. Counts only, never content. */
+    private static final String TEXTS_READ = "texts_read";
+    private static final String TEXTS_UNRECOGNISED = "texts_unrecognised";
     private static final String ENDPOINT = "https://rill.kigo.ke/api/analytics/app-active";
     private static final Object LOCK = new Object();
     private static final ExecutorService EXECUTOR = Executors.newSingleThreadExecutor(runnable -> {
@@ -54,6 +58,7 @@ final class AppAnalytics {
                 // Prevent a second event if consent is turned back on during this same day.
                 edit.putBoolean(SENT_PREFIX + DailyActiveEvent.dayNow(), true);
                 for (String key : prefs.getAll().keySet()) if (key.startsWith(PREFIX)) edit.remove(key);
+                edit.remove(TEXTS_READ).remove(TEXTS_UNRECOGNISED);
                 edit.apply();
             }
         } else {
@@ -77,7 +82,13 @@ final class AppAnalytics {
             }
             cleanup.apply();
             if (!prefs.getBoolean(SENT_PREFIX + today, false) && !prefs.contains(todayKey)) {
-                prefs.edit().putString(todayKey, DailyActiveEvent.randomVisitor(new java.security.SecureRandom())).apply();
+                // The whole payload is built and stored once, so a retry resends exactly the same event,
+                // and the text counts move into it and start again, so nothing is counted twice.
+                String payload = DailyActiveEvent.json(today,
+                        DailyActiveEvent.randomVisitor(new java.security.SecureRandom()),
+                        versionName(app), installAge(app),
+                        prefs.getInt(TEXTS_READ, 0), prefs.getInt(TEXTS_UNRECOGNISED, 0));
+                prefs.edit().putString(todayKey, payload).remove(TEXTS_READ).remove(TEXTS_UNRECOGNISED).apply();
             }
             if (drain == null || drain.isDone()) {
                 long taskGeneration = generation;
@@ -96,6 +107,49 @@ final class AppAnalytics {
         }
     }
 
+    /**
+     * Counts payment texts Rill newly read into the ledger and ones from a supported sender it couldn't
+     * read. Nothing is counted unless analytics is on; each count is capped at 10000.
+     */
+    static void countTexts(Context context, int read, int unrecognised) {
+        if (read <= 0 && unrecognised <= 0) return;
+        Context app = context.getApplicationContext();
+        try {
+            if (!available(app)) return;
+            SharedPreferences prefs = preferences(app);
+            synchronized (LOCK) {
+                if (!prefs.getBoolean(CONSENT, false)) return;
+                prefs.edit()
+                        .putInt(TEXTS_READ, DailyActiveEvent.clampTexts((long) prefs.getInt(TEXTS_READ, 0) + Math.max(0, read)))
+                        .putInt(TEXTS_UNRECOGNISED, DailyActiveEvent.clampTexts(
+                                (long) prefs.getInt(TEXTS_UNRECOGNISED, 0) + Math.max(0, unrecognised)))
+                        .apply();
+            }
+        } catch (RuntimeException ignored) {
+            // Analytics never gets in the way of saving a payment.
+        }
+    }
+
+    private static String versionName(Context app) {
+        try {
+            return DailyActiveEvent.version(packageInfo(app).versionName);
+        } catch (Exception unknown) {
+            return null;
+        }
+    }
+
+    private static String installAge(Context app) {
+        try {
+            return DailyActiveEvent.installAgeBucket(packageInfo(app).firstInstallTime, System.currentTimeMillis());
+        } catch (Exception unknown) {
+            return null;
+        }
+    }
+
+    private static PackageInfo packageInfo(Context app) throws Exception {
+        return app.getPackageManager().getPackageInfo(app.getPackageName(), 0);
+    }
+
     private static SharedPreferences preferences(Context context) {
         return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
     }
@@ -104,7 +158,7 @@ final class AppAnalytics {
         while (true) {
             String key;
             String day;
-            String visitor;
+            String stored;
             byte[] requestBody;
             HttpURLConnection connection;
             synchronized (LOCK) {
@@ -115,8 +169,10 @@ final class AppAnalytics {
                 Collections.sort(keys);
                 key = keys.get(0);
                 day = key.substring(PREFIX.length());
-                visitor = prefs.getString(key, null);
-                if (visitor == null || !visitor.matches("[0-9a-f]{32}")) {
+                stored = prefs.getString(key, null);
+                // An old bare ID still sends as a bare event; a stored payload is resent unchanged.
+                String body = DailyActiveEvent.pendingBody(day, stored);
+                if (body == null) {
                     prefs.edit().remove(key).apply();
                     continue;
                 }
@@ -127,7 +183,7 @@ final class AppAnalytics {
                     connection.setReadTimeout(5000);
                     connection.setDoOutput(true);
                     connection.setRequestProperty("Content-Type", "application/json; charset=utf-8");
-                    requestBody = DailyActiveEvent.json(day, visitor).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                    requestBody = body.getBytes(java.nio.charset.StandardCharsets.UTF_8);
                     connection.setFixedLengthStreamingMode(requestBody.length);
                     active = connection;
                 } catch (Exception ignored) {
@@ -145,7 +201,7 @@ final class AppAnalytics {
                 if (status < 200 || status >= 300) return;
                 synchronized (LOCK) {
                     if (generation != taskGeneration || !prefs.getBoolean(CONSENT, false)
-                            || !visitor.equals(prefs.getString(key, null))) return;
+                            || !stored.equals(prefs.getString(key, null))) return;
                     prefs.edit().remove(key).putBoolean(SENT_PREFIX + day, true).apply();
                     active = null;
                 }

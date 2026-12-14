@@ -5,94 +5,159 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow">
 <meta name="theme-color" content="#000000">
+<meta name="color-scheme" content="dark">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Rill stats">
 <title>Rill analytics</title>
+<link rel="manifest" href="/dashboard.webmanifest">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icon-180.png">
 <link rel="preload" href="/fonts/manrope.ttf" as="font" type="font/ttf" crossorigin>
 <style>
 @font-face { font-family: Manrope; src: url(/fonts/manrope.ttf) format("truetype"); font-weight: 200 800; font-display: swap; }
 :root {
   --bg: #000; --surface: #141416; --surface-2: #1f1f22; --line: rgba(255,255,255,.08);
-  --ink: #fff; --soft: #c7c7cc; --muted: #8e8e93; --faint: #5a5a60; --green: #4fd18b; --red: #ff6b6b;
+  --ink: #fff; --soft: #c7c7cc; --muted: #8e8e93; --faint: #5a5a60;
+  --green: #4fd18b; --amber: #ffc56b; --red: #ff6b6b; --blue: #4a8ade;
   --ocean: linear-gradient(45deg, #071a4e 0%, #1a4cb4 38%, #4a8ade 70%, #9c84d8 100%);
   --ease: cubic-bezier(.2,.8,.2,1); --spring: cubic-bezier(.34,1.4,.5,1);
 }
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
-body { margin: 0; min-height: 100dvh; background: var(--bg); color: var(--ink); font: 400 16px/1.5 Manrope, system-ui, sans-serif; letter-spacing: -.005em; -webkit-font-smoothing: antialiased; font-variant-numeric: tabular-nums; }
-button { font: inherit; color: inherit; }
+body { margin: 0; min-height: 100dvh; background: var(--bg); color: var(--ink); font: 400 16px/1.5 Manrope, system-ui, sans-serif; letter-spacing: -.005em; -webkit-font-smoothing: antialiased; font-variant-numeric: tabular-nums; padding-bottom: env(safe-area-inset-bottom); }
+button, input { font: inherit; color: inherit; }
 [hidden] { display: none !important; }
-.wrap { width: min(1080px, 100% - 32px); margin: 0 auto; }
+.wrap { width: min(1120px, 100% - 32px); margin: 0 auto; }
 
 .grain { position: relative; isolation: isolate; background: var(--ocean); overflow: hidden; }
 .grain::before { content: ""; position: absolute; inset: 0; z-index: -1; background: radial-gradient(70% 60% at 45% 0%, rgba(255,255,255,.25), transparent 70%); }
 .grain::after { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; opacity: .5; mix-blend-mode: overlay; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 0 0 0 1.4 -.2'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E"); }
 
 /* top bar */
-.top { display: flex; align-items: center; gap: 12px; padding: 22px 0 28px; }
+.top { display: flex; align-items: center; gap: 12px; padding: calc(18px + env(safe-area-inset-top)) 0 14px; }
 .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; font-weight: 600; font-size: 18px; color: inherit; margin-right: auto; }
 .brand small { color: var(--muted); font-weight: 500; font-size: 18px; }
 .mark { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; flex: none; }
-.mark svg { width: 72%; height: 72%; overflow: visible; }
+.mark svg { width: 100%; height: 100%; }
 .seg { position: relative; display: flex; padding: 4px; border-radius: 999px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); }
-.seg button { position: relative; z-index: 1; border: 0; background: none; padding: 8px 16px; border-radius: 999px; font-size: 14px; font-weight: 600; color: var(--muted); cursor: pointer; transition: color .25s; }
+.seg button { position: relative; z-index: 1; border: 0; background: none; padding: 8px 14px; border-radius: 999px; font-size: 14px; font-weight: 600; color: var(--muted); cursor: pointer; transition: color .25s; white-space: nowrap; }
 .seg button[aria-pressed="true"] { color: #000; }
 .seg .pill { position: absolute; z-index: 0; top: 4px; bottom: 4px; border-radius: 999px; background: #fff; transition: left .45s var(--spring), width .45s var(--spring); }
 #user { width: 36px; height: 36px; flex: none; }
+.icon-btn { width: 40px; height: 40px; border-radius: 50%; border: 0; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); display: grid; place-items: center; cursor: pointer; color: var(--soft); flex: none; }
+.icon-btn svg { width: 18px; height: 18px; }
+.icon-btn.spin svg { animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* status line */
+.status { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; font-size: 13px; color: var(--muted); margin: 0 4px 14px; }
+.status .dot { display: inline-flex; align-items: center; gap: 7px; }
+.status .dot i { width: 7px; height: 7px; border-radius: 50%; background: var(--faint); }
+.status .ok i { background: var(--green); box-shadow: 0 0 10px var(--green); }
+.status .warn i { background: var(--amber); box-shadow: 0 0 10px var(--amber); }
+.status .bad i { background: var(--red); box-shadow: 0 0 10px var(--red); }
+.status .bad { color: #ffb3b3; }
+.status .sep { margin-left: auto; }
+
+/* custom range */
+.custom { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 14px 16px; border-radius: 22px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); margin-bottom: 14px; font-size: 14px; }
+.custom input[type=date] { background: var(--surface-2); border: 0; border-radius: 12px; padding: 8px 12px; color-scheme: dark; }
+.custom .quick { display: flex; gap: 6px; margin-left: auto; flex-wrap: wrap; }
+.chipbtn { border: 0; border-radius: 999px; padding: 7px 13px; background: var(--surface-2); color: var(--soft); font-size: 13px; font-weight: 600; cursor: pointer; }
+.chipbtn:hover { background: #2a2a2e; }
+.chipbtn.primary { background: #fff; color: #000; }
+
+/* today strip */
+.today { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 22px; padding: 14px 20px; border-radius: 22px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); margin-bottom: 14px; font-size: 14px; color: var(--muted); }
+.today b { color: #fff; font-size: 20px; font-weight: 500; letter-spacing: -.02em; margin-right: 5px; }
+.today .lbl { color: var(--soft); font-weight: 600; }
 
 /* hero */
-.hero { border-radius: 32px; padding: 30px 32px 18px; box-shadow: 0 30px 80px rgba(26,76,180,.25); }
+.hero { border-radius: 32px; padding: 28px 32px 16px; box-shadow: 0 30px 80px rgba(26,76,180,.25); }
 .hero .label { display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 600; color: rgba(255,255,255,.85); }
 .big { font-size: clamp(56px, 9vw, 96px); font-weight: 300; letter-spacing: -.05em; line-height: 1; margin: 12px 0 6px; }
-.chip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; border-radius: 999px; font-size: 13px; font-weight: 700; background: rgba(255,255,255,.16); color: #fff; }
+.big small { font-size: .38em; letter-spacing: -.02em; opacity: .7; margin-left: 4px; }
+.chip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; border-radius: 999px; font-size: 13px; font-weight: 700; background: rgba(255,255,255,.14); color: #fff; white-space: nowrap; }
 .chip.up { background: rgba(79,209,139,.2); color: #8ff0bb; }
 .chip.down { background: rgba(255,107,107,.2); color: #ffb3b3; }
+.chip.quiet { background: none; padding: 0; font-weight: 500; color: inherit; opacity: .75; }
 .hero .vs { color: rgba(255,255,255,.7); font-size: 14px; margin-left: 8px; }
 .legend { display: flex; gap: 18px; margin-left: auto; font-size: 13px; color: rgba(255,255,255,.8); }
 .legend i { display: inline-block; width: 14px; height: 2px; vertical-align: middle; margin-right: 6px; background: #fff; border-radius: 2px; }
 .legend i.dash { background: repeating-linear-gradient(90deg, rgba(255,255,255,.75) 0 4px, transparent 4px 7px); }
-.chart { position: relative; height: 240px; margin: 18px -8px 0; }
-.chart svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.chart { position: relative; height: 250px; margin: 16px -8px 0; }
+.chart svg { display: block; width: 100%; height: 100%; overflow: visible; touch-action: pan-y; }
 .x { display: flex; justify-content: space-between; padding: 8px 8px 0; font-size: 12px; color: rgba(255,255,255,.6); }
-.tip { position: absolute; top: 0; pointer-events: none; padding: 10px 12px; border-radius: 14px; font-size: 13px; line-height: 1.45; white-space: nowrap; background: rgba(10,14,30,.72); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); box-shadow: inset 0 0 0 1px rgba(255,255,255,.14); transform: translateX(-50%); transition: opacity .15s; }
+.tip { position: absolute; top: 0; pointer-events: none; padding: 10px 12px; border-radius: 14px; font-size: 13px; line-height: 1.45; white-space: nowrap; background: rgba(10,14,30,.72); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); box-shadow: inset 0 0 0 1px rgba(255,255,255,.14); transform: translateX(-50%); transition: opacity .15s; z-index: 2; }
 .tip b { display: block; font-weight: 700; }
-.empty-note { position: absolute; inset: 0; display: grid; place-items: center; color: rgba(255,255,255,.75); font-size: 15px; text-align: center; }
+.empty-note { position: absolute; inset: 0; display: grid; place-items: center; color: rgba(255,255,255,.75); font-size: 15px; text-align: center; padding: 0 20px; }
+.rel-tag { font: 600 11px Manrope, sans-serif; fill: rgba(255,255,255,.85); }
 
 /* cards */
-.cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-top: 14px; }
-.card { background: var(--surface); border-radius: 26px; padding: 22px 24px; box-shadow: inset 0 0 0 1px var(--line); }
-.card .k { display: flex; align-items: center; justify-content: space-between; font-size: 14px; font-weight: 600; color: var(--muted); }
-.card .v { font-size: 44px; font-weight: 300; letter-spacing: -.04em; line-height: 1.05; margin: 14px 0 6px; }
-.card .v span { font-size: 22px; color: var(--muted); margin-left: 2px; }
-.card .s { font-size: 14px; color: var(--muted); }
+.cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-top: 14px; }
+.card { background: var(--surface); border-radius: 26px; padding: 22px 24px; box-shadow: inset 0 0 0 1px var(--line); min-width: 0; }
+button.card { text-align: left; border: 0; cursor: pointer; transition: box-shadow .25s, transform .3s var(--spring); }
+button.card:hover { box-shadow: inset 0 0 0 1px rgba(255,255,255,.18); }
+button.card:active { transform: scale(.985); }
+button.card[aria-pressed="true"] { box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.9), 0 10px 40px rgba(74,138,222,.18); }
+.card .k { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 14px; font-weight: 600; color: var(--muted); }
+.card .v { font-size: 40px; font-weight: 300; letter-spacing: -.04em; line-height: 1.05; margin: 14px 0 6px; }
+.card .v span { font-size: 20px; color: var(--muted); margin-left: 2px; }
+.card .s { font-size: 13px; color: var(--muted); }
 .card .s b { color: var(--soft); font-weight: 600; }
-.bar { height: 6px; border-radius: 6px; background: var(--surface-2); margin-top: 14px; overflow: hidden; }
-.bar i { display: block; height: 100%; width: 0; border-radius: inherit; background: var(--ocean); transition: width .8s var(--ease); }
+.card h3 { margin: 0; font-size: 15px; font-weight: 600; color: var(--soft); letter-spacing: -.01em; }
+.card .sub { font-size: 13px; color: var(--muted); margin-top: 2px; }
+.bar { height: 6px; border-radius: 6px; background: var(--surface-2); overflow: hidden; }
+.bar i { display: block; height: 100%; width: 0; border-radius: inherit; background: var(--ocean); background-size: 400px 100%; transition: width .8s var(--ease); }
+.bar i.mute { background: #3a3a40; }
 
-.duo { display: grid; grid-template-columns: 1.4fr 1fr; gap: 14px; margin-top: 14px; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 14px; }
+.grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-top: 14px; }
+
+/* funnel */
+.funnel { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 18px; }
+.step { position: relative; }
+.step .n { font-size: 30px; font-weight: 300; letter-spacing: -.04em; }
+.step .t { font-size: 13px; color: var(--muted); margin-bottom: 10px; min-height: 2.6em; }
+.step .bar { height: 10px; }
+.step .p { font-size: 13px; color: var(--soft); margin-top: 8px; font-weight: 600; }
+.step .p span { color: var(--muted); font-weight: 500; }
+
+/* lists */
 .list { list-style: none; margin: 16px 0 0; padding: 0; display: grid; gap: 12px; }
 .list li { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; align-items: baseline; font-size: 15px; }
-.list li span:last-child { color: var(--soft); font-weight: 600; }
-.list li .bar { grid-column: 1 / -1; margin: 0; height: 4px; }
-.list .empty { color: var(--muted); font-size: 14px; }
-.rel { display: flex; justify-content: space-between; font-size: 14px; color: var(--muted); padding: 7px 0; border-bottom: 1px solid var(--line); }
-.rel:last-child { border-bottom: 0; }
-.rel b { color: var(--soft); font-weight: 600; }
+.list li .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.list li .ct { color: var(--soft); font-weight: 600; }
+.list li .ct span { color: var(--muted); font-weight: 500; font-size: 13px; margin-left: 6px; }
+.list li .bar { grid-column: 1 / -1; height: 4px; }
+.list .empty { display: block; color: var(--muted); font-size: 14px; }
+.callout { margin-top: 14px; padding: 10px 12px; border-radius: 14px; background: rgba(255,197,107,.08); color: #ffd99c; font-size: 13px; }
+.kv { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; color: var(--muted); padding: 8px 0; border-bottom: 1px solid var(--line); }
+.kv:last-child { border-bottom: 0; }
+.kv b { color: var(--soft); font-weight: 600; text-align: right; }
+.stat { font-size: 32px; font-weight: 300; letter-spacing: -.04em; margin: 10px 0 2px; }
+.stat span { font-size: 16px; color: var(--muted); margin-left: 4px; }
 
 /* table */
 .daily { margin-top: 14px; padding: 8px 8px 4px; }
-.daily summary { list-style: none; display: flex; align-items: center; justify-content: space-between; padding: 14px 16px; cursor: pointer; font-weight: 600; }
+.daily summary { list-style: none; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 14px 16px; cursor: pointer; font-weight: 600; }
 .daily summary::-webkit-details-marker { display: none; }
-.daily summary span { color: var(--muted); font-size: 14px; font-weight: 500; }
+.daily summary .r { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 14px; font-weight: 500; }
 .daily summary svg { width: 18px; height: 18px; color: var(--muted); transition: transform .3s var(--ease); }
-.daily[open] summary svg { transform: rotate(180deg); }
-.scroll { max-height: 440px; overflow: auto; padding: 0 8px 8px; }
+.daily[open] summary > .r > svg { transform: rotate(180deg); }
+.scroll { max-height: 480px; overflow: auto; padding: 0 8px 8px; }
 table { width: 100%; border-collapse: collapse; font-size: 14px; }
-th { position: sticky; top: 0; background: var(--surface); color: var(--muted); font-weight: 600; font-size: 12px; letter-spacing: .03em; text-transform: uppercase; }
+th { position: sticky; top: 0; background: var(--surface); color: var(--muted); font-weight: 600; font-size: 12px; letter-spacing: .03em; text-transform: uppercase; cursor: pointer; user-select: none; white-space: nowrap; }
+th[aria-sort] { color: #fff; }
+th[aria-sort="ascending"]::after { content: " ↑"; } th[aria-sort="descending"]::after { content: " ↓"; }
 th, td { text-align: right; padding: 11px 8px; border-bottom: 1px solid var(--line); }
 th:first-child, td:first-child { text-align: left; }
 tr:last-child td { border-bottom: 0; }
 td.z { color: var(--faint); }
-.note { color: var(--faint); font-size: 13px; line-height: 1.6; max-width: 62em; margin: 22px 4px 48px; }
+td .rel { display: inline-block; margin-left: 8px; font-size: 11px; font-weight: 700; color: #b9d2ff; background: rgba(74,138,222,.18); padding: 1px 7px; border-radius: 999px; }
+.note { color: var(--faint); font-size: 13px; line-height: 1.6; max-width: 66em; margin: 22px 4px 48px; }
+.note p { margin: 0 0 8px; }
 
 /* states */
 .center { min-height: calc(100dvh - 120px); display: grid; place-items: center; text-align: center; padding: 24px 0 60px; }
@@ -100,7 +165,6 @@ td.z { color: var(--faint); }
 .panel .mark { width: 64px; height: 64px; margin: 0 auto 22px; }
 .panel h1 { font-size: 34px; font-weight: 500; letter-spacing: -.035em; margin: 0 0 8px; }
 .panel p { color: var(--muted); margin: 0 0 24px; }
-.panel code { display: block; padding: 14px; border-radius: 14px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); font-size: 14px; color: var(--soft); word-break: break-all; margin-bottom: 14px; }
 .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 22px; border-radius: 999px; border: 0; font-weight: 600; cursor: pointer; transition: transform .3s var(--spring); }
 .btn:active { transform: scale(.97); }
 .btn.primary { background: #fff; color: #000; }
@@ -110,104 +174,133 @@ td.z { color: var(--faint); }
 .banner { display: flex; gap: 12px; align-items: flex-start; border-radius: 20px; padding: 16px 20px; margin-bottom: 14px; background: rgba(255,107,107,.08); box-shadow: inset 0 0 0 1px rgba(255,107,107,.25); color: #ffd0d0; font-size: 14px; }
 .banner b { color: #fff; }
 
-/* loading */
 .loading .big, .loading .card .v { color: transparent; border-radius: 14px; background: linear-gradient(90deg, rgba(255,255,255,.08), rgba(255,255,255,.16), rgba(255,255,255,.08)) 0 0/200% 100%; animation: shimmer 1.2s linear infinite; width: fit-content; min-width: 3ch; }
 @keyframes shimmer { to { background-position: -200% 0; } }
 .fade { animation: fade .5s var(--ease) both; }
 @keyframes fade { from { opacity: 0; transform: translateY(8px); } }
 
+@media (max-width: 980px) {
+  .cards { grid-template-columns: repeat(2, 1fr); }
+  .grid3 { grid-template-columns: 1fr 1fr; }
+  .grid3 > :last-child { grid-column: 1 / -1; }
+}
 @media (max-width: 760px) {
-  .top { flex-wrap: wrap; padding: 16px 0 20px; }
+  .top { flex-wrap: wrap; padding-bottom: 12px; }
   .seg { order: 3; width: 100%; justify-content: space-between; }
-  .seg button { flex: 1; }
+  .seg button { flex: 1; padding: 8px 6px; }
   .hero { border-radius: 26px; padding: 24px 20px 14px; }
   .legend { display: none; }
-  .chart { height: 180px; }
-  .cards, .duo { grid-template-columns: 1fr; }
-  .card .v { font-size: 38px; }
+  .chart { height: 190px; }
+  .cards { gap: 10px; }
+  .card { padding: 18px 18px; border-radius: 22px; }
+  .card .v { font-size: 32px; }
+  .grid2, .grid3 { grid-template-columns: 1fr; }
+  .funnel { grid-template-columns: 1fr 1fr; gap: 18px 12px; }
   .hide-sm { display: none; }
+  .status .sep { margin-left: 0; }
+  .custom .quick { margin-left: 0; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 </style>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="wave" viewBox="18 18 72 72"><path d="M33,46Q43.5,37.5 54,46T75,46M33,62Q43.5,53.5 54,62T75,62" fill="none" stroke="#fff" stroke-width="5.6" stroke-linecap="round"/></symbol>
+  <symbol id="chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+</svg>
 <div class="wrap">
   <header class="top">
-    <a class="brand" href="/"><span class="mark grain"><svg viewBox="33 37 42 30" aria-hidden="true"><path d="M33,46Q43.5,37.5 54,46T75,46M33,62Q43.5,53.5 54,62T75,62" fill="none" stroke="#fff" stroke-width="5.6" stroke-linecap="round"/></svg></span>Rill <small>Analytics</small></a>
+    <a class="brand" href="/"><span class="mark grain"><svg aria-hidden="true"><use href="#wave"/></svg></span>Rill <small>Analytics</small></a>
     <div class="seg" id="ranges" role="group" aria-label="Period" hidden>
       <span class="pill" aria-hidden="true"></span>
-      <button type="button" data-days="7" aria-pressed="false">7 days</button>
-      <button type="button" data-days="30" aria-pressed="true">30 days</button>
-      <button type="button" data-days="90" aria-pressed="false">90 days</button>
+      <button type="button" data-range="7" aria-pressed="false">7 days</button>
+      <button type="button" data-range="30" aria-pressed="true">30 days</button>
+      <button type="button" data-range="90" aria-pressed="false">90 days</button>
+      <button type="button" data-range="custom" aria-pressed="false">Custom</button>
     </div>
+    <button class="icon-btn" id="reload" type="button" aria-label="Refresh" title="Refresh" hidden><svg><use href="#refresh"/></svg></button>
     <div id="user" hidden></div>
   </header>
 
   <section class="center" id="gate">
     <div class="panel">
-      <span class="mark grain"><svg viewBox="33 37 42 30" aria-hidden="true"><path d="M33,46Q43.5,37.5 54,46T75,46M33,62Q43.5,53.5 54,62T75,62" fill="none" stroke="#fff" stroke-width="5.6" stroke-linecap="round"/></svg></span>
+      <span class="mark grain"><svg aria-hidden="true"><use href="#wave"/></svg></span>
       <h1 id="gate-title">Rill analytics</h1>
       <p id="gate-text">Loading sign-in…</p>
-      <div id="gate-id" hidden><code id="uid"></code></div>
       <div class="row" id="gate-actions" hidden></div>
       <div id="signin"></div>
     </div>
   </section>
 
   <main id="board" hidden>
+    <div class="status" id="status"></div>
+    <form class="custom" id="custom" hidden>
+      <label>From <input type="date" id="from" required></label>
+      <label>to <input type="date" id="to" required></label>
+      <button class="chipbtn primary" type="submit">Show</button>
+      <span class="quick">
+        <button class="chipbtn" type="button" data-quick="this-month">This month</button>
+        <button class="chipbtn" type="button" data-quick="last-month">Last month</button>
+        <button class="chipbtn" type="button" data-quick="since-start">Since counting began</button>
+      </span>
+    </form>
     <div class="banner" id="banner" hidden></div>
+    <div class="today" id="today" hidden></div>
+
     <section class="hero grain" id="hero">
-      <div class="label">Visitors <span class="legend"><span><i></i>Visitors</span><span><i class="dash"></i>Downloads</span></span></div>
-      <div class="big" id="visitors">0000</div>
-      <div><span class="chip" id="visitors-delta">–</span><span class="vs" id="vs"></span></div>
+      <div class="label"><span id="metric-label">Visitors</span> <span class="legend" id="legend"></span></div>
+      <div class="big" id="big">0000</div>
+      <div><span class="chip" id="big-delta">–</span><span class="vs" id="vs"></span></div>
       <div class="chart" id="chart">
-        <svg id="plot" role="img" aria-label="Daily visitors and downloads"></svg>
+        <svg id="plot" role="img" aria-label="Chart"></svg>
         <div class="tip" id="tip" style="opacity:0"></div>
-        <div class="empty-note" id="empty" hidden>Nothing counted in this period yet.</div>
+        <div class="empty-note" id="empty" hidden></div>
       </div>
-      <div class="chart-x"><div class="x" id="xaxis"></div></div>
+      <div class="x" id="xaxis"></div>
     </section>
 
-    <section class="cards">
-      <div class="card">
-        <div class="k">Downloads <span class="chip" id="dl-delta">–</span></div>
-        <div class="v" id="downloads">000</div>
-        <div class="s" id="downloads-sub">&nbsp;</div>
-      </div>
-      <div class="card">
-        <div class="k">Visitors who download</div>
-        <div class="v" id="conversion">00<span>%</span></div>
-        <div class="bar"><i id="conversion-bar"></i></div>
-      </div>
-      <div class="card">
-        <div class="k">Active installs <span class="chip" id="act-delta">–</span></div>
-        <div class="v" id="active">00</div>
-        <div class="s" id="active-sub">&nbsp;</div>
-      </div>
+    <section class="cards" id="metrics"></section>
+
+    <section class="card" style="margin-top:14px">
+      <h3>From visit to download</h3>
+      <div class="sub" id="funnel-sub">How far visitors get, in this period.</div>
+      <div class="funnel" id="funnel"></div>
     </section>
 
-    <section class="duo">
-      <div class="card">
-        <div class="k">Where visitors come from</div>
-        <ul class="list" id="sources"></ul>
-      </div>
-      <div class="card" id="github-card">
-        <div class="k">APK downloads on GitHub</div>
-        <div class="v" id="gh-total">0</div>
-        <div class="s">All time, including in-app updates</div>
-        <div id="gh-releases" style="margin-top:12px"></div>
-      </div>
+    <section class="grid2">
+      <div class="card"><h3>Where visitors come from</h3><div class="sub">Each visitor’s first visit of the day</div><ul class="list" id="sources"></ul></div>
+      <div class="card"><h3>Phone type</h3><div class="sub">Rill installs on Android only</div><ul class="list" id="devices"></ul><div class="callout" id="ios-callout" hidden></div></div>
+    </section>
+    <section class="grid2">
+      <div class="card"><h3>Countries</h3><div class="sub">From Vercel’s edge, no IP addresses kept</div><ul class="list" id="countries"></ul></div>
+      <div class="card"><h3>Download buttons</h3><div class="sub">Which button people tap</div><ul class="list" id="placements"></ul></div>
+    </section>
+
+    <section class="grid3">
+      <div class="card"><h3>App versions</h3><div class="sub" id="versions-sub">Opted-in phones on their latest day</div><ul class="list" id="versions"></ul></div>
+      <div class="card"><h3>How long people keep Rill</h3><div class="sub">Opted-in phones, by time since install</div><ul class="list" id="ages"></ul></div>
+      <div class="card" id="quality-card"><h3>Payment texts</h3><div class="sub">Read by opted-in phones in this period</div><div id="quality"></div></div>
+    </section>
+
+    <section class="grid2">
+      <div class="card" id="reach-card"><h3>How many phones have Rill</h3><div class="sub">GitHub counts every APK download, including in-app updates</div><div id="reach"></div></div>
+      <div class="card" id="github-card"><h3>Releases</h3><div class="sub">APK downloads per release, all time</div><div id="releases" style="margin-top:10px"></div></div>
     </section>
 
     <details class="card daily" id="daily">
-      <summary>Day by day <span>Latest first <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span></summary>
+      <summary>Day by day <span class="r"><button class="chipbtn" type="button" id="csv">Export CSV</button><svg aria-hidden="true"><use href="#chev"/></svg></span></summary>
       <div class="scroll"><table>
-        <thead><tr><th>Day</th><th>Visitors</th><th class="hide-sm">Page views</th><th>Downloads</th><th class="hide-sm">Shared links</th><th>Active installs</th></tr></thead>
+        <thead><tr id="thead"></tr></thead>
         <tbody id="rows"></tbody>
       </table></div>
     </details>
 
-    <p class="note">Days run on Nairobi time. Visitors and downloads are counted once per person per day, so a period's total adds up daily people rather than unique people. Downloads are people who tapped the site’s download button plus opens of a shared <code>/download</code> link (QR codes, WhatsApp, bookmarks); shared-link opens can’t be told apart per person, so each one counts. Active installs are opted-in phones that opened Rill that day; the big number is the daily average. No IDs last longer than a day.</p>
+    <div class="note">
+      <p>Days run on Nairobi time. Visitors and downloads are counted once per person per day with an ID that changes daily, so a period’s total adds up daily people, not unique people.</p>
+      <p>Downloads are site-button taps by distinct people plus opens of a shared <code>/download</code> link (QR code, WhatsApp, bookmarks); shared-link opens can’t be told apart per person, so each one counts. APK downloads come from GitHub’s own counter, snapshotted nightly, and include the app’s automatic updates.</p>
+      <p>App numbers only cover phones whose owners turned on usage sharing in Settings; version, install age and text counts arrive from Rill 0.13.3 on.</p>
+    </div>
   </main>
 </div>
 
@@ -216,19 +309,66 @@ const PUBLISHABLE_KEY = "pk_live_Y2xlcmsua2lnby5rZSQ";
 const FRONTEND_API = "https://" + atob(PUBLISHABLE_KEY.split("_")[2]).replace(/\$$/, "");
 const DEMO = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && new URLSearchParams(location.search).has("demo");
 const $ = s => document.querySelector(s);
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter(k => k !== null && k !== undefined)); return e; };
 const nf = new Intl.NumberFormat("en-KE");
-const dayFmt = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
-const shortFmt = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+const pf = new Intl.NumberFormat("en-KE", { style: "percent", maximumFractionDigits: 1 });
+const utc = { timeZone: "UTC" };
+const dayFmt = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", ...utc });
+const shortFmt = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", ...utc });
+const longFmt = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", ...utc });
+const regions = (() => { try { return new Intl.DisplayNames(["en"], { type: "region" }); } catch (_) { return null; } })();
 const asDate = d => new Date(d + "T00:00:00Z");
+const shift = (d, n) => { const x = asDate(d); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+const sum = (rows, f) => rows.reduce((t, r) => t + f(r), 0);
+
+const state = {
+  range: localStorage.getItem("rill-dash-range") || "30",
+  custom: JSON.parse(localStorage.getItem("rill-dash-custom") || "null"),
+  metric: localStorage.getItem("rill-dash-metric") || "visitors",
+  sort: { key: "day", dir: "descending" },
+  data: null, fetchedAt: 0, loading: false
+};
+
+/* ---------- metrics ---------- */
+const METRICS = {
+  visitors: { label: "Visitors", short: "Visitors", value: r => r.uniqueVisitors, total: "sum", pair: "downloads", tip: "visitors" },
+  downloads: { label: "Downloads", short: "Downloads", value: r => r.uniqueDownloaders + r.directDownloads, total: "sum", tip: "downloads" },
+  active: { label: "Active installs", short: "Active installs", value: r => r.appActiveInstalls, total: "avg", unit: "/day", tip: "active installs" },
+  apk: { label: "APK downloads on GitHub", short: "APK downloads", value: r => r.apkDownloads, total: "sum", tip: "APK downloads", nullable: true }
+};
+const prevValue = (key, prev) => ({
+  visitors: prev.uniqueVisitors, downloads: prev.uniqueDownloaders + prev.directDownloads,
+  active: prev.appActiveInstalls / Math.max(prev.days, 1), apk: null
+})[key];
+function periodValue(key, rows) {
+  const m = METRICS[key], known = rows.filter(r => m.value(r) !== null);
+  if (!known.length) return null;
+  const s = sum(known, m.value);
+  return m.total === "avg" ? s / known.length : s;
+}
+
+/* ---------- labels ---------- */
 const SOURCE_NAMES = {
-  direct: "Direct or typed", whatsapp: "WhatsApp", "com.whatsapp": "WhatsApp", "com.whatsapp.w4b": "WhatsApp Business",
+  direct: "Direct or typed", qr: "QR code", share: "Share link", whatsapp: "WhatsApp", "com.whatsapp": "WhatsApp", "com.whatsapp.w4b": "WhatsApp Business",
   "com.google.android.gm": "Gmail", "com.google.android.googlequicksearchbox": "Google app", "org.telegram.messenger": "Telegram",
   "t.co": "X", "x.com": "X", "facebook.com": "Facebook", "instagram.com": "Instagram", "linkedin.com": "LinkedIn",
-  "google.com": "Google", "bing.com": "Bing", "github.com": "GitHub", "kigo.ke": "kigo.ke"
+  "google.com": "Google", "bing.com": "Bing", "duckduckgo.com": "DuckDuckGo", "github.com": "GitHub", "kigo.ke": "kigo.ke", "reddit.com": "Reddit"
 };
-let range = Number(localStorage.getItem("rill-dash-range")) || 30;
-let data = null;
+const DEVICE_NAMES = { android: "Android", ios: "iPhone or iPad", desktop: "Computer", other: "Other" };
+const PLACEMENT_NAMES = { hero: "Top of the page", install: "Install section", nav: "Menu bar", other: "Other" };
+const AGE_NAMES = { day: "Installed today", week: "Under a week", month: "1–4 weeks", quarter: "1–3 months", older: "Over 3 months" };
+const flag = code => /^[A-Z]{2}$/.test(code) ? String.fromCodePoint(...[...code].map(c => 0x1f1a5 + c.charCodeAt(0))) : "🌐";
+const countryName = code => code === "unknown" ? "Unknown" : (regions && regions.of(code)) || code;
+const dayLabel = d => d === state.data.today ? "Today" : dayFmt.format(asDate(d));
+const ago = ms => {
+  const s = Math.max(0, (Date.now() - ms) / 1000);
+  if (s < 90) return "just now";
+  if (s < 3600) return Math.round(s / 60) + " min ago";
+  if (s < 86400) return Math.round(s / 3600) + " h ago";
+  return Math.round(s / 86400) + " days ago";
+};
 
+/* ---------- appearance + gate ---------- */
 const appearance = {
   variables: {
     colorPrimary: "#ffffff", colorPrimaryForeground: "#000000", colorTextOnPrimaryBackground: "#000000",
@@ -239,178 +379,404 @@ const appearance = {
   },
   elements: { cardBox: { boxShadow: "inset 0 0 0 1px rgba(255,255,255,.08)", borderRadius: "26px" } }
 };
-
-/* ---------- gate states ---------- */
 function gate(title, text, opts = {}) {
-  $("#board").hidden = true; $("#ranges").hidden = true; $("#gate").hidden = false;
+  $("#board").hidden = true; $("#ranges").hidden = true; $("#reload").hidden = true; $("#gate").hidden = false;
   $("#gate-title").textContent = title; $("#gate-text").textContent = text;
-  $("#gate-id").hidden = !opts.id; if (opts.id) $("#uid").textContent = opts.id;
   const actions = $("#gate-actions"); actions.replaceChildren(...(opts.actions || [])); actions.hidden = !opts.actions;
   if (!opts.keepSignIn) $("#signin").replaceChildren();
 }
-function button(label, kind, onClick) {
-  const b = document.createElement("button"); b.className = "btn " + kind; b.type = "button"; b.textContent = label; b.onclick = onClick; return b;
-}
+function button(label, kind, onClick) { return el("button", { className: "btn " + kind, type: "button", textContent: label, onclick: onClick }); }
 
 /* ---------- data ---------- */
-async function token() { return DEMO ? "demo" : window.Clerk.session.getToken(); }
-
-async function load() {
-  $("#board").classList.add("loading");
+function query() {
+  if (state.range === "custom" && state.custom) return "from=" + state.custom.from + "&to=" + state.custom.to;
+  return "days=" + (state.range === "custom" ? "30" : state.range);
+}
+async function load({ quiet = false } = {}) {
+  if (state.loading) return;
+  state.loading = true;
+  const key = "rill-dash:" + query();
+  if (!quiet) {
+    const cached = sessionStorage.getItem(key);
+    if (cached) { try { const c = JSON.parse(cached); state.data = c.data; state.fetchedAt = c.at; showBoard(); render(); } catch (_) {} }
+    else $("#board").classList.add("loading");
+  }
+  $("#reload").classList.add("spin");
   try {
-    const r = DEMO ? demoResponse() : await fetch("/api/analytics-dashboard?days=" + range, { headers: { Authorization: "Bearer " + await token() }, cache: "no-store" });
+    const r = DEMO ? demoResponse() : await fetch("/api/analytics-dashboard?" + query(), { headers: { Authorization: "Bearer " + await window.Clerk.session.getToken() }, cache: "no-store" });
     const body = await r.json().catch(() => ({}));
     if (r.status === 401) return gate("Signed out", "Your session ended. Sign in again to continue.", { actions: [button("Sign in", "primary", () => window.Clerk.redirectToSignIn())] });
-    if (r.status === 403) return gate("Admins only", "This account isn’t the kigo.ke admin, so it can’t see Rill’s numbers.", {
-      actions: [button("Use another account", "primary", () => window.Clerk.signOut())]
-    });
+    if (r.status === 403) return gate("Admins only", "This account isn’t the kigo.ke admin, so it can’t see Rill’s numbers.", { actions: [button("Use another account", "primary", () => window.Clerk.signOut())] });
     showBoard();
     if (!r.ok) return banner(body.error === "storage_not_configured"
-      ? "<b>No storage connected.</b> Add an Upstash Redis store to the Rill project in Vercel (it sets KV_REST_API_URL and KV_REST_API_TOKEN), then redeploy."
-      : "<b>Couldn’t reach the analytics store.</b> Try again in a minute.");
+      ? "<b>No storage connected.</b> Add an Upstash Redis store to the Rill project in Vercel, then redeploy."
+      : body.error && body.error !== "storage_unavailable" ? "<b>That range doesn’t work.</b> Pick dates within the last 400 days, up to today." : "<b>Couldn’t reach the analytics store.</b> Try again in a minute.");
     $("#banner").hidden = true;
-    data = body; render();
+    state.data = body; state.fetchedAt = Date.now();
+    try { sessionStorage.setItem(key, JSON.stringify({ data: body, at: state.fetchedAt })); } catch (_) {}
+    render();
   } catch (_) {
     showBoard(); banner("<b>Couldn’t load analytics.</b> Check your connection and try again.");
-  } finally { $("#board").classList.remove("loading"); }
+  } finally {
+    state.loading = false;
+    $("#board").classList.remove("loading"); $("#reload").classList.remove("spin");
+  }
 }
-function showBoard() { $("#gate").hidden = true; $("#board").hidden = false; $("#ranges").hidden = false; movePill(); }
+function showBoard() { $("#gate").hidden = true; $("#board").hidden = false; $("#ranges").hidden = false; $("#reload").hidden = false; movePill(); }
 function banner(html) { const b = $("#banner"); b.innerHTML = html; b.hidden = false; }
 
+// Refresh every minute while the page is open, visible and showing today.
+setInterval(() => { if (state.data && document.visibilityState === "visible" && state.data.to === state.data.today) load({ quiet: true }); else renderStatus(); }, 60000);
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && state.data && Date.now() - state.fetchedAt > 60000) load({ quiet: true }); });
+
 /* ---------- render ---------- */
-const sum = (rows, k) => rows.reduce((t, r) => t + r[k], 0);
-function delta(el, now, before, hasPrev) {
-  el.className = "chip";
-  if (!hasPrev || before === 0) { el.textContent = now > 0 && hasPrev ? "New" : "–"; return; }
-  const pct = Math.round((now - before) / before * 100);
-  el.textContent = (pct > 0 ? "↑ " : pct < 0 ? "↓ " : "") + Math.abs(pct) + "%";
-  if (pct > 0) el.classList.add("up"); if (pct < 0) el.classList.add("down");
-}
-function render() {
-  const rows = data.days, prev = data.previous, n = rows.length || 1;
-  const hasPrev = prev.days > 0;
-  const visitors = sum(rows, "uniqueVisitors"), fromSite = sum(rows, "uniqueDownloaders"), shared = sum(rows, "directDownloads");
-  const downloads = fromSite + shared, activeAvg = sum(rows, "appActiveInstalls") / n;
-  const today = rows[rows.length - 1] || {};
-  $("#visitors").textContent = nf.format(visitors);
-  delta($("#visitors-delta"), visitors, prev.uniqueVisitors, hasPrev);
-  $("#vs").textContent = hasPrev ? "vs the " + prev.days + " days before" : "";
-  $("#downloads").textContent = nf.format(downloads);
-  delta($("#dl-delta"), downloads, prev.uniqueDownloaders + prev.directDownloads, hasPrev);
-  $("#downloads-sub").innerHTML = "<b>" + nf.format(fromSite) + "</b> from the site · <b>" + nf.format(shared) + "</b> from shared links";
-  const conv = visitors ? fromSite / visitors * 100 : 0;
-  $("#conversion").innerHTML = (conv >= 10 || conv === 0 ? Math.round(conv) : conv.toFixed(1)) + "<span>%</span>";
-  requestAnimationFrame(() => $("#conversion-bar").style.width = Math.min(conv, 100) + "%");
-  $("#active").innerHTML = nf.format(Math.round(activeAvg)) + "<span>/day</span>";
-  delta($("#act-delta"), activeAvg, prev.appActiveInstalls / Math.max(prev.days, 1), hasPrev);
-  $("#active-sub").innerHTML = "<b>" + nf.format(today.appActiveInstalls || 0) + "</b> opened Rill today";
-
-  const top = data.sources || [], most = top.length ? top[0].visitors : 1;
-  $("#sources").replaceChildren(...(top.length ? top.slice(0, 6).map(src => {
-    const li = document.createElement("li"), name = document.createElement("span"), n = document.createElement("span"), bar = document.createElement("div"), fill = document.createElement("i");
-    name.textContent = SOURCE_NAMES[src.name] || src.name; n.textContent = nf.format(src.visitors);
-    bar.className = "bar"; bar.append(fill); li.append(name, n, bar);
-    requestAnimationFrame(() => fill.style.width = (src.visitors / most * 100) + "%");
-    return li;
-  }) : [Object.assign(document.createElement("li"), { className: "empty", textContent: "No visits with a source in this period yet." })]));
-  const gh = data.github;
-  $("#github-card").hidden = !gh;
-  if (gh) {
-    $("#gh-total").textContent = nf.format(gh.total);
-    $("#gh-releases").replaceChildren(...gh.releases.slice(0, 4).map(rel => {
-      const d = document.createElement("div"); d.className = "rel";
-      const t = document.createElement("span"); t.textContent = rel.tag + " · " + shortFmt.format(new Date(rel.published));
-      const b = document.createElement("b"); b.textContent = nf.format(rel.apk);
-      d.append(t, b); return d;
-    }));
+function deltaChip(chip, now, before, comparable) {
+  chip.className = "chip";
+  if (!comparable || before === null || now === null) { chip.className = "chip quiet"; chip.textContent = ""; return false; }
+  const diff = now - before;
+  if (Math.abs(before) < 10 || Math.abs(now) < 10) {
+    const d = Math.round(diff * 10) / 10;
+    chip.textContent = (d > 0 ? "+" : d < 0 ? "−" : "±") + nf.format(Math.abs(d));
+  } else {
+    const pct = Math.round(diff / before * 100);
+    chip.textContent = (pct > 0 ? "↑ " : pct < 0 ? "↓ " : "") + Math.abs(pct) + "%";
   }
+  if (diff > 0) chip.classList.add("up"); if (diff < 0) chip.classList.add("down");
+  return true;
+}
+function fmtValue(key, v) {
+  if (v === null) return "–";
+  return nf.format(METRICS[key].total === "avg" ? Math.round(v) : v);
+}
 
-  const cell = (v, cls = "") => { const td = document.createElement("td"); td.textContent = typeof v === "number" ? nf.format(v) : v; if (v === 0) td.className = "z"; if (cls) td.classList.add(cls); return td; };
-  $("#rows").replaceChildren(...rows.slice().reverse().map(r => {
-    const tr = document.createElement("tr");
-    tr.append(cell(r.day === data.today ? "Today" : dayFmt.format(asDate(r.day))), cell(r.uniqueVisitors), cell(r.visits, "hide-sm"), cell(r.uniqueDownloaders + r.directDownloads), cell(r.directDownloads, "hide-sm"), cell(r.appActiveInstalls));
-    return tr;
+function render() {
+  const d = state.data, rows = d.days, today = rows[rows.length - 1] || {};
+  renderStatus();
+  // Today strip
+  const showToday = d.to === d.today && rows.length > 1;
+  $("#today").hidden = !showToday;
+  if (showToday) $("#today").replaceChildren(
+    el("span", { className: "lbl", textContent: "Today so far" }),
+    el("span", {}, el("b", { textContent: nf.format(today.uniqueVisitors) }), "visitors"),
+    el("span", {}, el("b", { textContent: nf.format(today.uniqueDownloaders + today.directDownloads) }), "downloads"),
+    el("span", {}, el("b", { textContent: nf.format(today.appActiveInstalls) }), "opened Rill"),
+    today.apkDownloads !== null ? el("span", {}, el("b", { textContent: nf.format(today.apkDownloads) }), "APK downloads") : null
+  );
+
+  // Metric cards
+  const prev = d.previous;
+  $("#metrics").replaceChildren(...Object.keys(METRICS).map(key => {
+    const m = METRICS[key], v = periodValue(key, rows);
+    const chip = el("span", { className: "chip" });
+    deltaChip(chip, v, prevValue(key, prev), prev.comparable);
+    const sub = {
+      visitors: () => [el("b", { textContent: nf.format(sum(rows, r => r.visits)) }), " page views"],
+      downloads: () => [el("b", { textContent: nf.format(sum(rows, r => r.uniqueDownloaders)) }), " from the site · ", el("b", { textContent: nf.format(sum(rows, r => r.directDownloads)) }), " shared links"],
+      active: () => ["Opted-in phones · ", el("b", { textContent: nf.format(sum(rows, r => r.newInstalls)) }), " new"],
+      apk: () => v === null ? ["Daily counts start after the first nightly snapshot"] : ["Includes in-app updates"]
+    }[key]();
+    const card = el("button", { className: "card", type: "button", onclick: () => { state.metric = key; localStorage.setItem("rill-dash-metric", key); render(); } },
+      el("div", { className: "k" }, m.short, chip),
+      el("div", { className: "v" }, fmtValue(key, v), m.unit && v !== null ? el("span", { textContent: m.unit }) : null),
+      el("div", { className: "s" }, ...sub));
+    card.setAttribute("aria-pressed", state.metric === key);
+    return card;
   }));
+
+  // Hero
+  const key = state.metric, m = METRICS[key], v = periodValue(key, rows);
+  $("#metric-label").textContent = m.label + (m.total === "avg" ? " · daily average" : "");
+  $("#big").replaceChildren(fmtValue(key, v), m.unit && v !== null ? el("small", { textContent: m.unit }) : "");
+  const shown = deltaChip($("#big-delta"), v, prevValue(key, prev), prev.comparable);
+  $("#vs").textContent = shown ? "vs " + shortFmt.format(asDate(prev.from)) + " – " + shortFmt.format(asDate(prev.to))
+    : d.from <= d.trackingStart ? "Counting since " + longFmt.format(asDate(d.trackingStart)) : (key === "apk" ? "" : "No full earlier period to compare yet");
+  $("#legend").replaceChildren(...[el("span", {}, el("i"), m.short), m.pair ? el("span", {}, el("i", { className: "dash" }), METRICS[m.pair].short) : null].filter(Boolean));
   drawChart();
-  for (const el of document.querySelectorAll(".hero, .card")) { el.classList.remove("fade"); void el.offsetWidth; el.classList.add("fade"); }
+
+  renderFunnel(rows);
+  renderLists();
+  renderApp();
+  renderTable();
+  for (const e of document.querySelectorAll("#hero, #metrics .card")) { e.classList.remove("fade"); void e.offsetWidth; e.classList.add("fade"); }
+}
+
+function renderStatus() {
+  const d = state.data; if (!d) return;
+  const health = (label, at, okH, warnH) => {
+    const h = at ? (Date.now() - at) / 3.6e6 : Infinity;
+    const cls = h <= okH ? "ok" : h <= warnH ? "warn" : "bad";
+    return el("span", { className: "dot " + cls, title: at ? new Date(at).toLocaleString("en-GB") : "" }, el("i"), label + " " + (at ? ago(at) : "never yet"));
+  };
+  $("#status").replaceChildren(
+    health("Last site event", d.health && d.health.lastSite, 6, 24),
+    health("Last app event", d.health && d.health.lastApp, 24, 72),
+    el("span", { textContent: "Counting since " + longFmt.format(asDate(d.trackingStart)) }),
+    el("span", { className: "sep", textContent: (d.from === d.to ? dayLabel(d.from) : shortFmt.format(asDate(d.from)) + " – " + (d.to === d.today ? "today" : shortFmt.format(asDate(d.to)))) + " · updated " + ago(state.fetchedAt) })
+  );
+}
+
+function barRow(name, count, max, extra) {
+  const fill = el("i");
+  requestAnimationFrame(() => fill.style.width = (max ? count / max * 100 : 0) + "%");
+  return el("li", {}, el("span", { className: "nm", textContent: name }), el("span", { className: "ct" }, nf.format(count), extra ? el("span", { textContent: extra }) : null), el("div", { className: "bar" }, fill));
+}
+function fillList(target, items, name, count, emptyText, limit = 6) {
+  const list = items.slice(0, limit), max = list.length ? count(list[0]) : 0, total = items.reduce((s, x) => s + count(x), 0);
+  $(target).replaceChildren(...(list.length ? list.map(x => barRow(name(x), count(x), max, total ? pf.format(count(x) / total) : "")) : [el("li", { className: "empty", textContent: emptyText })]));
+}
+
+function renderFunnel(rows) {
+  const steps = [
+    ["Visited the site", sum(rows, r => r.uniqueVisitors)],
+    ["Tapped download", sum(rows, r => r.uniqueDownloaders)],
+    ["Reached the APK on GitHub", sum(rows, r => r.downloadRedirects)],
+    ["Opened Rill (opted-in)", sum(rows, r => r.newInstalls)]
+  ];
+  const top = steps[0][1] || 0;
+  $("#funnel").replaceChildren(...steps.map(([t, n], i) => {
+    const fill = el("i", { className: i === 3 ? "mute" : "" });
+    requestAnimationFrame(() => fill.style.width = (top ? Math.min(n / top, 1) * 100 : 0) + "%");
+    const pct = i === 0 ? "" : steps[i - 1][1] ? pf.format(n / steps[i - 1][1]) : "–";
+    return el("div", { className: "step" }, el("div", { className: "t", textContent: t }), el("div", { className: "n", textContent: nf.format(n) }), el("div", { className: "bar" }, fill),
+      el("div", { className: "p" }, i === 0 ? el("span", { textContent: "people per day, added up" }) : pct, i === 0 ? null : el("span", { textContent: " of the step before" })));
+  }));
+  const shared = sum(rows, r => r.directDownloads);
+  $("#funnel-sub").textContent = "How far visitors get, in this period." + (shared ? " Plus " + nf.format(shared) + " downloads from shared links, which skip the site." : "") + " The last step only sees phones that share usage.";
+}
+
+function renderLists() {
+  const d = state.data;
+  fillList("#sources", d.sources, x => SOURCE_NAMES[x.name] || x.name, x => x.visitors, "No visits with a source in this period yet.");
+  fillList("#devices", d.devices, x => DEVICE_NAMES[x.name] || x.name, x => x.visitors, "Phone type is recorded from today on.");
+  fillList("#countries", d.countries, x => flag(x.name) + "  " + countryName(x.name), x => x.visitors, "Country is recorded from today on.");
+  fillList("#placements", d.placements, x => PLACEMENT_NAMES[x.name] || x.name, x => x.taps, "Button position is recorded from today on.");
+  const total = d.devices.reduce((s, x) => s + x.visitors, 0), ios = (d.devices.find(x => x.name === "ios") || {}).visitors || 0;
+  $("#ios-callout").hidden = !(ios && total);
+  if (ios && total) $("#ios-callout").textContent = pf.format(ios / total) + " of visitors are on an iPhone or iPad and can’t install Rill.";
+}
+
+function renderApp() {
+  const d = state.data, app = d.app, gh = d.github;
+  // versions
+  const latestTag = gh && gh.latest ? gh.latest.tag.replace(/^v/, "") : null;
+  $("#versions-sub").textContent = app.versions ? "Opted-in phones on " + dayLabel(app.versions.day) + (latestTag ? " · newest is " + latestTag : "") : "Opted-in phones on their latest day";
+  fillList("#versions", app.versions ? app.versions.list : [], x => x.name + (x.name === latestTag ? "  · newest" : ""), x => x.installs, "Reported by Rill 0.13.3 and later.");
+  // ages
+  const ages = ["day", "week", "month", "quarter", "older"].map(k => ({ name: k, n: app.ages[k] || 0 })).filter(x => x.n);
+  const maxAge = Math.max(0, ...ages.map(x => x.n)), ageTotal = ages.reduce((s, x) => s + x.n, 0);
+  $("#ages").replaceChildren(...(ages.length ? ages.map(x => barRow(AGE_NAMES[x.name], x.n, maxAge, pf.format(x.n / ageTotal))) : [el("li", { className: "empty", textContent: "Reported by Rill 0.13.3 and later." })]));
+  // text quality
+  const seen = app.textsRead + app.textsUnrecognised;
+  $("#quality").replaceChildren(...(seen ? [
+    el("div", { className: "stat" }, pf.format(app.textsRead / seen), el("span", { textContent: "recognised" })),
+    el("div", { className: "bar", style: "margin:10px 0 14px" }, (() => { const i = el("i"); requestAnimationFrame(() => i.style.width = app.textsRead / seen * 100 + "%"); return i; })()),
+    el("div", { className: "kv" }, "Payment texts read", el("b", { textContent: nf.format(app.textsRead) })),
+    el("div", { className: "kv" }, "From a known sender but not understood", el("b", { textContent: nf.format(app.textsUnrecognised) }))
+  ] : [el("div", { className: "list" }, el("span", { className: "empty", textContent: "Reported by Rill 0.13.3 and later. Only counts, never the texts." }))]));
+  // reach
+  const rows = d.days, last = rows[rows.length - 1] || {};
+  const reach = [];
+  if (gh && gh.latest) {
+    const since = Math.max(0, Math.round((asDate(d.today) - asDate(gh.latest.day || d.today)) / 864e5));
+    reach.push(el("div", { className: "stat" }, nf.format(gh.latest.apk), el("span", { textContent: "downloads of " + gh.latest.tag })));
+    reach.push(el("div", { className: "kv" }, "Shipped", el("b", { textContent: shortFmt.format(new Date(gh.latest.published)) + " · " + (since === 0 ? "today" : since === 1 ? "yesterday" : since + " days ago") })));
+    reach.push(el("div", { className: "kv" }, "Opted-in phones open today", el("b", { textContent: nf.format(last.appActiveInstalls || 0) })));
+    if (gh.latest.apk >= 5 && since >= 2) reach.push(el("div", { className: "kv" }, "Roughly sharing usage", el("b", { textContent: "≈ " + pf.format(Math.min(1, (last.appActiveInstalls || 0) / gh.latest.apk)) })));
+    reach.push(el("div", { className: "sub", style: "margin-top:10px", textContent: "Phones with automatic updates on fetch each new APK within a day or two, so the newest release’s count is a fair guess at how many phones run Rill." }));
+  } else reach.push(el("div", { className: "list" }, el("span", { className: "empty", textContent: "GitHub couldn’t be reached just now." })));
+  $("#reach").replaceChildren(...reach);
+  $("#github-card").hidden = !gh;
+  if (gh) $("#releases").replaceChildren(
+    el("div", { className: "kv" }, "All releases", el("b", { textContent: nf.format(gh.total) })),
+    ...gh.releases.slice(0, 6).map(rel => el("div", { className: "kv" }, rel.tag + " · " + shortFmt.format(new Date(rel.published)), el("b", { textContent: nf.format(rel.apk) }))));
 }
 
 /* ---------- chart ---------- */
 function smooth(pts) {
-  // Monotone cubic (Fritsch–Carlson): smooth, never overshoots below zero.
   if (pts.length < 2) return pts.length ? `M${pts[0][0]},${pts[0][1]}` : "";
   const n = pts.length, dx = [], m = [], t = [];
   for (let i = 0; i < n - 1; i++) { dx[i] = pts[i + 1][0] - pts[i][0]; m[i] = (pts[i + 1][1] - pts[i][1]) / dx[i]; }
   t[0] = m[0]; t[n - 1] = m[n - 2];
   for (let i = 1; i < n - 1; i++) t[i] = m[i - 1] * m[i] <= 0 ? 0 : 3 * (dx[i - 1] + dx[i]) / ((2 * dx[i] + dx[i - 1]) / m[i - 1] + (dx[i] + 2 * dx[i - 1]) / m[i]);
   let d = `M${pts[0][0]},${pts[0][1]}`;
-  for (let i = 0; i < n - 1; i++) {
-    const h = dx[i] / 3;
-    d += `C${pts[i][0] + h},${pts[i][1] + h * t[i]} ${pts[i + 1][0] - h},${pts[i + 1][1] - h * t[i + 1]} ${pts[i + 1][0]},${pts[i + 1][1]}`;
-  }
+  for (let i = 0; i < n - 1; i++) { const h = dx[i] / 3; d += `C${pts[i][0] + h},${pts[i][1] + h * t[i]} ${pts[i + 1][0] - h},${pts[i + 1][1] - h * t[i + 1]} ${pts[i + 1][0]},${pts[i + 1][1]}`; }
   return d;
 }
+// Long ranges read better by week (Monday start).
+function series() {
+  const rows = state.data.days, weekly = rows.length > 45;
+  const m = METRICS[state.metric], pair = m.pair ? METRICS[m.pair] : null;
+  if (!weekly) return { weekly, points: rows.map(r => ({ from: r.day, to: r.day, v: m.value(r), p: pair ? pair.value(r) : null })) };
+  const groups = [];
+  for (const r of rows) {
+    const dow = (asDate(r.day).getUTCDay() + 6) % 7;
+    if (!groups.length || dow === 0) groups.push([]);
+    groups[groups.length - 1].push(r);
+  }
+  const agg = (list, metric) => {
+    const known = list.filter(r => metric.value(r) !== null);
+    if (!known.length) return null;
+    const s = sum(known, metric.value);
+    return metric.total === "avg" ? s / known.length : s;
+  };
+  return { weekly, points: groups.map(g => ({ from: g[0].day, to: g[g.length - 1].day, v: agg(g, m), p: pair ? agg(g, pair) : null })) };
+}
 function drawChart() {
-  const rows = data.days, svg = $("#plot"), box = $("#chart");
-  const W = box.clientWidth, H = box.clientHeight, pad = 8, top = 12;
+  const { weekly, points } = series(), svg = $("#plot"), box = $("#chart"), d = state.data;
+  const W = box.clientWidth, H = box.clientHeight, pad = 8, top = 22;
   svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
-  const max = Math.max(4, ...rows.map(r => r.uniqueVisitors), ...rows.map(r => r.uniqueDownloaders + r.directDownloads)) * 1.12;
-  const x = i => pad + (rows.length < 2 ? (W - 2 * pad) / 2 : i * (W - 2 * pad) / (rows.length - 1));
+  const vals = points.flatMap(p => [p.v, p.p]).filter(v => v !== null);
+  const max = Math.max(4, ...vals) * 1.12;
+  const x = i => pad + (points.length < 2 ? (W - 2 * pad) / 2 : i * (W - 2 * pad) / (points.length - 1));
   const y = v => top + (H - top) * (1 - v / max);
-  const vp = rows.map((r, i) => [x(i), y(r.uniqueVisitors)]), dp = rows.map((r, i) => [x(i), y(r.uniqueDownloaders + r.directDownloads)]);
-  const line = smooth(vp);
+  const firstKnown = points.findIndex(p => p.v !== null);
+  const known = points.map((p, i) => [x(i), y(p.v || 0), p.v]).filter((_, i) => firstKnown >= 0 && i >= firstKnown);
+  const line = smooth(known.map(([a, b]) => [a, b]));
+  const pairPts = points.map((p, i) => p.p === null ? null : [x(i), y(p.p)]).filter(Boolean);
   const grid = [0.25, 0.5, 0.75].map(f => `<line x1="${pad}" x2="${W - pad}" y1="${top + (H - top) * f}" y2="${top + (H - top) * f}" stroke="rgba(255,255,255,.1)" stroke-dasharray="2 6"/>`).join("");
-  svg.innerHTML = `<defs><linearGradient id="fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".38"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>${grid}
-    <path d="${line}L${x(rows.length - 1)},${H}L${x(0)},${H}Z" fill="url(#fill)"/>
-    <path d="${line}" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/>
-    <path d="${smooth(dp)}" fill="none" stroke="rgba(255,255,255,.75)" stroke-width="2" stroke-dasharray="4 5" stroke-linecap="round"/>
+  // Release markers
+  const byPoint = new Map();
+  for (const rel of (d.github && d.github.inRange) || []) {
+    const i = points.findIndex(p => rel.day >= p.from && rel.day <= p.to);
+    if (i >= 0) byPoint.set(i, (byPoint.get(i) || []).concat(rel.tag.replace(/[^\w.-]/g, "")));
+  }
+  let lastLabel = -Infinity;
+  const marks = [...byPoint].sort((a, b) => a[0] - b[0]).map(([i, tags]) => {
+    const rel = { tag: tags.length > 1 ? tags[tags.length - 1] + "/" + tags[0].replace(/^v/, "") : tags[0] };
+    const X = x(i), anchor = X > W - 60 ? "end" : X < 60 ? "start" : "middle";
+    return `<line x1="${X}" x2="${X}" y1="14" y2="${H}" stroke="rgba(255,255,255,.45)" stroke-dasharray="3 4"/>${X - lastLabel < 64 ? "" : (lastLabel = X, `<text class="rel-tag" x="${X}" y="10" text-anchor="${anchor}">${rel.tag.replace(/[^\w.\/-]/g, "")}</text>`)}`;
+  }).join("");
+  svg.innerHTML = `<defs><linearGradient id="fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".38"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>${grid}${marks}
+    ${known.length ? `<path d="${line}L${known[known.length - 1][0]},${H}L${known[0][0]},${H}Z" fill="url(#fill)"/><path d="${line}" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/>` : ""}
+    ${pairPts.length > 1 ? `<path d="${smooth(pairPts)}" fill="none" stroke="rgba(255,255,255,.75)" stroke-width="2" stroke-dasharray="4 5" stroke-linecap="round"/>` : ""}
     <g id="hover" opacity="0"><line id="hl" y1="${top}" y2="${H}" stroke="rgba(255,255,255,.5)"/><circle id="hv" r="5" fill="#fff" stroke="#1a4cb4" stroke-width="2.5"/><circle id="hd" r="4" fill="#1a4cb4" stroke="#fff" stroke-width="2"/></g>`;
-  $("#empty").hidden = rows.some(r => r.uniqueVisitors || r.uniqueDownloaders || r.directDownloads);
-  const ticks = rows.length <= 7 ? rows.map((_, i) => i) : [0, Math.round((rows.length - 1) / 3), Math.round((rows.length - 1) * 2 / 3), rows.length - 1];
-  $("#xaxis").replaceChildren(...ticks.map(i => { const s = document.createElement("span"); s.textContent = rows[i].day === data.today ? "Today" : shortFmt.format(asDate(rows[i].day)); return s; }));
+  const anything = vals.some(v => v > 0);
+  $("#empty").hidden = anything;
+  $("#empty").textContent = state.metric === "apk" && firstKnown < 0 ? "Daily APK downloads start after tonight’s first snapshot." : "Nothing counted in this period yet.";
+  const ticks = points.length <= 7 ? points.map((_, i) => i) : [0, Math.round((points.length - 1) / 3), Math.round((points.length - 1) * 2 / 3), points.length - 1];
+  $("#xaxis").replaceChildren(...ticks.map(i => el("span", { textContent: points[i].from === d.today ? "Today" : (weekly ? "wk " : "") + shortFmt.format(asDate(points[i].from)) })));
 
-  const tip = $("#tip"), hover = svg.querySelector("#hover");
+  const tip = $("#tip"), hover = svg.querySelector("#hover"), m = METRICS[state.metric], pair = m.pair ? METRICS[m.pair] : null;
   const show = e => {
     const rect = svg.getBoundingClientRect();
-    const i = Math.max(0, Math.min(rows.length - 1, Math.round((e.clientX - rect.left - pad) / ((W - 2 * pad) / Math.max(rows.length - 1, 1)))));
-    const r = rows[i];
+    const i = Math.max(0, Math.min(points.length - 1, Math.round((e.clientX - rect.left - pad) / ((W - 2 * pad) / Math.max(points.length - 1, 1)))));
+    const p = points[i];
     hover.setAttribute("opacity", 1);
-    svg.querySelector("#hl").setAttribute("x1", x(i)); svg.querySelector("#hl").setAttribute("x2", x(i));
-    svg.querySelector("#hv").setAttribute("cx", x(i)); svg.querySelector("#hv").setAttribute("cy", vp[i][1]);
-    svg.querySelector("#hd").setAttribute("cx", x(i)); svg.querySelector("#hd").setAttribute("cy", dp[i][1]);
-    tip.innerHTML = `<b>${r.day === data.today ? "Today" : dayFmt.format(asDate(r.day))}</b>${nf.format(r.uniqueVisitors)} visitors · ${nf.format(r.uniqueDownloaders + r.directDownloads)} downloads`;
+    for (const id of ["hl"]) { svg.querySelector("#" + id).setAttribute("x1", x(i)); svg.querySelector("#" + id).setAttribute("x2", x(i)); }
+    const hv = svg.querySelector("#hv"), hd = svg.querySelector("#hd");
+    hv.setAttribute("cx", x(i)); hv.setAttribute("cy", y(p.v || 0)); hv.style.display = p.v === null ? "none" : "";
+    hd.setAttribute("cx", x(i)); hd.setAttribute("cy", y(p.p || 0)); hd.style.display = p.p === null ? "none" : "";
+    const when = weekly ? "Week of " + shortFmt.format(asDate(p.from)) : dayLabel(p.from);
+    const rel = ((d.github && d.github.inRange) || []).filter(r => r.day >= p.from && r.day <= p.to).map(r => r.tag);
+    tip.replaceChildren(el("b", { textContent: when + (rel.length ? " · " + rel.join(", ") + " shipped" : "") }),
+      (p.v === null ? "–" : nf.format(Math.round(p.v))) + " " + m.tip + (m.total === "avg" && weekly ? " a day" : "") + (pair && p.p !== null ? " · " + nf.format(Math.round(p.p)) + " " + pair.tip : ""));
     tip.style.left = Math.min(Math.max(x(i), tip.offsetWidth / 2), W - tip.offsetWidth / 2) + "px";
     tip.style.opacity = 1;
   };
   svg.onpointermove = show; svg.onpointerdown = show;
   svg.onpointerleave = () => { hover.setAttribute("opacity", 0); tip.style.opacity = 0; };
 }
-addEventListener("resize", () => { if (data) drawChart(); movePill(); });
+addEventListener("resize", () => { if (state.data) drawChart(); movePill(); });
+
+/* ---------- table ---------- */
+const COLUMNS = [
+  ["day", "Day", r => r.day],
+  ["visitors", "Visitors", r => r.uniqueVisitors],
+  ["views", "Page views", r => r.visits, true],
+  ["downloads", "Downloads", r => r.uniqueDownloaders + r.directDownloads],
+  ["shared", "Shared links", r => r.directDownloads, true],
+  ["github", "Reached GitHub", r => r.downloadRedirects, true],
+  ["apk", "APK downloads", r => r.apkDownloads, true],
+  ["active", "Active installs", r => r.appActiveInstalls],
+  ["new", "New installs", r => r.newInstalls, true]
+];
+function renderTable() {
+  const d = state.data, { key, dir } = state.sort, col = COLUMNS.find(c => c[0] === key) || COLUMNS[0];
+  const rel = {}; for (const r of (d.github && d.github.inRange) || []) (rel[r.day] = rel[r.day] || []).push(r.tag);
+  $("#thead").replaceChildren(...COLUMNS.map(([k, label, , hide]) => {
+    const th = el("th", { textContent: label, className: hide ? "hide-sm" : "", onclick: () => { state.sort = { key: k, dir: state.sort.key === k && state.sort.dir === "descending" ? "ascending" : "descending" }; renderTable(); } });
+    if (k === key) th.setAttribute("aria-sort", dir);
+    return th;
+  }));
+  const rows = d.days.slice().sort((a, b) => { const va = col[2](a) ?? -1, vb = col[2](b) ?? -1; return (va < vb ? -1 : va > vb ? 1 : 0) * (dir === "ascending" ? 1 : -1); });
+  $("#rows").replaceChildren(...rows.map(r => el("tr", {}, ...COLUMNS.map(([k, , f, hide]) => {
+    const v = f(r), td = el("td", { className: (hide ? "hide-sm " : "") + (v === 0 || v === null ? "z" : "") });
+    if (k === "day") { td.textContent = dayLabel(r.day); for (const t of rel[r.day] || []) td.append(el("span", { className: "rel", textContent: t })); }
+    else td.textContent = v === null ? "–" : nf.format(v);
+    return td;
+  }))));
+}
+$("#csv").addEventListener("click", e => {
+  e.preventDefault(); e.stopPropagation();
+  const d = state.data; if (!d) return;
+  const lines = [COLUMNS.map(c => c[1]).join(",")].concat(d.days.map(r => COLUMNS.map(c => { const v = c[2](r); return v === null ? "" : v; }).join(",")));
+  const a = el("a", { href: URL.createObjectURL(new Blob([lines.join("\n") + "\n"], { type: "text/csv" })), download: `rill-analytics-${d.from}-to-${d.to}.csv` });
+  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+});
 
 /* ---------- range control ---------- */
 function movePill() {
-  const on = $(`#ranges [data-days="${range}"]`), pill = $("#ranges .pill");
+  const on = $(`#ranges [data-range="${state.range}"]`), pill = $("#ranges .pill");
   for (const b of document.querySelectorAll("#ranges button")) b.setAttribute("aria-pressed", b === on);
   if (on && on.offsetWidth) { pill.style.left = on.offsetLeft + "px"; pill.style.width = on.offsetWidth + "px"; }
+  $("#custom").hidden = state.range !== "custom";
+}
+function todayNairobi() { return new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Nairobi" }).format(new Date()); }
+function setCustom(from, to) {
+  state.custom = { from, to }; localStorage.setItem("rill-dash-custom", JSON.stringify(state.custom));
+  $("#from").value = from; $("#to").value = to; load();
 }
 $("#ranges").addEventListener("click", e => {
-  const b = e.target.closest("[data-days]"); if (!b || Number(b.dataset.days) === range) return;
-  range = Number(b.dataset.days); localStorage.setItem("rill-dash-range", range); movePill(); load();
+  const b = e.target.closest("[data-range]"); if (!b) return;
+  state.range = b.dataset.range; localStorage.setItem("rill-dash-range", state.range); movePill();
+  if (state.range === "custom") {
+    const t = todayNairobi();
+    $("#from").value = (state.custom && state.custom.from) || shift(t, -13); $("#to").value = (state.custom && state.custom.to) || t;
+    $("#from").max = $("#to").max = t; $("#from").min = $("#to").min = shift(t, -399);
+    if (!state.custom) return; // wait for dates
+  }
+  load();
 });
+$("#custom").addEventListener("submit", e => { e.preventDefault(); if ($("#from").value && $("#to").value) setCustom(...[$("#from").value, $("#to").value].sort()); });
+$("#custom").addEventListener("click", e => {
+  const q = e.target.closest("[data-quick]"); if (!q) return;
+  const t = todayNairobi(), first = t.slice(0, 8) + "01";
+  if (q.dataset.quick === "this-month") setCustom(first, t);
+  if (q.dataset.quick === "last-month") { const end = shift(first, -1); setCustom(end.slice(0, 8) + "01", end); }
+  if (q.dataset.quick === "since-start") setCustom(state.data ? state.data.trackingStart : "2026-12-14", t);
+});
+$("#reload").addEventListener("click", () => load({ quiet: true }));
 
 /* ---------- demo (localhost only, made-up numbers) ---------- */
 function demoResponse() {
-  const today = new Date().toISOString().slice(0, 10), mk = (from, n) => Array.from({ length: n }, (_, k) => {
-    const d = new Date(today + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() - (from + n - 1 - k));
-    const t = from + n - 1 - k, v = Math.round(38 + 22 * Math.sin(t / 4) + 30 * Math.exp(-t / 12) + (t * 7 % 11));
-    const dl = Math.round(v * (0.16 + (t % 5) / 60));
-    return { day: d.toISOString().slice(0, 10), visits: Math.round(v * 1.4), uniqueVisitors: v, downloadClicks: dl + 2, uniqueDownloaders: dl, downloadRedirects: Math.max(0, dl - 1), directDownloads: Math.round(dl / 3), appActiveInstalls: 120 + Math.round(30 * Math.exp(-t / 20)) + (t % 4) };
+  const today = todayNairobi();
+  let from, to;
+  if (state.range === "custom" && state.custom) ({ from, to } = state.custom); else { to = today; from = shift(today, -(Number(state.range === "custom" ? 30 : state.range) - 1)); }
+  const n = Math.round((asDate(to) - asDate(from)) / 864e5) + 1;
+  const mk = (start, count) => Array.from({ length: count }, (_, k) => {
+    const day = shift(start, k), t = Math.round((asDate(today) - asDate(day)) / 864e5);
+    const v = Math.round(38 + 22 * Math.sin(t / 4) + 30 * Math.exp(-t / 12) + (t * 7 % 11)), dl = Math.round(v * (0.16 + (t % 5) / 60));
+    return { day, visits: Math.round(v * 1.4), uniqueVisitors: v, downloadClicks: dl + 2, uniqueDownloaders: dl, downloadRedirects: Math.max(0, dl - 1), directDownloads: Math.round(dl / 3),
+      appActiveInstalls: 120 + Math.round(30 * Math.exp(-t / 20)) + (t % 4), apkDownloads: t > 40 ? null : 9 + (t * 5 % 13), newInstalls: 2 + (t % 4), textsRead: 300 + t, textsUnrecognised: t % 3,
+      versions: t < 2 ? { "0.13.3": 70 + t, "0.13.2": 40, "0.12.0": 9 } : {} };
   });
-  const days = mk(0, range), prevRows = mk(range, range);
-  const previous = { days: range }; for (const k of Object.keys(days[0]).filter(k => k !== "day")) previous[k] = prevRows.reduce((s, r) => s + r[k], 0);
-  const sources = [["direct", .46], ["whatsapp", .21], ["google.com", .14], ["x.com", .08], ["github.com", .06], ["kigo.ke", .05]].map(([name, f]) => ({ name, visitors: Math.round(previous.uniqueVisitors * f) }));
-  const github = { total: 412, releases: [["v0.13.2", 3], ["v0.13.1", 61], ["v0.13.0", 22], ["v0.12.0", 47]].map(([tag, apk], i) => ({ tag, apk, published: new Date(Date.now() - i * 4 * 864e5).toISOString() })) };
-  return { status: 200, ok: true, json: async () => ({ timezone: "Africa/Nairobi", today, range, days, previous, sources, github }) };
+  const days = mk(from, n), prevRows = mk(shift(from, -n), n);
+  const previous = { from: shift(from, -n), to: shift(from, -1), days: n, comparable: true };
+  for (const k of ["visits", "uniqueVisitors", "downloadClicks", "uniqueDownloaders", "downloadRedirects", "directDownloads", "appActiveInstalls"]) previous[k] = sum(prevRows, r => r[k]);
+  const V = sum(days, r => r.uniqueVisitors);
+  const share = list => list.map(([name, f]) => ({ name, visitors: Math.round(V * f) }));
+  const rel = (tag, ago, apk) => ({ tag, apk, published: new Date(Date.now() - ago * 864e5).toISOString(), day: shift(today, -ago) });
+  const releases = [rel("v0.13.3", 0, 41), rel("v0.13.2", 4, 186), rel("v0.13.1", 9, 61), rel("v0.13.0", 9, 22), rel("v0.12.0", 13, 47), rel("v0.11.0", 26, 58)];
+  return { status: 200, ok: true, json: async () => ({
+    timezone: "Africa/Nairobi", today, trackingStart: shift(today, -120), from, to, days, previous,
+    sources: share([["direct", .41], ["whatsapp", .2], ["qr", .09], ["google.com", .12], ["share", .06], ["x.com", .05], ["github.com", .04]]),
+    devices: share([["android", .71], ["ios", .14], ["desktop", .13], ["other", .02]]),
+    countries: share([["KE", .82], ["UG", .05], ["TZ", .04], ["US", .03], ["GB", .02], ["unknown", .04]]).map(x => ({ ...x })),
+    placements: [{ name: "hero", taps: 420 }, { name: "install", taps: 260 }, { name: "nav", taps: 90 }],
+    app: { versions: { day: today, list: [{ name: "0.13.3", installs: 70 }, { name: "0.13.2", installs: 40 }, { name: "0.12.0", installs: 9 }] }, ages: { day: 6, week: 19, month: 41, quarter: 33, older: 21 }, textsRead: sum(days, r => r.textsRead), textsUnrecognised: sum(days, r => r.textsUnrecognised) },
+    github: { total: 415, latest: releases[0], releases, inRange: releases.filter(r => r.day >= from && r.day <= to) },
+    health: { lastSite: Date.now() - 4 * 60000, lastApp: Date.now() - 2.5 * 3.6e6, now: Date.now() }
+  }) };
 }
 
 /* ---------- Clerk ---------- */
@@ -444,7 +810,8 @@ async function start() {
       $("#user").hidden = false; window.Clerk.mountUserButton($("#user"), { appearance, afterSignOutUrl: location.pathname });
       load();
     } else if (!user && signedIn !== false) {
-      signedIn = false; data = null;
+      signedIn = false; state.data = null;
+      for (const k of Object.keys(sessionStorage)) if (k.startsWith("rill-dash:")) sessionStorage.removeItem(k);
       $("#user").hidden = true;
       gate("Rill analytics", "Private numbers for the Rill site and app. Sign in to continue.", { keepSignIn: true });
       window.Clerk.mountSignIn($("#signin"), { appearance, routing: "hash", forceRedirectUrl: location.origin + location.pathname, signUpForceRedirectUrl: location.origin + location.pathname });

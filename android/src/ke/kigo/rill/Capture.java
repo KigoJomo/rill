@@ -146,7 +146,11 @@ final class Capture {
             SmsImport.Result found = SmsImport.read(app, since, now - ASK_WINDOW_MS);
             save(app, found.facts(), found.fresh());
             Ledger ledger = Ledger.open(app);
-            for (SmsImport.Unread message : found.unread()) ledger.noteUnread(message.source(), message.body(), message.time());
+            int unrecognised = 0;
+            for (SmsImport.Unread message : found.unread()) {
+                if (ledger.noteUnread(message.source(), message.body(), message.time())) unrecognised++;
+            }
+            AppAnalytics.countTexts(app, 0, unrecognised);
             SharedPreferences.Editor edit = prefs.edit().putLong("swept", now);
             if (found.newest() > seen) edit.putLong("seen", found.newest());
             edit.apply();
@@ -176,9 +180,14 @@ final class Capture {
                     SmsImport.Result found = SmsImport.read(app, 0);
                     // Nothing this old is asked about as it lands; it waits in the app to be tagged.
                     // And the saving rule doesn't charge for it: it applies from the update on.
-                    ledger.addRecovered(found.facts());
+                    int recovered = ledger.addRecovered(found.facts()).size();
                     PlanAlerts.refresh(app);
-                    for (SmsImport.Unread message : found.unread()) ledger.noteUnread(message.source(), message.body(), message.time());
+                    int unrecognised = 0;
+                    for (SmsImport.Unread message : found.unread()) {
+                        if (ledger.noteUnread(message.source(), message.body(), message.time())) unrecognised++;
+                    }
+                    // Optional analytics: counts only, capped at 10000 each.
+                    AppAnalytics.countTexts(app, recovered, unrecognised);
                     ledger.markInvestments(Accounts.members(app));
                     ledger.autoCategorize();
                     prefs.edit().putInt("readers", READERS).apply();
@@ -203,6 +212,8 @@ final class Capture {
         if (facts.isEmpty()) return;
         Ledger ledger = Ledger.open(app);
         List<Entry> added = ledger.addFacts(facts);
+        // Only receipts new to the ledger, so the same SMS arriving by several paths counts once.
+        AppAnalytics.countTexts(app, added.size(), 0);
         if (added.isEmpty()) {
             // An echo can still change what an earlier movement was; the screen should show it.
             app.sendBroadcast(new Intent(ReceiptNotifications.ACTION_CHANGED).setPackage(app.getPackageName()));

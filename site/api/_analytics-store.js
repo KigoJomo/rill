@@ -2,7 +2,8 @@ const PREFIX = "rill:analytics:v1:";
 const RETENTION_SECONDS = 400 * 24 * 60 * 60;
 const REQUEST_TIMEOUT_MS = 1200;
 const ADD_ONE_SCRIPT = "local n=redis.call('SADD',KEYS[1],ARGV[1]); redis.call('EXPIREAT',KEYS[1],ARGV[2]); return n";
-const INCR_SCRIPT = "local n=redis.call('INCR',KEYS[1]); redis.call('EXPIREAT',KEYS[1],ARGV[1]); return n";
+const INCR_SCRIPT = "local n=redis.call('INCRBY',KEYS[1],ARGV[2]); redis.call('EXPIREAT',KEYS[1],ARGV[1]); return n";
+const SET_SCRIPT = "redis.call('SET',KEYS[1],ARGV[1]); redis.call('EXPIREAT',KEYS[1],ARGV[2]); return 1";
 const HINCR_SCRIPT = "local n=redis.call('HINCRBY',KEYS[1],ARGV[1],1); redis.call('EXPIREAT',KEYS[1],ARGV[2]); return n";
 // Hosts that serve the public site; both count.
 const SITE_HOSTS = ["rill.kigo.ke", "rill.aqutte.co.ke"];
@@ -79,8 +80,18 @@ async function count(kind, day) {
   return Number(await command("SCARD", keyFor(kind, day))) || 0;
 }
 
-async function increment(kind, day) {
-  return Number(await command("EVAL", INCR_SCRIPT, 1, keyFor(kind, day), expiresAtNairobiDay(day)));
+async function increment(kind, day, by = 1) {
+  return Number(await command("EVAL", INCR_SCRIPT, 1, keyFor(kind, day), expiresAtNairobiDay(day), by));
+}
+
+// A single number for a day (overwritten), e.g. GitHub's cumulative APK downloads.
+async function setDaily(kind, day, value) {
+  return command("EVAL", SET_SCRIPT, 1, keyFor(kind, day), String(value), expiresAtNairobiDay(day));
+}
+
+// When each source last sent an event; feeds the dashboard's health line.
+async function touch(source) {
+  return command("SET", `${PREFIX}last:${source}`, String(Date.now()));
 }
 
 async function tally(kind, day, field) {
@@ -88,15 +99,16 @@ async function tally(kind, day, field) {
 }
 
 // Read many daily keys in one round trip (Upstash REST pipeline).
-// reads: [op, kind, day] with op "set" (SCARD → number), "counter" (GET → number) or "tally" (HGETALL → object).
+// reads: [op, kind, day] with op "set" (SCARD → number), "counter" (GET → number), "value" (GET → number or
+// null when missing), "tally" (HGETALL → object), or ["last", source] (GET of a last-event time → number or null).
 async function readMany(reads) {
   if (!reads.length) return [];
   const { base, token } = store();
-  const ops = { set: "SCARD", counter: "GET", tally: "HGETALL" };
+  const ops = { set: "SCARD", counter: "GET", value: "GET", tally: "HGETALL", last: "GET" };
   const response = await fetch(`${base}/pipeline`, {
     method: "POST",
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-    body: JSON.stringify(reads.map(([op, kind, day]) => [ops[op], keyFor(kind, day)])),
+    body: JSON.stringify(reads.map(([op, kind, day]) => [ops[op], op === "last" ? `${PREFIX}last:${kind}` : keyFor(kind, day)])),
     cache: "no-store",
     signal: AbortSignal.timeout(5000)
   });
@@ -104,7 +116,9 @@ async function readMany(reads) {
   const results = await response.json();
   if (!Array.isArray(results) || results.length !== reads.length || results.some(r => !r || r.error)) throw new Error("analytics storage command failed");
   return results.map((r, i) => {
-    if (reads[i][0] !== "tally") return Number(r.result) || 0;
+    const op = reads[i][0];
+    if (op === "value" || op === "last") return r.result === null || r.result === undefined ? null : Number(r.result);
+    if (op !== "tally") return Number(r.result) || 0;
     const flat = Array.isArray(r.result) ? r.result : [];
     const out = {};
     for (let j = 0; j + 1 < flat.length; j += 2) out[flat[j]] = Number(flat[j + 1]) || 0;
@@ -116,4 +130,10 @@ function configured() {
   return Boolean((process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL) && (process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN));
 }
 
-module.exports = { SITE_HOSTS, SOURCE, addSiteEvent, addUnique, configured, count, expiresAtNairobiDay, increment, readMany, tally, todayNairobi, validEventDay };
+function shiftDay(day, delta) {
+  const date = new Date(`${day}T00:00:00.000Z`);
+  date.setUTCDate(date.getUTCDate() + delta);
+  return date.toISOString().slice(0, 10);
+}
+
+module.exports = { SITE_HOSTS, SOURCE, addSiteEvent, addUnique, configured, count, dayKey, expiresAtNairobiDay, increment, readMany, setDaily, shiftDay, tally, todayNairobi, touch, validEventDay };

@@ -46,5 +46,11 @@
       "destination": "https://rill.kigo.ke/dashboard",
       "permanent": false
     }
+  ],
+  "crons": [
+    {
+      "path": "/api/analytics-cron",
+      "schedule": "55 20 * * *"
+    }
   ]
 }
