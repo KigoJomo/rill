@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Privacy · Rill</title>
-<meta name="description" content="Rill keeps your data on your phone. No account, no server, no tracking.">
+<meta name="description" content="Rill keeps your financial data on your phone, with optional anonymous daily usage counts.">
 <meta name="theme-color" content="#000000">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/icon-180.png">
@@ -20,9 +20,9 @@
 
 <main class="wrap">
   <h1>Privacy</h1>
-  <p class="date">Last updated 2 December 2026</p>
+  <p class="date">Last updated 14 December 2026</p>
 
-  <div class="short grain"><b>The short version</b>Rill has no account and no server. Everything it records stays on your phone, and we never see it. The only thing it does online is check GitHub for its own updates.</div>
+  <div class="short grain"><b>The short version</b>Rill has no account. Your financial records stay on your phone. Optional app analytics sends only a Nairobi date and a random ID that changes each day. The website counts visits and download button clicks using a random daily ID.</div>
 
   <h2>What Rill reads</h2>
   <ul>
@@ -39,12 +39,13 @@
   <h2>What leaves your phone</h2>
   <ul>
     <li><strong>Update checks.</strong> About twice a day Rill asks GitHub whether there's a new version, and downloads it if there is. GitHub sees your IP address, as with any download, but no personal or financial data is sent. You can turn automatic updates off in Settings. See <a href="https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement">GitHub's privacy statement</a>.</li>
+    <li><strong>Optional usage counts.</strong> Analytics is off unless you explicitly turn it on in Settings. After you opt in, Rill sends one event when you open it in the foreground each Nairobi day. The event contains only that date and a random 128-bit ID used to deduplicate retries. A new ID is generated each day; it isn't linked to your account, phone, or financial data. Events may be retried when you're back online. Turn analytics off in Settings to stop future events and clear pending events. Previously received daily counts and their random deduplication IDs are retained for up to 400 days, then expire. The counts are not proof of an install or a person.</li>
     <li><strong>Apps and links you open.</strong> When you tap to open M-PESA, your fund's app or a website, that app or site's own privacy policy applies.</li>
   </ul>
-  <p>That's all. Rill has no analytics, ads, tracking or crash reporting, and we don't sell or share data. We don't have any to share.</p>
+  <p>Rill has no ads or crash reporting, and we don't sell or share your information.</p>
 
   <h2>This website</h2>
-  <p>rill.kigo.ke uses no cookies and no analytics. It's hosted on Vercel, which keeps standard server logs, such as IP addresses, to run and protect the site. The download button sends you to GitHub.</p>
+  <p>rill.kigo.ke uses no cookies. It counts page visits and download button clicks, plus a separate count of button-triggered browser redirects at <code>/download</code>. Unique daily visitors and button clickers are counted using a random ID stored in your browser's local storage and rotated each Nairobi day. Each download activation also uses a random one-use ID so a retried redirect is counted once. The site ignores browser automation and obvious bots; preview deployments and visits marked with <code>?rill_analytics=off</code> are excluded. Download redirects require a browser navigation and exclude common bots and prefetches. A click or redirect is not a confirmed download or install. Daily IDs expire 400 days after the event's Nairobi date. The download button redirects to GitHub, which handles the APK download. Android's own update checks go directly to GitHub and aren't included in the website redirect count. Vercel may also keep standard server logs, including IP addresses, to run and protect the site; those addresses are not included in Rill's analytics counts.</p>
 
   <h2>Your control</h2>
   <ul>
@@ -52,7 +53,7 @@
     <li>Edit or delete any entry in the app, and export everything as CSV from Settings.</li>
     <li>Uninstall Rill to erase everything it stored.</li>
   </ul>
-  <p>Because we hold no data about you, there's nothing for us to hand over or delete on request.</p>
+  <p>Turn off app analytics in Settings to stop future reporting and clear events waiting to be sent. Previously received anonymous daily counts expire within 400 days. You can clear this website's daily ID from your browser's local storage.</p>
 
   <h2>Changes</h2>
   <p>If this changes, we'll update this page and the date above, and mention it in the release notes.</p>
@@ -60,6 +61,8 @@
   <h2>Questions</h2>
   <p>Open an issue on <a href="https://github.com/KigoJomo/rill/issues">GitHub</a>. Issues are public, so please don't include transaction details. The code is open too, so anyone can check what Rill does.</p>
 </main>
+
+<script src="/analytics.js" defer></script>
 
 <footer>
   <div class="wrap"><a href="/">Rill</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="https://github.com/KigoJomo/rill">GitHub</a><span>Made in Nairobi</span></div>

@@ -25,6 +25,13 @@ jobs:
       - name: Core tests
         run: ./test-core
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Website analytics API tests
+        run: node --test tests/AnalyticsApiTest.js
+
       - name: Android SDK
         run: |
           sdk="$ANDROID_HOME"

@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><title>Rill analytics</title>
+<link rel="stylesheet" href="/legal.css">
+<style>
+main{padding-top:36px;padding-bottom:64px}form{display:flex;gap:8px;max-width:560px;margin:24px 0}input,button{font:inherit;padding:12px;border-radius:10px;border:1px solid #777}input{flex:1;background:#18181a;color:white}button{background:#fff;color:#111;cursor:pointer}nav button{padding:4px 10px;margin-left:6px}.status{min-height:1.5em;color:#999}table{width:100%;border-collapse:collapse;font-size:14px;overflow:auto}th,td{text-align:right;border-bottom:1px solid #343438;padding:10px 8px}th:first-child,td:first-child{text-align:left}section{overflow-x:auto}h1{margin-bottom:4px}
+</style>
+</head>
+<body><header><div class="wrap"><a class="brand" href="/">Rill analytics</a><nav id="ranges"><button type="button" data-days="1">Today</button><button type="button" data-days="7">7 days</button><button type="button" data-days="30">30 days</button></nav></div></header>
+<main class="wrap"><h1>Private analytics</h1><p>Daily counts use Nairobi dates. A download is a button click, not a confirmed install.</p>
+<form id="auth"><label for="token">Dashboard access token</label><input id="token" type="password" autocomplete="current-password" required><button>View</button></form><p class="status" id="status" role="status"></p>
+<section><table><thead><tr><th>Date</th><th>Visits</th><th>Visitors</th><th>Download clicks</th><th>Clickers</th><th>/download redirects</th><th>Active app installs</th></tr></thead><tbody id="rows"></tbody></table></section>
+<p>Download clicks come from site buttons. Redirects count only button-triggered browser requests to <code>/download</code> carrying the button's one-use ID, with retries counted once. Direct requests to <code>/download</code> and Android auto-updates are excluded. App activity counts opted-in installs that opened Rill in the foreground that day. Website and app identifiers are random and rotate daily.</p></main>
+<script>
+(() => {
+  const tokenField=document.querySelector('#token'), form=document.querySelector('#auth'), status=document.querySelector('#status'), rows=document.querySelector('#rows');
+  let token='';
+  async function load(days){
+    if(!token)return;
+    status.textContent='Loading…';
+    try{
+      const r=await fetch('/api/analytics-dashboard?days='+days,{headers:{Authorization:'Bearer '+token},cache:'no-store'});
+      if(r.status===401){token='';status.textContent='Access denied. Check the token.';return}
+      if(!r.ok)throw new Error('Analytics are unavailable.');
+      const data=await r.json();
+      rows.replaceChildren(...data.days.map(d=>{const tr=document.createElement('tr');[d.day,d.visits,d.uniqueVisitors,d.downloadClicks,d.uniqueDownloaders,d.downloadRedirects,d.appActiveInstalls].forEach(v=>{const td=document.createElement('td');td.textContent=v;tr.append(td)});return tr}));
+      status.textContent='Dates: '+data.timezone+'.';
+    }catch(_){status.textContent='Could not load analytics. Check storage configuration and try again.'}
+  }
+  form.addEventListener('submit',e=>{e.preventDefault();token=tokenField.value;load(1)});
+  document.querySelector('#ranges').addEventListener('click',e=>{const b=e.target.closest('[data-days]');if(b)load(Number(b.dataset.days))});
+})();
+</script></body></html>
