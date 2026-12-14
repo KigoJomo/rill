@@ -417,19 +417,27 @@ function demoResponse() {
 async function start() {
   movePill();
   if (DEMO) { $("#user").hidden = true; return load(); }
+  const unavailable = () => gate("Sign-in unavailable", "Couldn’t load sign-in. Check your connection and reload.", { actions: [button("Reload", "primary", () => location.reload())] });
+  const script = (src, attrs = {}) => new Promise((resolve, reject) => {
+    const s = document.createElement("script");
+    s.src = src; s.crossOrigin = "anonymous"; s.async = true; Object.assign(s.dataset, attrs);
+    s.onload = resolve; s.onerror = reject; document.head.append(s);
+  });
   try {
-    await new Promise((resolve, reject) => {
-      const s = document.createElement("script");
-      s.src = FRONTEND_API + "/npm/@clerk/clerk-js@6/dist/clerk.browser.js";
-      s.crossOrigin = "anonymous"; s.async = true; s.dataset.clerkPublishableKey = PUBLISHABLE_KEY;
-      s.onload = resolve; s.onerror = reject; document.head.append(s);
-    });
-    await window.Clerk.load({ appearance });
+    // ClerkJS 6 ships its sign-in and user-button UI as a separate bundle,
+    // which registers window.__internal_ClerkUICtor and is handed to load().
+    await Promise.all([
+      script(FRONTEND_API + "/npm/@clerk/clerk-js@6/dist/clerk.browser.js", { clerkPublishableKey: PUBLISHABLE_KEY }),
+      script(FRONTEND_API + "/npm/@clerk/ui@1/dist/ui.browser.js")
+    ]);
+    if (!window.__internal_ClerkUICtor) throw new Error("Clerk UI did not load");
+    await window.Clerk.load({ appearance, ui: { ClerkUI: window.__internal_ClerkUICtor } });
   } catch (_) {
-    return gate("Sign-in unavailable", "Couldn’t reach Clerk. Check your connection and reload.", { actions: [button("Reload", "primary", () => location.reload())] });
+    return unavailable();
   }
   let signedIn = null;
-  const sync = () => {
+  const sync = () => { try { syncNow(); } catch (_) { unavailable(); } };
+  const syncNow = () => {
     const user = window.Clerk.user;
     if (user && signedIn !== user.id) {
       signedIn = user.id;
