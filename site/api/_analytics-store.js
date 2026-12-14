@@ -73,4 +73,25 @@ async function count(kind, day) {
   return Number(await command("SCARD", keyFor(kind, day))) || 0;
 }
 
-module.exports = { addSiteEvent, addUnique, count, expiresAtNairobiDay, validEventDay };
+// Many SCARDs in one round trip (Upstash REST pipeline). Returns numbers in order.
+async function countMany(pairs) {
+  if (!pairs.length) return [];
+  const { base, token } = store();
+  const response = await fetch(`${base}/pipeline`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify(pairs.map(([kind, day]) => ["SCARD", keyFor(kind, day)])),
+    cache: "no-store",
+    signal: AbortSignal.timeout(4000)
+  });
+  if (!response.ok) throw new Error("analytics storage request failed");
+  const results = await response.json();
+  if (!Array.isArray(results) || results.some(r => r && r.error)) throw new Error("analytics storage command failed");
+  return results.map(r => Number(r && r.result) || 0);
+}
+
+function configured() {
+  return Boolean((process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL) && (process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN));
+}
+
+module.exports = { addSiteEvent, addUnique, configured, count, countMany, expiresAtNairobiDay, todayNairobi, validEventDay };

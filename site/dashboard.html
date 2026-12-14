@@ -1,35 +1,400 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="robots" content="noindex,nofollow"><title>Rill analytics</title>
-<link rel="stylesheet" href="/legal.css">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#000000">
+<title>Rill analytics</title>
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="preload" href="/fonts/manrope.ttf" as="font" type="font/ttf" crossorigin>
 <style>
-main{padding-top:36px;padding-bottom:64px}form{display:flex;gap:8px;max-width:560px;margin:24px 0}input,button{font:inherit;padding:12px;border-radius:10px;border:1px solid #777}input{flex:1;background:#18181a;color:white}button{background:#fff;color:#111;cursor:pointer}nav button{padding:4px 10px;margin-left:6px}.status{min-height:1.5em;color:#999}table{width:100%;border-collapse:collapse;font-size:14px;overflow:auto}th,td{text-align:right;border-bottom:1px solid #343438;padding:10px 8px}th:first-child,td:first-child{text-align:left}section{overflow-x:auto}h1{margin-bottom:4px}
+@font-face { font-family: Manrope; src: url(/fonts/manrope.ttf) format("truetype"); font-weight: 200 800; font-display: swap; }
+:root {
+  --bg: #000; --surface: #141416; --surface-2: #1f1f22; --line: rgba(255,255,255,.08);
+  --ink: #fff; --soft: #c7c7cc; --muted: #8e8e93; --faint: #5a5a60; --green: #4fd18b; --red: #ff6b6b;
+  --ocean: linear-gradient(45deg, #071a4e 0%, #1a4cb4 38%, #4a8ade 70%, #9c84d8 100%);
+  --ease: cubic-bezier(.2,.8,.2,1); --spring: cubic-bezier(.34,1.4,.5,1);
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; min-height: 100dvh; background: var(--bg); color: var(--ink); font: 400 16px/1.5 Manrope, system-ui, sans-serif; letter-spacing: -.005em; -webkit-font-smoothing: antialiased; font-variant-numeric: tabular-nums; }
+button { font: inherit; color: inherit; }
+[hidden] { display: none !important; }
+.wrap { width: min(1080px, 100% - 32px); margin: 0 auto; }
+
+.grain { position: relative; isolation: isolate; background: var(--ocean); overflow: hidden; }
+.grain::before { content: ""; position: absolute; inset: 0; z-index: -1; background: radial-gradient(70% 60% at 45% 0%, rgba(255,255,255,.25), transparent 70%); }
+.grain::after { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; opacity: .5; mix-blend-mode: overlay; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 0 0 0 1.4 -.2'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E"); }
+
+/* top bar */
+.top { display: flex; align-items: center; gap: 12px; padding: 22px 0 28px; }
+.brand { display: flex; align-items: center; gap: 10px; text-decoration: none; font-weight: 600; font-size: 18px; color: inherit; margin-right: auto; }
+.brand small { color: var(--muted); font-weight: 500; font-size: 18px; }
+.mark { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; flex: none; }
+.mark svg { width: 72%; height: 72%; overflow: visible; }
+.seg { position: relative; display: flex; padding: 4px; border-radius: 999px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); }
+.seg button { position: relative; z-index: 1; border: 0; background: none; padding: 8px 16px; border-radius: 999px; font-size: 14px; font-weight: 600; color: var(--muted); cursor: pointer; transition: color .25s; }
+.seg button[aria-pressed="true"] { color: #000; }
+.seg .pill { position: absolute; z-index: 0; top: 4px; bottom: 4px; border-radius: 999px; background: #fff; transition: left .45s var(--spring), width .45s var(--spring); }
+#user { width: 36px; height: 36px; flex: none; }
+
+/* hero */
+.hero { border-radius: 32px; padding: 30px 32px 18px; box-shadow: 0 30px 80px rgba(26,76,180,.25); }
+.hero .label { display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 600; color: rgba(255,255,255,.85); }
+.big { font-size: clamp(56px, 9vw, 96px); font-weight: 300; letter-spacing: -.05em; line-height: 1; margin: 12px 0 6px; }
+.chip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; border-radius: 999px; font-size: 13px; font-weight: 700; background: rgba(255,255,255,.16); color: #fff; }
+.chip.up { background: rgba(79,209,139,.2); color: #8ff0bb; }
+.chip.down { background: rgba(255,107,107,.2); color: #ffb3b3; }
+.hero .vs { color: rgba(255,255,255,.7); font-size: 14px; margin-left: 8px; }
+.legend { display: flex; gap: 18px; margin-left: auto; font-size: 13px; color: rgba(255,255,255,.8); }
+.legend i { display: inline-block; width: 14px; height: 2px; vertical-align: middle; margin-right: 6px; background: #fff; border-radius: 2px; }
+.legend i.dash { background: repeating-linear-gradient(90deg, rgba(255,255,255,.75) 0 4px, transparent 4px 7px); }
+.chart { position: relative; height: 240px; margin: 18px -8px 0; }
+.chart svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.x { display: flex; justify-content: space-between; padding: 8px 8px 0; font-size: 12px; color: rgba(255,255,255,.6); }
+.tip { position: absolute; top: 0; pointer-events: none; padding: 10px 12px; border-radius: 14px; font-size: 13px; line-height: 1.45; white-space: nowrap; background: rgba(10,14,30,.72); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); box-shadow: inset 0 0 0 1px rgba(255,255,255,.14); transform: translateX(-50%); transition: opacity .15s; }
+.tip b { display: block; font-weight: 700; }
+.empty-note { position: absolute; inset: 0; display: grid; place-items: center; color: rgba(255,255,255,.75); font-size: 15px; text-align: center; }
+
+/* cards */
+.cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-top: 14px; }
+.card { background: var(--surface); border-radius: 26px; padding: 22px 24px; box-shadow: inset 0 0 0 1px var(--line); }
+.card .k { display: flex; align-items: center; justify-content: space-between; font-size: 14px; font-weight: 600; color: var(--muted); }
+.card .v { font-size: 44px; font-weight: 300; letter-spacing: -.04em; line-height: 1.05; margin: 14px 0 6px; }
+.card .v span { font-size: 22px; color: var(--muted); margin-left: 2px; }
+.card .s { font-size: 14px; color: var(--muted); }
+.card .s b { color: var(--soft); font-weight: 600; }
+.bar { height: 6px; border-radius: 6px; background: var(--surface-2); margin-top: 14px; overflow: hidden; }
+.bar i { display: block; height: 100%; width: 0; border-radius: inherit; background: var(--ocean); transition: width .8s var(--ease); }
+
+/* table */
+.daily { margin-top: 14px; padding: 8px 8px 4px; }
+.daily summary { list-style: none; display: flex; align-items: center; justify-content: space-between; padding: 14px 16px; cursor: pointer; font-weight: 600; }
+.daily summary::-webkit-details-marker { display: none; }
+.daily summary span { color: var(--muted); font-size: 14px; font-weight: 500; }
+.daily summary svg { width: 18px; height: 18px; color: var(--muted); transition: transform .3s var(--ease); }
+.daily[open] summary svg { transform: rotate(180deg); }
+.scroll { max-height: 440px; overflow: auto; padding: 0 8px 8px; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+th { position: sticky; top: 0; background: var(--surface); color: var(--muted); font-weight: 600; font-size: 12px; letter-spacing: .03em; text-transform: uppercase; }
+th, td { text-align: right; padding: 11px 8px; border-bottom: 1px solid var(--line); }
+th:first-child, td:first-child { text-align: left; }
+tr:last-child td { border-bottom: 0; }
+td.z { color: var(--faint); }
+.note { color: var(--faint); font-size: 13px; line-height: 1.6; max-width: 62em; margin: 22px 4px 48px; }
+
+/* states */
+.center { min-height: calc(100dvh - 120px); display: grid; place-items: center; text-align: center; padding: 24px 0 60px; }
+.panel { width: min(420px, 100%); }
+.panel .mark { width: 64px; height: 64px; margin: 0 auto 22px; }
+.panel h1 { font-size: 34px; font-weight: 500; letter-spacing: -.035em; margin: 0 0 8px; }
+.panel p { color: var(--muted); margin: 0 0 24px; }
+.panel code { display: block; padding: 14px; border-radius: 14px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); font-size: 14px; color: var(--soft); word-break: break-all; margin-bottom: 14px; }
+.btn { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 22px; border-radius: 999px; border: 0; font-weight: 600; cursor: pointer; transition: transform .3s var(--spring); }
+.btn:active { transform: scale(.97); }
+.btn.primary { background: #fff; color: #000; }
+.btn.ghost { background: none; color: var(--ink); box-shadow: inset 0 0 0 1px rgba(255,255,255,.25); }
+.row { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+#signin { display: flex; justify-content: center; }
+.banner { display: flex; gap: 12px; align-items: flex-start; border-radius: 20px; padding: 16px 20px; margin-bottom: 14px; background: rgba(255,107,107,.08); box-shadow: inset 0 0 0 1px rgba(255,107,107,.25); color: #ffd0d0; font-size: 14px; }
+.banner b { color: #fff; }
+
+/* loading */
+.loading .big, .loading .card .v { color: transparent; border-radius: 14px; background: linear-gradient(90deg, rgba(255,255,255,.08), rgba(255,255,255,.16), rgba(255,255,255,.08)) 0 0/200% 100%; animation: shimmer 1.2s linear infinite; width: fit-content; min-width: 3ch; }
+@keyframes shimmer { to { background-position: -200% 0; } }
+.fade { animation: fade .5s var(--ease) both; }
+@keyframes fade { from { opacity: 0; transform: translateY(8px); } }
+
+@media (max-width: 760px) {
+  .top { flex-wrap: wrap; padding: 16px 0 20px; }
+  .seg { order: 3; width: 100%; justify-content: space-between; }
+  .seg button { flex: 1; }
+  .hero { border-radius: 26px; padding: 24px 20px 14px; }
+  .legend { display: none; }
+  .chart { height: 180px; }
+  .cards { grid-template-columns: 1fr; }
+  .card .v { font-size: 38px; }
+  .hide-sm { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 </style>
 </head>
-<body><header><div class="wrap"><a class="brand" href="/">Rill analytics</a><nav id="ranges"><button type="button" data-days="1">Today</button><button type="button" data-days="7">7 days</button><button type="button" data-days="30">30 days</button></nav></div></header>
-<main class="wrap"><h1>Private analytics</h1><p>Daily counts use Nairobi dates. A download is a button click, not a confirmed install.</p>
-<form id="auth"><label for="token">Dashboard access token</label><input id="token" type="password" autocomplete="current-password" required><button>View</button></form><p class="status" id="status" role="status"></p>
-<section><table><thead><tr><th>Date</th><th>Visits</th><th>Visitors</th><th>Download clicks</th><th>Clickers</th><th>/download redirects</th><th>Active app installs</th></tr></thead><tbody id="rows"></tbody></table></section>
-<p>Download clicks come from site buttons. Redirects count only button-triggered browser requests to <code>/download</code> carrying the button's one-use ID, with retries counted once. Direct requests to <code>/download</code> and Android auto-updates are excluded. App activity counts opted-in installs that opened Rill in the foreground that day. Website and app identifiers are random and rotate daily.</p></main>
+<body>
+<div class="wrap">
+  <header class="top">
+    <a class="brand" href="/"><span class="mark grain"><svg viewBox="33 37 42 30" aria-hidden="true"><path d="M33,46Q43.5,37.5 54,46T75,46M33,62Q43.5,53.5 54,62T75,62" fill="none" stroke="#fff" stroke-width="5.6" stroke-linecap="round"/></svg></span>Rill <small>Analytics</small></a>
+    <div class="seg" id="ranges" role="group" aria-label="Period" hidden>
+      <span class="pill" aria-hidden="true"></span>
+      <button type="button" data-days="7" aria-pressed="false">7 days</button>
+      <button type="button" data-days="30" aria-pressed="true">30 days</button>
+      <button type="button" data-days="90" aria-pressed="false">90 days</button>
+    </div>
+    <div id="user" hidden></div>
+  </header>
+
+  <section class="center" id="gate">
+    <div class="panel">
+      <span class="mark grain"><svg viewBox="33 37 42 30" aria-hidden="true"><path d="M33,46Q43.5,37.5 54,46T75,46M33,62Q43.5,53.5 54,62T75,62" fill="none" stroke="#fff" stroke-width="5.6" stroke-linecap="round"/></svg></span>
+      <h1 id="gate-title">Rill analytics</h1>
+      <p id="gate-text">Loading sign-in…</p>
+      <div id="gate-id" hidden><code id="uid"></code></div>
+      <div class="row" id="gate-actions" hidden></div>
+      <div id="signin"></div>
+    </div>
+  </section>
+
+  <main id="board" hidden>
+    <div class="banner" id="banner" hidden></div>
+    <section class="hero grain" id="hero">
+      <div class="label">Visitors <span class="legend"><span><i></i>Visitors</span><span><i class="dash"></i>Downloads</span></span></div>
+      <div class="big" id="visitors">0000</div>
+      <div><span class="chip" id="visitors-delta">–</span><span class="vs" id="vs"></span></div>
+      <div class="chart" id="chart">
+        <svg id="plot" role="img" aria-label="Daily visitors and downloads"></svg>
+        <div class="tip" id="tip" style="opacity:0"></div>
+        <div class="empty-note" id="empty" hidden>Nothing counted in this period yet.</div>
+      </div>
+      <div class="chart-x"><div class="x" id="xaxis"></div></div>
+    </section>
+
+    <section class="cards">
+      <div class="card">
+        <div class="k">Downloads <span class="chip" id="dl-delta">–</span></div>
+        <div class="v" id="downloads">000</div>
+        <div class="s" id="downloads-sub">&nbsp;</div>
+      </div>
+      <div class="card">
+        <div class="k">Visitors who download</div>
+        <div class="v" id="conversion">00<span>%</span></div>
+        <div class="bar"><i id="conversion-bar"></i></div>
+      </div>
+      <div class="card">
+        <div class="k">Active installs <span class="chip" id="act-delta">–</span></div>
+        <div class="v" id="active">00</div>
+        <div class="s" id="active-sub">&nbsp;</div>
+      </div>
+    </section>
+
+    <details class="card daily" id="daily">
+      <summary>Day by day <span>Latest first <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span></summary>
+      <div class="scroll"><table>
+        <thead><tr><th>Day</th><th>Visitors</th><th class="hide-sm">Page views</th><th>Downloads</th><th class="hide-sm">Reached GitHub</th><th>Active installs</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table></div>
+    </details>
+
+    <p class="note">Days run on Nairobi time. Visitors and downloads are counted once per person per day, so a period's total adds up daily people rather than unique people. A download is a tap on a download button; “Reached GitHub” counts taps whose redirect to the APK went through. Active installs are opted-in phones that opened Rill that day; the big number is the daily average. No IDs last longer than a day.</p>
+  </main>
+</div>
+
 <script>
-(() => {
-  const tokenField=document.querySelector('#token'), form=document.querySelector('#auth'), status=document.querySelector('#status'), rows=document.querySelector('#rows');
-  let token='';
-  async function load(days){
-    if(!token)return;
-    status.textContent='Loading…';
-    try{
-      const r=await fetch('/api/analytics-dashboard?days='+days,{headers:{Authorization:'Bearer '+token},cache:'no-store'});
-      if(r.status===401){token='';status.textContent='Access denied. Check the token.';return}
-      if(!r.ok)throw new Error('Analytics are unavailable.');
-      const data=await r.json();
-      rows.replaceChildren(...data.days.map(d=>{const tr=document.createElement('tr');[d.day,d.visits,d.uniqueVisitors,d.downloadClicks,d.uniqueDownloaders,d.downloadRedirects,d.appActiveInstalls].forEach(v=>{const td=document.createElement('td');td.textContent=v;tr.append(td)});return tr}));
-      status.textContent='Dates: '+data.timezone+'.';
-    }catch(_){status.textContent='Could not load analytics. Check storage configuration and try again.'}
+const PUBLISHABLE_KEY = "pk_live_Y2xlcmsua2lnby5rZSQ";
+const FRONTEND_API = "https://" + atob(PUBLISHABLE_KEY.split("_")[2]).replace(/\$$/, "");
+const DEMO = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && new URLSearchParams(location.search).has("demo");
+const $ = s => document.querySelector(s);
+const nf = new Intl.NumberFormat("en-KE");
+const dayFmt = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
+const shortFmt = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+const asDate = d => new Date(d + "T00:00:00Z");
+let range = Number(localStorage.getItem("rill-dash-range")) || 30;
+let data = null;
+
+const appearance = {
+  variables: {
+    colorPrimary: "#ffffff", colorPrimaryForeground: "#000000", colorTextOnPrimaryBackground: "#000000",
+    colorBackground: "#141416", colorForeground: "#ffffff", colorText: "#ffffff",
+    colorMutedForeground: "#8e8e93", colorTextSecondary: "#8e8e93", colorNeutral: "#ffffff",
+    colorInput: "#1f1f22", colorInputBackground: "#1f1f22", colorInputForeground: "#ffffff", colorInputText: "#ffffff",
+    fontFamily: "Manrope, system-ui, sans-serif", borderRadius: "14px"
+  },
+  elements: { cardBox: { boxShadow: "inset 0 0 0 1px rgba(255,255,255,.08)", borderRadius: "26px" } }
+};
+
+/* ---------- gate states ---------- */
+function gate(title, text, opts = {}) {
+  $("#board").hidden = true; $("#ranges").hidden = true; $("#gate").hidden = false;
+  $("#gate-title").textContent = title; $("#gate-text").textContent = text;
+  $("#gate-id").hidden = !opts.id; if (opts.id) $("#uid").textContent = opts.id;
+  const actions = $("#gate-actions"); actions.replaceChildren(...(opts.actions || [])); actions.hidden = !opts.actions;
+  if (!opts.keepSignIn) $("#signin").replaceChildren();
+}
+function button(label, kind, onClick) {
+  const b = document.createElement("button"); b.className = "btn " + kind; b.type = "button"; b.textContent = label; b.onclick = onClick; return b;
+}
+
+/* ---------- data ---------- */
+async function token() { return DEMO ? "demo" : window.Clerk.session.getToken(); }
+
+async function load() {
+  $("#board").classList.add("loading");
+  try {
+    const r = DEMO ? demoResponse() : await fetch("/api/analytics-dashboard?days=" + range, { headers: { Authorization: "Bearer " + await token() }, cache: "no-store" });
+    const body = await r.json().catch(() => ({}));
+    if (r.status === 401) return gate("Signed out", "Your session ended. Sign in again to continue.", { actions: [button("Sign in", "primary", () => window.Clerk.redirectToSignIn())] });
+    if (r.status === 403) return gate("Not on the list", "This account can sign in but can’t see Rill’s numbers. To let it in, add this ID to RILL_DASHBOARD_USERS in Vercel and redeploy.", {
+      id: body.userId,
+      actions: [button("Copy ID", "primary", e => navigator.clipboard.writeText(body.userId).then(() => e.target.textContent = "Copied")), button("Use another account", "ghost", () => window.Clerk.signOut())]
+    });
+    showBoard();
+    if (!r.ok) return banner(body.error === "storage_not_configured"
+      ? "<b>No storage connected.</b> Add an Upstash Redis store to the Rill project in Vercel (it sets KV_REST_API_URL and KV_REST_API_TOKEN), then redeploy."
+      : "<b>Couldn’t reach the analytics store.</b> Try again in a minute.");
+    $("#banner").hidden = true;
+    data = body; render();
+  } catch (_) {
+    showBoard(); banner("<b>Couldn’t load analytics.</b> Check your connection and try again.");
+  } finally { $("#board").classList.remove("loading"); }
+}
+function showBoard() { $("#gate").hidden = true; $("#board").hidden = false; $("#ranges").hidden = false; movePill(); }
+function banner(html) { const b = $("#banner"); b.innerHTML = html; b.hidden = false; }
+
+/* ---------- render ---------- */
+const sum = (rows, k) => rows.reduce((t, r) => t + r[k], 0);
+function delta(el, now, before, hasPrev) {
+  el.className = "chip";
+  if (!hasPrev || before === 0) { el.textContent = now > 0 && hasPrev ? "New" : "–"; return; }
+  const pct = Math.round((now - before) / before * 100);
+  el.textContent = (pct > 0 ? "↑ " : pct < 0 ? "↓ " : "") + Math.abs(pct) + "%";
+  if (pct > 0) el.classList.add("up"); if (pct < 0) el.classList.add("down");
+}
+function render() {
+  const rows = data.days, prev = data.previous, n = rows.length || 1;
+  const hasPrev = prev.days > 0;
+  const visitors = sum(rows, "uniqueVisitors"), downloads = sum(rows, "uniqueDownloaders");
+  const reached = sum(rows, "downloadRedirects"), activeAvg = sum(rows, "appActiveInstalls") / n;
+  const today = rows[rows.length - 1] || {};
+  $("#visitors").textContent = nf.format(visitors);
+  delta($("#visitors-delta"), visitors, prev.uniqueVisitors, hasPrev);
+  $("#vs").textContent = hasPrev ? "vs the " + prev.days + " days before" : "";
+  $("#downloads").textContent = nf.format(downloads);
+  delta($("#dl-delta"), downloads, prev.uniqueDownloaders, hasPrev);
+  $("#downloads-sub").innerHTML = "<b>" + nf.format(reached) + "</b> reached GitHub · <b>" + nf.format(today.uniqueDownloaders || 0) + "</b> today";
+  const conv = visitors ? downloads / visitors * 100 : 0;
+  $("#conversion").innerHTML = (conv >= 10 || conv === 0 ? Math.round(conv) : conv.toFixed(1)) + "<span>%</span>";
+  requestAnimationFrame(() => $("#conversion-bar").style.width = Math.min(conv, 100) + "%");
+  $("#active").innerHTML = nf.format(Math.round(activeAvg)) + "<span>/day</span>";
+  delta($("#act-delta"), activeAvg, prev.appActiveInstalls / Math.max(prev.days, 1), hasPrev);
+  $("#active-sub").innerHTML = "<b>" + nf.format(today.appActiveInstalls || 0) + "</b> opened Rill today";
+
+  const cell = (v, cls = "") => { const td = document.createElement("td"); td.textContent = typeof v === "number" ? nf.format(v) : v; if (v === 0) td.className = "z"; if (cls) td.classList.add(cls); return td; };
+  $("#rows").replaceChildren(...rows.slice().reverse().map(r => {
+    const tr = document.createElement("tr");
+    tr.append(cell(r.day === data.today ? "Today" : dayFmt.format(asDate(r.day))), cell(r.uniqueVisitors), cell(r.visits, "hide-sm"), cell(r.uniqueDownloaders), cell(r.downloadRedirects, "hide-sm"), cell(r.appActiveInstalls));
+    return tr;
+  }));
+  drawChart();
+  for (const el of document.querySelectorAll(".hero, .card")) { el.classList.remove("fade"); void el.offsetWidth; el.classList.add("fade"); }
+}
+
+/* ---------- chart ---------- */
+function smooth(pts) {
+  // Monotone cubic (Fritsch–Carlson): smooth, never overshoots below zero.
+  if (pts.length < 2) return pts.length ? `M${pts[0][0]},${pts[0][1]}` : "";
+  const n = pts.length, dx = [], m = [], t = [];
+  for (let i = 0; i < n - 1; i++) { dx[i] = pts[i + 1][0] - pts[i][0]; m[i] = (pts[i + 1][1] - pts[i][1]) / dx[i]; }
+  t[0] = m[0]; t[n - 1] = m[n - 2];
+  for (let i = 1; i < n - 1; i++) t[i] = m[i - 1] * m[i] <= 0 ? 0 : 3 * (dx[i - 1] + dx[i]) / ((2 * dx[i] + dx[i - 1]) / m[i - 1] + (dx[i] + 2 * dx[i - 1]) / m[i]);
+  let d = `M${pts[0][0]},${pts[0][1]}`;
+  for (let i = 0; i < n - 1; i++) {
+    const h = dx[i] / 3;
+    d += `C${pts[i][0] + h},${pts[i][1] + h * t[i]} ${pts[i + 1][0] - h},${pts[i + 1][1] - h * t[i + 1]} ${pts[i + 1][0]},${pts[i + 1][1]}`;
   }
-  form.addEventListener('submit',e=>{e.preventDefault();token=tokenField.value;load(1)});
-  document.querySelector('#ranges').addEventListener('click',e=>{const b=e.target.closest('[data-days]');if(b)load(Number(b.dataset.days))});
-})();
-</script></body></html>
+  return d;
+}
+function drawChart() {
+  const rows = data.days, svg = $("#plot"), box = $("#chart");
+  const W = box.clientWidth, H = box.clientHeight, pad = 8, top = 12;
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  const max = Math.max(4, ...rows.map(r => r.uniqueVisitors), ...rows.map(r => r.uniqueDownloaders)) * 1.12;
+  const x = i => pad + (rows.length < 2 ? (W - 2 * pad) / 2 : i * (W - 2 * pad) / (rows.length - 1));
+  const y = v => top + (H - top) * (1 - v / max);
+  const vp = rows.map((r, i) => [x(i), y(r.uniqueVisitors)]), dp = rows.map((r, i) => [x(i), y(r.uniqueDownloaders)]);
+  const line = smooth(vp);
+  const grid = [0.25, 0.5, 0.75].map(f => `<line x1="${pad}" x2="${W - pad}" y1="${top + (H - top) * f}" y2="${top + (H - top) * f}" stroke="rgba(255,255,255,.1)" stroke-dasharray="2 6"/>`).join("");
+  svg.innerHTML = `<defs><linearGradient id="fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".38"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>${grid}
+    <path d="${line}L${x(rows.length - 1)},${H}L${x(0)},${H}Z" fill="url(#fill)"/>
+    <path d="${line}" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/>
+    <path d="${smooth(dp)}" fill="none" stroke="rgba(255,255,255,.75)" stroke-width="2" stroke-dasharray="4 5" stroke-linecap="round"/>
+    <g id="hover" opacity="0"><line id="hl" y1="${top}" y2="${H}" stroke="rgba(255,255,255,.5)"/><circle id="hv" r="5" fill="#fff" stroke="#1a4cb4" stroke-width="2.5"/><circle id="hd" r="4" fill="#1a4cb4" stroke="#fff" stroke-width="2"/></g>`;
+  $("#empty").hidden = rows.some(r => r.uniqueVisitors || r.uniqueDownloaders);
+  const ticks = rows.length <= 7 ? rows.map((_, i) => i) : [0, Math.round((rows.length - 1) / 3), Math.round((rows.length - 1) * 2 / 3), rows.length - 1];
+  $("#xaxis").replaceChildren(...ticks.map(i => { const s = document.createElement("span"); s.textContent = rows[i].day === data.today ? "Today" : shortFmt.format(asDate(rows[i].day)); return s; }));
+
+  const tip = $("#tip"), hover = svg.querySelector("#hover");
+  const show = e => {
+    const rect = svg.getBoundingClientRect();
+    const i = Math.max(0, Math.min(rows.length - 1, Math.round((e.clientX - rect.left - pad) / ((W - 2 * pad) / Math.max(rows.length - 1, 1)))));
+    const r = rows[i];
+    hover.setAttribute("opacity", 1);
+    svg.querySelector("#hl").setAttribute("x1", x(i)); svg.querySelector("#hl").setAttribute("x2", x(i));
+    svg.querySelector("#hv").setAttribute("cx", x(i)); svg.querySelector("#hv").setAttribute("cy", vp[i][1]);
+    svg.querySelector("#hd").setAttribute("cx", x(i)); svg.querySelector("#hd").setAttribute("cy", dp[i][1]);
+    tip.innerHTML = `<b>${r.day === data.today ? "Today" : dayFmt.format(asDate(r.day))}</b>${nf.format(r.uniqueVisitors)} visitors · ${nf.format(r.uniqueDownloaders)} downloads`;
+    tip.style.left = Math.min(Math.max(x(i), tip.offsetWidth / 2), W - tip.offsetWidth / 2) + "px";
+    tip.style.opacity = 1;
+  };
+  svg.onpointermove = show; svg.onpointerdown = show;
+  svg.onpointerleave = () => { hover.setAttribute("opacity", 0); tip.style.opacity = 0; };
+}
+addEventListener("resize", () => { if (data) drawChart(); movePill(); });
+
+/* ---------- range control ---------- */
+function movePill() {
+  const on = $(`#ranges [data-days="${range}"]`), pill = $("#ranges .pill");
+  for (const b of document.querySelectorAll("#ranges button")) b.setAttribute("aria-pressed", b === on);
+  if (on && on.offsetWidth) { pill.style.left = on.offsetLeft + "px"; pill.style.width = on.offsetWidth + "px"; }
+}
+$("#ranges").addEventListener("click", e => {
+  const b = e.target.closest("[data-days]"); if (!b || Number(b.dataset.days) === range) return;
+  range = Number(b.dataset.days); localStorage.setItem("rill-dash-range", range); movePill(); load();
+});
+
+/* ---------- demo (localhost only, made-up numbers) ---------- */
+function demoResponse() {
+  const today = new Date().toISOString().slice(0, 10), mk = (from, n) => Array.from({ length: n }, (_, k) => {
+    const d = new Date(today + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() - (from + n - 1 - k));
+    const t = from + n - 1 - k, v = Math.round(38 + 22 * Math.sin(t / 4) + 30 * Math.exp(-t / 12) + (t * 7 % 11));
+    const dl = Math.round(v * (0.16 + (t % 5) / 60));
+    return { day: d.toISOString().slice(0, 10), visits: Math.round(v * 1.4), uniqueVisitors: v, downloadClicks: dl + 2, uniqueDownloaders: dl, downloadRedirects: Math.max(0, dl - 1), appActiveInstalls: 120 + Math.round(30 * Math.exp(-t / 20)) + (t % 4) };
+  });
+  const days = mk(0, range), prevRows = mk(range, range);
+  const previous = { days: range }; for (const k of Object.keys(days[0]).filter(k => k !== "day")) previous[k] = prevRows.reduce((s, r) => s + r[k], 0);
+  return { status: 200, ok: true, json: async () => ({ timezone: "Africa/Nairobi", today, range, days, previous }) };
+}
+
+/* ---------- Clerk ---------- */
+async function start() {
+  movePill();
+  if (DEMO) { $("#user").hidden = true; return load(); }
+  try {
+    await new Promise((resolve, reject) => {
+      const s = document.createElement("script");
+      s.src = FRONTEND_API + "/npm/@clerk/clerk-js@6/dist/clerk.browser.js";
+      s.crossOrigin = "anonymous"; s.async = true; s.dataset.clerkPublishableKey = PUBLISHABLE_KEY;
+      s.onload = resolve; s.onerror = reject; document.head.append(s);
+    });
+    await window.Clerk.load({ appearance });
+  } catch (_) {
+    return gate("Sign-in unavailable", "Couldn’t reach Clerk. Check your connection and reload.", { actions: [button("Reload", "primary", () => location.reload())] });
+  }
+  let signedIn = null;
+  const sync = () => {
+    const user = window.Clerk.user;
+    if (user && signedIn !== user.id) {
+      signedIn = user.id;
+      $("#user").hidden = false; window.Clerk.mountUserButton($("#user"), { appearance, afterSignOutUrl: location.pathname });
+      load();
+    } else if (!user && signedIn !== false) {
+      signedIn = false; data = null;
+      $("#user").hidden = true;
+      gate("Rill analytics", "Private numbers for the Rill site and app. Sign in to continue.", { keepSignIn: true });
+      window.Clerk.mountSignIn($("#signin"), { appearance, routing: "hash", forceRedirectUrl: location.origin + location.pathname, signUpForceRedirectUrl: location.origin + location.pathname });
+    }
+  };
+  window.Clerk.addListener(sync); sync();
+}
+start();
+</script>
+</body>
+</html>
