@@ -20,7 +20,7 @@ final class Reconcile {
 
     /** A saved movement as the rules see it. */
     record Move(String source, String reference, String kind, String category, String merchant, long cents,
-                long time, boolean reviewed) {}
+                long time, boolean reviewed, boolean bankSend) {}
 
     /** An echo saved for a reference, whether or not its movement has arrived yet. */
     record Echo(String source, String reference, Fact.Echo echo, String counterparty, long cents) {}
@@ -66,12 +66,12 @@ final class Reconcile {
         if ((mpesa && bank && sameMoney(moves)) || own) {
             for (Move move : moves) {
                 if (move.reviewed() || !SETTLEABLE.contains(move.kind())) continue;
-                if (move.kind().equals("expense") && !isMpesaSide(move.source()) && !own) continue;
+                if (move.kind().equals("expense") && !isMpesaSide(move.source()) && !move.bankSend() && !own) continue;
                 if (!move.kind().equals("transfer") || !move.category().equals(Categories.OTHER)) {
                     changes.add(new Change(move.source(), move.reference(), "transfer", Categories.OTHER, null));
                 }
                 // A bank's transfer to M-PESA names the M-PESA account holder: that's the owner.
-                if (!isMpesaSide(move.source()) && move.kind().equals("transfer") && personName(move.merchant())) {
+                if (!isMpesaSide(move.source()) && (move.bankSend() || move.kind().equals("transfer")) && personName(move.merchant())) {
                     learned.add(bareName(move.merchant()));
                 }
             }
@@ -87,11 +87,26 @@ final class Reconcile {
             } else if (from != null && move.kind().equals("income")) {
                 // M-PESA only saw "Equity Bulk Account": the bank says who sent it.
                 changes.add(new Change(move.source(), move.reference(), null, null, from));
-            } else if (isAmbiguous(move) && ownedBy(move.merchant(), owners)) {
+            } else if (canBeOwn(move) && ownedBy(move.merchant(), owners)) {
                 changes.add(new Change(move.source(), move.reference(), "transfer", Categories.OTHER, null));
+            } else if (move.bankSend() && isAmbiguous(move) && namedRecipient(move)) {
+                changes.add(new Change(move.source(), move.reference(), "expense", categoryFor.apply(move.merchant()), null));
             }
         }
         return new Outcome(changes, learned);
+    }
+
+    // A phone number or a generic destination alone doesn't identify the recipient.
+    private static boolean namedRecipient(Move move) {
+        if (move.merchant() == null) return false;
+        String name = bareName(move.merchant());
+        return !name.equals("M-PESA") && !name.equals("TO M-PESA") && !name.startsWith("AIRTEL MONEY ")
+                && !name.equals(move.source().toUpperCase(Locale.ROOT) + " TRANSFER")
+                && name.codePoints().anyMatch(Character::isLetter);
+    }
+
+    static boolean canBeOwn(Move move) {
+        return isAmbiguous(move) || (move.bankSend() && move.kind().equals("expense"));
     }
 
     /**
@@ -115,11 +130,12 @@ final class Reconcile {
     }
 
     private static boolean isOutgoingTransfer(Move move) {
-        return !isMpesaSide(move.source()) && move.kind().equals("transfer") && move.merchant() != null && move.merchant().contains("··");
+        return !move.reviewed() && !isMpesaSide(move.source()) && (move.kind().equals("transfer")
+                || (move.bankSend() && move.kind().equals("expense"))) && move.merchant() != null && move.merchant().contains("··");
     }
 
     private static boolean isIncomingPesaLink(Move move) {
-        return !isMpesaSide(move.source()) && move.kind().equals("income") && move.merchant() != null
+        return !move.reviewed() && !isMpesaSide(move.source()) && move.kind().equals("income") && move.merchant() != null
                 && move.merchant().toLowerCase(Locale.ROOT).contains("pesalink");
     }
 

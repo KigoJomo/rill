@@ -229,6 +229,9 @@ final class Capture {
             if (!ask.contains(entry.source() + ":" + entry.reference())) continue;
             Entry stored = ledger.find(entry.source(), entry.reference());
             if (stored == null) continue;
+            // The receiving SMS may be seconds behind. Keep these in the app for review.
+            if (entry.kind().equals("transfer") && !Reconcile.isMpesaSide(entry.source())
+                    && stored.kind().equals("expense")) continue;
             try {
                 if (ReviewAlerts.needsPrompt(stored)) { ReviewAlerts.show(app, stored); told = true; }
                 else if (filedByItself(stored)) { ReviewAlerts.saved(app, stored); told = true; }
