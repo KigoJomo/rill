@@ -1,5 +1,5 @@
-Optional analytics now shares a little more, still with consent and an off switch.
-- With analytics on, Rill also sends its version and a rough install age, like "this week".
-- It counts payment texts read and not recognised, never their content or amounts.
-- Your ledger and messages are never included in analytics.
-- Version 0.13.3.
+Rill now distinguishes bank payments from transfers between your accounts.
+- Sending money to a named person or business counts as spending by default.
+- A matching receipt or a match to your name can identify a transfer to yourself.
+- Tap “To my own account” to correct a payment, or pick a category for an unknown number.
+- Rill checks older unreviewed bank sends without changing your manual edits.
