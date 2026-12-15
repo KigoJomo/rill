@@ -23,7 +23,7 @@ final class Ledger extends SQLiteOpenHelper {
     }
 
     private Ledger(Context context) {
-        super(context, "ledger.db", null, 5);
+        super(context, "ledger.db", null, 6);
         // Live capture, the inbox sweep and the screen all write and read at once; WAL lets reads
         // carry on while a receipt is being saved.
         setWriteAheadLoggingEnabled(true);
@@ -43,10 +43,11 @@ final class Ledger extends SQLiteOpenHelper {
         createDismissed(db);
         createBudget(db);
         createInstitutions(db);
+        createBankSendFlag(db);
     }
 
     @Override public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
-        if (oldVersion < 1 || newVersion != 5) throw new IllegalStateException("Missing ledger migration from " + oldVersion + " to " + newVersion);
+        if (oldVersion < 1 || newVersion != 6) throw new IllegalStateException("Missing ledger migration from " + oldVersion + " to " + newVersion);
         if (oldVersion < 2) {
             db.execSQL("ALTER TABLE funding ADD COLUMN reference TEXT");
             db.execSQL("ALTER TABLE funding ADD COLUMN confirmed INTEGER NOT NULL DEFAULT 1");
@@ -55,6 +56,52 @@ final class Ledger extends SQLiteOpenHelper {
         if (oldVersion < 3) createDismissed(db);
         if (oldVersion < 4) createBudget(db);
         if (oldVersion < 5) createInstitutions(db);
+        if (oldVersion < 6) {
+            createBankSendFlag(db);
+            db.execSQL("UPDATE entries SET bank_send = 1 WHERE sms = 1 AND source IN ('I&M','SBM','Equity','KCB') "
+                    + "AND kind = 'transfer' AND category = 'Uncategorized' AND reviewed = 0");
+            migrateBankSends(db);
+        }
+    }
+
+    // Version 5 already settled paired receipts. Recheck any remaining shared references
+    // first, then classify standalone sends once per payee, without rereading every group.
+    private static void migrateBankSends(SQLiteDatabase db) {
+        List<String> shared = new ArrayList<>();
+        try (Cursor rows = db.rawQuery("""
+                SELECT DISTINCT e.reference FROM entries e WHERE e.bank_send = 1 AND
+                (EXISTS (SELECT 1 FROM entries m WHERE m.reference = e.reference AND m.source != e.source)
+                 OR EXISTS (SELECT 1 FROM echoes x WHERE x.reference = e.reference))
+                """, null)) {
+            while (rows.moveToNext()) shared.add(rows.getString(0));
+        }
+        boolean learned = false;
+        for (String reference : shared) learned |= reconcile(db, reference, true);
+        if (learned) settleOwnTransfers(db);
+        Set<String> names = owners(db);
+        Map<String, List<Reconcile.Change>> byPayee = new HashMap<>();
+        try (var update = db.compileStatement("UPDATE entries SET kind = ?, category = ?, retro = MAX(retro, ?) "
+                + "WHERE source = ? AND reference = ?")) {
+            for (Reconcile.Move move : moves(db, "bank_send = 1 AND kind = 'transfer' AND category = 'Uncategorized'", null)) {
+                var changes = byPayee.computeIfAbsent(move.source() + ":" + move.merchant(), key ->
+                        Reconcile.group(List.of(move), List.of(),
+                                payee -> category(db, Categories.key(payee), Categories.guess(payee, "expense")), names).changes());
+                if (changes.isEmpty()) continue;
+                Reconcile.Change change = changes.get(0);
+                update.bindString(1, change.kind());
+                update.bindString(2, change.category());
+                update.bindLong(3, change.kind().equals("expense") ? 1 : 0);
+                update.bindString(4, move.source());
+                update.bindString(5, move.reference());
+                update.executeUpdateDelete();
+            }
+        }
+    }
+
+    // Preserve the original SMS meaning so late receipts can settle a provisional expense,
+    // without turning ordinary card purchases or statement entries into transfers.
+    private static void createBankSendFlag(SQLiteDatabase db) {
+        db.execSQL("ALTER TABLE entries ADD COLUMN bank_send INTEGER NOT NULL DEFAULT 0");
     }
 
     /**
@@ -158,10 +205,11 @@ final class Ledger extends SQLiteOpenHelper {
         SQLiteDatabase db = getWritableDatabase();
         db.beginTransaction();
         try {
+            boolean learned = false;
             Set<String> touched = new java.util.LinkedHashSet<>();
             List<Fact> moved = new ArrayList<>();
             for (Fact fact : facts) {
-                if (fact.holder() != null) learnOwner(db, fact.holder());
+                if (fact.holder() != null) learned |= learnOwner(db, fact.holder());
                 if (fact.role() == Fact.Role.ECHO) {
                     ContentValues echo = new ContentValues();
                     echo.put("source", fact.source());
@@ -206,9 +254,8 @@ final class Ledger extends SQLiteOpenHelper {
             for (Fact fact : moved) {
                 if (fact.estimated() && fact.balance() >= 0 && fact.account() != null) exactFromBalance(db, fact);
             }
-            boolean learned = false;
             for (String reference : touched) learned |= reconcile(db, reference, retro);
-            for (Fact fact : moved) pairTransfers(db, fact.source(), fact.reference());
+            for (Fact fact : moved) learned |= pairTransfers(db, fact.source(), fact.reference());
             if (learned) settleOwnTransfers(db);
             db.setTransactionSuccessful();
         } finally {
@@ -237,6 +284,7 @@ final class Ledger extends SQLiteOpenHelper {
         // transfer waiting to be tagged.
         String remembered = category(db, key, null);
         boolean untagged = entry.kind().equals("transfer") && entry.category().equals(Categories.UNCATEGORIZED);
+        if (fromSms && untagged && !Reconcile.isMpesaSide(entry.source())) row.put("bank_send", 1);
         if (remembered != null && (entry.kind().equals("expense") || untagged)) {
             row.put("kind", "expense");
             row.put("category", remembered);
@@ -353,11 +401,11 @@ final class Ledger extends SQLiteOpenHelper {
 
     private static List<Reconcile.Move> moves(SQLiteDatabase db, String where, String[] args) {
         List<Reconcile.Move> moves = new ArrayList<>();
-        try (Cursor rows = db.rawQuery("SELECT source, reference, kind, category, merchant, cents, time, reviewed FROM entries WHERE "
+        try (Cursor rows = db.rawQuery("SELECT source, reference, kind, category, merchant, cents, time, reviewed, bank_send FROM entries WHERE "
                 + where, args)) {
             while (rows.moveToNext()) {
                 moves.add(new Reconcile.Move(rows.getString(0), rows.getString(1), rows.getString(2), rows.getString(3),
-                        rows.getString(4), rows.getLong(5), rows.getLong(6), rows.getInt(7) != 0));
+                        rows.getString(4), rows.getLong(5), rows.getLong(6), rows.getInt(7) != 0, rows.getInt(8) != 0));
             }
         }
         return moves;
@@ -376,24 +424,25 @@ final class Ledger extends SQLiteOpenHelper {
     }
 
     /** PesaLink between your own banks: each side has its own reference, so they pair by amount and time. */
-    private static void pairTransfers(SQLiteDatabase db, String source, String reference) {
+    private static boolean pairTransfers(SQLiteDatabase db, String source, String reference) {
         List<Reconcile.Move> anchor = moves(db, "source = ? AND reference = ?", new String[]{source, reference});
-        if (anchor.isEmpty()) return;
+        if (anchor.isEmpty()) return false;
         Reconcile.Move move = anchor.get(0);
         List<Reconcile.Move> nearby = moves(db, "cents = ? AND source != ? AND time BETWEEN ? AND ?", new String[]{
                 Long.toString(move.cents()), source, Long.toString(move.time() - 86_400_000L), Long.toString(move.time() + 86_400_000L)});
         Reconcile.Move[] pair = Reconcile.pair(move, nearby);
-        if (pair == null) return;
+        if (pair == null) return false;
         for (Reconcile.Move side : pair) {
             apply(db, new Reconcile.Change(side.source(), side.reference(), "transfer", Categories.OTHER, null));
         }
-        learnOwner(db, Reconcile.bareName(pair[0].merchant()));
+        return learnOwner(db, Reconcile.bareName(pair[0].merchant()));
     }
 
     /** Once an owner name is known, earlier transfers to that name are moves between your own accounts. */
     private static void settleOwnTransfers(SQLiteDatabase db) {
         Set<String> owners = owners(db);
-        for (Reconcile.Move move : moves(db, "kind = 'transfer' AND category = 'Uncategorized' AND reviewed = 0", new String[0])) {
+        for (Reconcile.Move move : moves(db, "reviewed = 0 AND ((kind = 'transfer' AND category = 'Uncategorized') "
+                + "OR (bank_send = 1 AND kind = 'expense'))", null)) {
             if (Reconcile.ownedBy(move.merchant(), owners)) {
                 apply(db, new Reconcile.Change(move.source(), move.reference(), "transfer", Categories.OTHER, null));
             }
@@ -499,6 +548,12 @@ final class Ledger extends SQLiteOpenHelper {
                 """, new String[]{source, reference})) {
             return rows.moveToFirst() ? read(rows) : null;
         }
+    }
+
+    boolean isPendingBankSend(Entry entry) {
+        return !moves(getReadableDatabase(), "source = ? AND reference = ? AND bank_send = 1 AND reviewed = 0 "
+                + "AND (kind = 'expense' OR (kind = 'transfer' AND category = 'Uncategorized'))",
+                new String[]{entry.source(), entry.reference()}).isEmpty();
     }
 
     Set<String> reviewed() {

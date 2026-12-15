@@ -8,6 +8,7 @@ public final class ReconcileTest {
 
     public static void main(String[] args) {
         ownTransfers();
+        bankPayments();
         echoes();
         owners();
         pesalink();
@@ -48,7 +49,7 @@ public final class ReconcileTest {
 
         // A payment you tagged yourself is left alone.
         Reconcile.Outcome reviewed = Reconcile.group(List.of(
-                new Reconcile.Move("M-PESA", "R1", "income", "Family", "I&M BANK", 30_000, 0, true),
+                new Reconcile.Move("M-PESA", "R1", "income", "Family", "I&M BANK", 30_000, 0, true, false),
                 move("I&M", "transfer", "Uncategorized", "JANE DOE", 30_000)), List.of(), x -> "Other", NOBODY);
         expect(1, reviewed.changes().size(), "only the untouched side changes");
         expect("I&M", reviewed.changes().get(0).source(), "reviewed M-PESA side kept");
@@ -73,6 +74,32 @@ public final class ReconcileTest {
         Reconcile.Outcome fuliza = Reconcile.group(List.of(move("M-PESA", "expense", "Groceries", "NAIVAS", 10_000),
                 move("Fuliza", "loan", "Loans", "Fuliza", 10_000)), List.of(), x -> "Other", NOBODY);
         expect(0, fuliza.changes().size(), "a Fuliza draw beside its payment changes nothing");
+    }
+
+    private static void bankPayments() {
+        Reconcile.Move sent = new Reconcile.Move("I&M", "R1", "transfer", "Uncategorized", "Peter Otieno", 30000, 0, false, true);
+        Reconcile.Outcome payment = Reconcile.group(List.of(sent), List.of(), x -> "Family", NOBODY);
+        expect("expense", payment.changes().get(0).kind(), "named bank send counts before owner is known");
+        expect("Family", payment.changes().get(0).category(), "payee rule");
+        Reconcile.Move shop = new Reconcile.Move("Equity", "R1", "transfer", "Uncategorized", "Naivas Supermarket", 30000, 0, false, true);
+        expect("Groceries", Reconcile.group(List.of(shop), List.of(), x -> Categories.guess(x, "expense"), NOBODY)
+                .changes().get(0).category(), "business category");
+        for (String label : List.of("I&M transfer", "M-PESA", "To M-PESA", "Airtel Money 0712000111", "254712000111")) {
+            Reconcile.Move unknown = new Reconcile.Move("I&M", "R1", "transfer", "Uncategorized", label, 30000, 0, false, true);
+            expect(0, Reconcile.group(List.of(unknown), List.of(), x -> "Other", NOBODY).changes().size(), "ask for " + label);
+        }
+        Reconcile.Move provisional = new Reconcile.Move("I&M", "R1", "expense", "Family", "Peter Otieno", 30000, 0, false, true);
+        Reconcile.Move receipt = move("M-PESA", "income", "Uncategorized", "I&M BANK", 30000);
+        Reconcile.Outcome late = Reconcile.group(List.of(provisional, receipt), List.of(), x -> "Other", NOBODY);
+        expect(2, late.changes().size(), "late receipt settles both sides");
+        expect(List.of("PETER OTIENO"), late.owners(), "late receipt teaches owner");
+        expect("transfer", Reconcile.group(List.of(provisional), List.of(), x -> "Other", Set.of("PETER OTIENO"))
+                .changes().get(0).kind(), "late owner match");
+        Reconcile.Move reviewed = new Reconcile.Move("I&M", "R1", "expense", "Family", "Peter Otieno", 30000, 0, true, true);
+        expect(0, Reconcile.group(List.of(reviewed), List.of(), x -> "Other", Set.of("PETER OTIENO")).changes().size(), "manual choice wins");
+        Reconcile.Move out = new Reconcile.Move("SBM", "R2", "expense", "Family", "Peter Otieno (I&M ··4321)", 30000, 0, false, true);
+        Reconcile.Move in = move("I&M", "income", "Uncategorized", "PesaLink", 30000);
+        expect(out, Reconcile.pair(in, List.of(out))[0], "late PesaLink deposit");
     }
 
     private static void echoes() {
@@ -118,20 +145,20 @@ public final class ReconcileTest {
     }
 
     private static void pesalink() {
-        Reconcile.Move out = new Reconcile.Move("SBM", "065PEST000", "transfer", "Uncategorized", "JANE DOE (I&M ··4410)", 3_000_000, 1_000_000, false);
-        Reconcile.Move in = new Reconcile.Move("I&M", "0060000000001", "income", "Uncategorized", "PesaLink", 3_000_000, 1_000_000 - 900_000, false);
-        Reconcile.Move other = new Reconcile.Move("Equity", "A1", "income", "Uncategorized", "PesaLink", 3_000_000, 1_000_000, false);
+        Reconcile.Move out = new Reconcile.Move("SBM", "065PEST000", "transfer", "Uncategorized", "JANE DOE (I&M ··4410)", 3_000_000, 1_000_000, false, false);
+        Reconcile.Move in = new Reconcile.Move("I&M", "0060000000001", "income", "Uncategorized", "PesaLink", 3_000_000, 1_000_000 - 900_000, false, false);
+        Reconcile.Move other = new Reconcile.Move("Equity", "A1", "income", "Uncategorized", "PesaLink", 3_000_000, 1_000_000, false, false);
         Reconcile.Move[] pair = Reconcile.pair(out, List.of(other, in));
         expect(in, pair[1], "pairs with the bank it names, not any bank");
         expect(out, Reconcile.pair(in, List.of(out))[0], "found from either side");
-        Reconcile.Move late = new Reconcile.Move("I&M", "X", "income", "Uncategorized", "PesaLink", 3_000_000, 1_000_000 + 2 * 86_400_000L, false);
+        Reconcile.Move late = new Reconcile.Move("I&M", "X", "income", "Uncategorized", "PesaLink", 3_000_000, 1_000_000 + 2 * 86_400_000L, false, false);
         expect(null, Reconcile.pair(out, List.of(late)), "not days apart");
-        Reconcile.Move different = new Reconcile.Move("I&M", "Y", "income", "Uncategorized", "PesaLink", 2_900_000, 1_000_000, false);
+        Reconcile.Move different = new Reconcile.Move("I&M", "Y", "income", "Uncategorized", "PesaLink", 2_900_000, 1_000_000, false, false);
         expect(null, Reconcile.pair(out, List.of(different)), "not a different amount");
     }
 
     private static Reconcile.Move move(String source, String kind, String category, String merchant, long cents) {
-        return new Reconcile.Move(source, "R1", kind, category, merchant, cents, 0, false);
+        return new Reconcile.Move(source, "R1", kind, category, merchant, cents, 0, false, false);
     }
 
     private static Reconcile.Echo echo(Fact.Echo echo, String counterparty) {

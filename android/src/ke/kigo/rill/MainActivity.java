@@ -3934,7 +3934,8 @@ public final class MainActivity extends Activity {
      * with a note about the last one and an Undo.
      */
     private void edit(Entry entry, List<Entry> queue, String lastSaved, Runnable undoLast) {
-        boolean ambiguous = ReceiptParser.isAmbiguousTransfer(entry);
+        boolean bankSend = ledger.isPendingBankSend(entry);
+        boolean ambiguous = ReceiptParser.isAmbiguousTransfer(entry) || (bankSend && entry.kind().equals("transfer"));
         boolean inflow = entry.kind().equals("income") || entry.kind().equals("reversal");
         Sheet sheet = new Sheet(Names.pretty(entry.merchant()));
         int at = 1;
@@ -4038,8 +4039,8 @@ public final class MainActivity extends Activity {
         types.setVisibility(expense ? View.GONE : View.VISIBLE);
 
         gap(sheet.body, 14);
-        if (ambiguous) {
-            sheet.body.addView(pillButton("It was just a transfer", false,
+        if (ambiguous || bankSend) {
+            sheet.body.addView(pillButton(bankSend ? "To my own account" : "It was just a transfer", false,
                     () -> saveAndContinue(sheet, entry, "transfer", "Other", false, queue)), new LinearLayout.LayoutParams(-1, dp(BUTTON)));
             gap(sheet.body, 6);
         }
