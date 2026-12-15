@@ -60,10 +60,41 @@ final class Ledger extends SQLiteOpenHelper {
             createBankSendFlag(db);
             db.execSQL("UPDATE entries SET bank_send = 1 WHERE sms = 1 AND source IN ('I&M','SBM','Equity','KCB') "
                     + "AND kind = 'transfer' AND category = 'Uncategorized' AND reviewed = 0");
-            for (Reconcile.Move move : moves(db, "bank_send = 1", null)) {
-                reconcile(db, move.reference(), true);
+            migrateBankSends(db);
+        }
+    }
+
+    // Version 5 already settled paired receipts. Recheck any remaining shared references
+    // first, then classify standalone sends once per payee, without rereading every group.
+    private static void migrateBankSends(SQLiteDatabase db) {
+        List<String> shared = new ArrayList<>();
+        try (Cursor rows = db.rawQuery("""
+                SELECT DISTINCT e.reference FROM entries e WHERE e.bank_send = 1 AND
+                (EXISTS (SELECT 1 FROM entries m WHERE m.reference = e.reference AND m.source != e.source)
+                 OR EXISTS (SELECT 1 FROM echoes x WHERE x.reference = e.reference))
+                """, null)) {
+            while (rows.moveToNext()) shared.add(rows.getString(0));
+        }
+        boolean learned = false;
+        for (String reference : shared) learned |= reconcile(db, reference, true);
+        if (learned) settleOwnTransfers(db);
+        Set<String> names = owners(db);
+        Map<String, List<Reconcile.Change>> byPayee = new HashMap<>();
+        try (var update = db.compileStatement("UPDATE entries SET kind = ?, category = ?, retro = MAX(retro, ?) "
+                + "WHERE source = ? AND reference = ?")) {
+            for (Reconcile.Move move : moves(db, "bank_send = 1 AND kind = 'transfer' AND category = 'Uncategorized'", null)) {
+                var changes = byPayee.computeIfAbsent(move.source() + ":" + move.merchant(), key ->
+                        Reconcile.group(List.of(move), List.of(),
+                                payee -> category(db, Categories.key(payee), Categories.guess(payee, "expense")), names).changes());
+                if (changes.isEmpty()) continue;
+                Reconcile.Change change = changes.get(0);
+                update.bindString(1, change.kind());
+                update.bindString(2, change.category());
+                update.bindLong(3, change.kind().equals("expense") ? 1 : 0);
+                update.bindString(4, move.source());
+                update.bindString(5, move.reference());
+                update.executeUpdateDelete();
             }
-            settleOwnTransfers(db);
         }
     }
 
