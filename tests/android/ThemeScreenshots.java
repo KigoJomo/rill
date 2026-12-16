@@ -86,15 +86,16 @@ public final class ThemeScreenshots extends Instrumentation {
                 }
                 runOnMainSync(() -> {
                     try {
-                        Method appearance = MainActivity.class.getDeclaredMethod("appearancePage");
-                        appearance.setAccessible(true); appearance.invoke(activity);
+                        Class<?> route = MainActivity.class.getDeclaredField("setting").getType();
+                        Method appearance = MainActivity.class.getDeclaredMethod("openSetting", route);
+                        appearance.setAccessible(true); appearance.invoke(activity, route.getField("APPEARANCE").get(null));
                     } catch (Exception e) { throw new RuntimeException(e); }
                 });
                 SystemClock.sleep(600);
                 capture(context, mode + "-appearance");
                 if (mode.equals("dark")) {
                     boolean clicked = false;
-                    // The dialog can become visible before accessibility invalidates the old window.
+                    // The page can become visible before accessibility invalidates the old window.
                     // Fetch a fresh tree until the row is actionable; never depend on one cached snapshot.
                     for (int attempt = 0; attempt < 20 && !clicked; attempt++) {
                         var root = getUiAutomation().getRootInActiveWindow();

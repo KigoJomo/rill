@@ -102,7 +102,7 @@ final class KcbParser implements SmsParser {
             long time = time(m.group(4), m.group(5), m.group(6), m.group(7), m.group(8), m.group(9), m.group(10));
             String name = m.group(3) == null ? "M-PESA" : Names.pretty(m.group(3).trim());
             return move(Fact.move(SOURCE, m.group(12).toUpperCase(Locale.ROOT), time, name, cents(m.group(1)),
-                    cents(m.group(11)), "transfer", Categories.UNCATEGORIZED));
+                    cents(m.group(11)), "transfer", Categories.UNCATEGORIZED).withReceipt(name, "M-PESA ref", false));
         }
         m = FROM.matcher(body);
         if (m.find()) {

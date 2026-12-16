@@ -17,7 +17,7 @@ final class DailyActiveEvent {
 
     static String dayNow() { return dayAt(Instant.now()); }
 
-    static String dayAt(Instant instant) { return LocalDate.ofInstant(instant, NAIROBI).toString(); }
+    static String dayAt(Instant instant) { return instant.atZone(NAIROBI).toLocalDate().toString(); }
 
     static String randomVisitor(SecureRandom random) {
         byte[] bytes = new byte[16];
@@ -32,6 +32,12 @@ final class DailyActiveEvent {
         catch (RuntimeException invalidDate) { throw new IllegalArgumentException("Invalid event day", invalidDate); }
         if (visitor == null || !visitor.matches("[0-9a-f]{32}")) throw new IllegalArgumentException("Invalid daily ID");
         return "{\"day\":\"" + day + "\",\"visitor\":\"" + visitor + "\"}";
+    }
+
+    static String basic(String day, String visitor, String versionName) {
+        String bare = json(day, visitor);
+        String checked = version(versionName);
+        return checked == null ? bare : bare.substring(0, bare.length() - 1) + ",\"version\":\"" + checked + "\"}";
     }
 
     /** The app version, or null when it isn't a plain MAJOR.MINOR.PATCH (it's then left out). */

@@ -82,7 +82,7 @@ final class ImParser implements SmsParser {
     private static final Pattern PLACEHOLDER_REF = Pattern.compile("^[A-Z]{1,4}0+$");
 
     @Override public Reading read(String text, long received) {
-        if (text == null) return Reading.UNKNOWN;
+        if (text == null || text.length() > SmsSource.MAX_BODY) return Reading.UNKNOWN;
         try {
             String body = normalize(text);
             Reading reading = transaction(body, received);
@@ -100,8 +100,7 @@ final class ImParser implements SmsParser {
         Matcher m = BANK_TO_MPESA.matcher(body);
         if (m.find()) {
             String name = m.group(3) != null ? m.group(3).trim() : m.group(2);
-            return move(ref(m.group(4), received, cents(m.group(1)), name), received, name, cents(m.group(1)), 0,
-                    "transfer", Categories.UNCATEGORIZED);
+            return mpesaPayment(m.group(4), received, name, cents(m.group(1)), "transfer", Categories.UNCATEGORIZED, true);
         }
         m = RECEIVED_FROM_BANK.matcher(body);
         if (m.find()) {
@@ -160,8 +159,10 @@ final class ImParser implements SmsParser {
         m = PESALINK_OUT.matcher(body);
         if (m.find()) {
             String payee = m.group(2).trim() + " (" + bank(m.group(3)) + " ··" + last4(m.group(4)) + ")";
-            return move(m.group(10).toUpperCase(Locale.ROOT), slashTime(m, 5), payee, cents(m.group(1)), 0,
-                    "transfer", Categories.UNCATEGORIZED);
+            long cents = cents(m.group(1));
+            if (cents <= 0) return null;
+            return Reading.of(Fact.move(SOURCE, m.group(10).toUpperCase(Locale.ROOT), slashTime(m, 5), payee, cents, 0,
+                    "transfer", Categories.UNCATEGORIZED).withReceipt(m.group(2), "PesaLink", false));
         }
         m = AIRTEL.matcher(body);
         if (m.find()) {
@@ -211,7 +212,16 @@ final class ImParser implements SmsParser {
             kind = "transfer";
         }
         String category = kind.equals("expense") ? Categories.guess(payee, kind) : Categories.UNCATEGORIZED;
-        return move(ref(m.group(8), time, cents, payee), time, payee, cents, 0, kind, category);
+        return mpesaPayment(m.group(8), time, payee, cents, kind, category, m.group(3) == null);
+    }
+
+    private static Reading mpesaPayment(String raw, long time, String payee, long cents, String kind,
+                                        String category, boolean receivedTime) {
+        if (cents <= 0) return null;
+        String reference = ref(raw, time, cents, payee);
+        Fact fact = Fact.move(SOURCE, reference, time, payee, cents, 0, kind, category);
+        return Reading.of(reference.equalsIgnoreCase(raw)
+                ? fact.withReceipt(payee, "M-PESA ref", receivedTime) : fact);
     }
 
     private static Reading card(String currencyText, String amountText, String descriptor, long time, String account,

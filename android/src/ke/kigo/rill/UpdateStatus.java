@@ -13,7 +13,9 @@ public final class UpdateStatus extends BroadcastReceiver {
         if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
             Intent confirm = intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent.class);
             if (confirm != null) context.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-        } else if (status != PackageInstaller.STATUS_SUCCESS && status != PackageInstaller.STATUS_FAILURE_ABORTED) {
+        } else if (status == PackageInstaller.STATUS_SUCCESS) {
+            Updater.installed(context);
+        } else if (status != PackageInstaller.STATUS_FAILURE_ABORTED) {
             String message = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE);
             String why = message == null || message.isBlank() ? "Try again from Settings › Updates." : message;
             // At the top like every other notice; a plain toast only when Rill can't draw there.

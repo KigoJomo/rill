@@ -21,6 +21,8 @@ final class PlanAlerts {
     static final int DEFAULT_REMIND_DAYS = 3;
     private static final int NOTIFICATION_ID = 2;
     private static final int JOB_ID = 42;
+    private static final int READY_JOB = 47;
+    private static final long QUIET_MS = 5 * 60_000L;
 
     private PlanAlerts() {}
 
@@ -50,6 +52,17 @@ final class PlanAlerts {
         }
     }
 
+    private static void defer(Context context, long delay) {
+        android.app.job.JobScheduler jobs = context.getSystemService(android.app.job.JobScheduler.class);
+        try {
+            if (jobs == null || jobs.getPendingJob(READY_JOB) != null) return;
+            jobs.schedule(new android.app.job.JobInfo.Builder(READY_JOB, new android.content.ComponentName(context, PlanJob.class))
+                    .setMinimumLatency(delay).setPersisted(true).build());
+        } catch (RuntimeException unavailable) {
+            // A later refresh can still deliver the reminder.
+        }
+    }
+
     static synchronized void refresh(Context context) {
         RillWidget.refresh(context);
         NotificationManager notifications = context.getSystemService(NotificationManager.class);
@@ -67,6 +80,10 @@ final class PlanAlerts {
         long target = plan.batch() * 100L;
         if (!plan.active() || pending < target) {
             notifications.cancel(NOTIFICATION_ID);
+            if (preferences.contains(READY_SINCE)) {
+                android.app.job.JobScheduler jobs = context.getSystemService(android.app.job.JobScheduler.class);
+                if (jobs != null) jobs.cancel(READY_JOB);
+            }
             if (notified || preferences.contains(READY_SINCE)) {
                 preferences.edit().remove(READY_NOTIFIED).remove(READY_SINCE).remove(LAST_REMINDED).apply();
             }
@@ -78,6 +95,12 @@ final class PlanAlerts {
             since = now;
             preferences.edit().putLong(READY_SINCE, since).apply();
         }
+        // A target first reached by this payment gets one later reminder, even when repeats
+        // are disabled. The job recomputes the amount, so an intervening deposit cancels it.
+        if (!notified && now - since < QUIET_MS) {
+            defer(context, Math.min(QUIET_MS, QUIET_MS - (now - since)));
+            return;
+        }
         int every = remindDays(context);
         long last = preferences.getLong(LAST_REMINDED, 0);
         boolean due = !notified || (every > 0 && now - last >= every * 86_400_000L - 3_600_000L);
@@ -87,6 +110,10 @@ final class PlanAlerts {
             return;
         }
 
+        if (ReceiptActivity.presenting()) {
+            defer(context, QUIET_MS);
+            return;
+        }
         NotificationChannel channel = new NotificationChannel(
                 CHANNEL_ID, "Ready to invest", NotificationManager.IMPORTANCE_DEFAULT);
         channel.setDescription("Reminds you when money set aside is ready to invest");

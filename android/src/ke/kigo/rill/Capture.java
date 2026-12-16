@@ -12,7 +12,6 @@ import android.database.ContentObserver;
 import android.provider.Telephony;
 import android.util.Log;
 
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
@@ -161,7 +160,7 @@ final class Capture {
     }
 
     /** Bumped whenever the parsers learn enough that the whole inbox is worth reading again. */
-    private static final int READERS = 1;
+    private static final int READERS = 2;
 
     /**
      * Once per parser upgrade: re-reads the whole SMS history from supported institutions, so bank
@@ -214,6 +213,7 @@ final class Capture {
         List<Entry> added = ledger.addFacts(facts);
         // Only receipts new to the ledger, so the same SMS arriving by several paths counts once.
         AppAnalytics.countTexts(app, added.size(), 0);
+        CheckInPopup.recheck(app);
         if (added.isEmpty()) {
             // An echo can still change what an earlier movement was; the screen should show it.
             app.sendBroadcast(new Intent(ReceiptNotifications.ACTION_CHANGED).setPackage(app.getPackageName()));
@@ -223,58 +223,35 @@ final class Capture {
         ledger.markInvestments(Accounts.members(app));
         Set<String> ask = new HashSet<>();
         for (Fact fact : askable) if (fact.role() == Fact.Role.MOVE) ask.add(fact.source() + ":" + fact.reference());
-        boolean told = false;
-        List<Entry> quiet = new ArrayList<>();
         for (Entry entry : added) {
             if (!ask.contains(entry.source() + ":" + entry.reference())) continue;
-            Entry stored = ledger.find(entry.source(), entry.reference());
-            if (stored == null) continue;
-            // The receiving SMS may be seconds behind. Keep these in the app for review.
-            if (entry.kind().equals("transfer") && !Reconcile.isMpesaSide(entry.source())
-                    && stored.kind().equals("expense")) continue;
-            try {
-                if (ReviewAlerts.needsPrompt(stored)) { ReviewAlerts.show(app, stored); told = true; }
-                else if (filedByItself(stored)) { ReviewAlerts.saved(app, stored); told = true; }
-                else quiet.add(stored);
-            } catch (RuntimeException alertFailed) {
-                // The payment is saved; a check-in that can't be shown waits in the app instead.
-                Log.w(TAG, "Couldn't show a check-in", alertFailed);
-            }
-        }
-        // Money that needed no question (received, moved, invested) still gets a note, unless a
-        // card about this batch of messages is already on screen.
-        if (!told && !quiet.isEmpty()) {
-            try {
-                noteRecorded(app, quiet);
-            } catch (RuntimeException noteFailed) {
-                Log.w(TAG, "Couldn't show a note", noteFailed);
+            // Wait briefly for the second leg of a bank transfer. Decide from the reconciled
+            // row at display time, never the first SMS or a follow-up echo.
+            if (entry.kind().equals("transfer") && !Reconcile.isMpesaSide(entry.source())) {
+                WORKER.schedule(() -> announce(app, entry), 4, TimeUnit.SECONDS);
+            } else {
+                announce(app, entry);
             }
         }
         PlanAlerts.refresh(app);
         app.sendBroadcast(new Intent(ReceiptNotifications.ACTION_CHANGED).setPackage(app.getPackageName()));
     }
 
-    /** "KSh 5,000 received from Jane Wanjiru", or a count when several arrived together. */
-    private static void noteRecorded(Context app, List<Entry> recorded) {
-        String fund = Accounts.current(app).name();
-        List<String> lines = new ArrayList<>();
-        for (Entry entry : recorded) {
-            String line = Notices.heard(entry, fund);
-            if (line != null) lines.add(line);
+    private static void announce(Context app, Entry original) {
+        try {
+            Ledger ledger = Ledger.open(app);
+            Entry stored = ledger.find(original.source(), original.reference());
+            if (stored == null) return;
+            if (original.kind().equals("reversal")) {
+                ReviewAlerts.reversed(app, stored);
+            } else if (Notices.payment(stored)) {
+                if (original.kind().equals("transfer") && !Reconcile.isMpesaSide(original.source())
+                        && !ledger.isPendingBankSend(stored)) return;
+                ReviewAlerts.show(app, stored);
+            }
+        } catch (RuntimeException alertFailed) {
+            Log.w(TAG, "Couldn't show a check-in", alertFailed);
         }
-        if (lines.isEmpty()) return;
-        Intent open = new Intent(app, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP);
-        if (lines.size() == 1) CheckInPopup.note(app, Notices.Level.NORMAL, lines.get(0), "Recorded in Rill · Tap to see it", false, open);
-        else CheckInPopup.note(app, Notices.Level.NORMAL, lines.size() + " transactions recorded", lines.get(0) + " and more", false, open);
-    }
-
-    /**
-     * Spending that got its category without asking, from a payee you tagged before or a known one
-     * like Glovo, and so is worth a quick "saved to" note.
-     */
-    private static boolean filedByItself(Entry stored) {
-        return stored.kind().equals("expense")
-                && !stored.category().equals(Categories.UNCATEGORIZED);
     }
 
     /** Re-checks the inbox whenever it changes, for as long as Rill's process is alive. */

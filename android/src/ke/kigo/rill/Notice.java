@@ -53,12 +53,6 @@ final class Notice {
         return Notices.shows(importantOnly(context), level, hasAction, asked);
     }
 
-    /**
-     * Until when (uptime) a notice with an action, such as Undo, holds the top of Rill's screen.
-     * Cards over other apps wait for it rather than cover the button.
-     */
-    static volatile long actionUntil;
-
     private static SharedPreferences prefs(Context context) {
         return context.getSharedPreferences(SavingPlan.PREFS, Context.MODE_PRIVATE);
     }

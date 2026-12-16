@@ -35,25 +35,18 @@ final class Notices {
         };
     }
 
-    /**
-     * A one-line note for money Rill recorded without needing to ask: "KSh 5,000 received from
-     * Jane Wanjiru". Null for spending, which gets its own "saved to" or check-in card.
-     */
-    static String heard(Entry entry, String fund) {
-        String amount = Money.format(entry.cents());
-        String name = Names.pretty(entry.merchant());
-        return switch (entry.kind()) {
-            case "income" -> amount + " received from " + name;
-            // Money coming in is income; a transfer is recorded from the side that sent it.
-            case "transfer" -> amount + " sent to " + name;
-            case "investment" -> amount + " invested in " + fund;
-            case "withdrawal" -> amount + " taken out of " + name;
-            case "loan" -> amount + " borrowed · " + name;
-            case "repayment" -> amount + " repaid · " + name;
-            case "reversal" -> amount + " reversed";
-            // A withdrawal or a deposit: the entry doesn't say which, so only the agent is named.
-            case "cash" -> "Cash: " + amount + " at " + name;
-            default -> null;
-        };
+    static String manualTitle(Entry entry) {
+        return "✓  " + Money.format(entry.cents()) + (entry.kind().equals("income") ? " income saved" : " expense saved");
+    }
+
+    static String manualDetail(Entry entry) {
+        String category = entry.kind().equals("expense") && !Categories.UNCATEGORIZED.equals(entry.category())
+                ? " · " + entry.category() : "";
+        return Names.pretty(entry.merchant()) + category + " · " + entry.source();
+    }
+
+    /** Only outgoing spending and unresolved M-PESA sends get a payment card. */
+    static boolean payment(Entry entry) {
+        return entry.kind().equals("expense") || ReceiptParser.isAmbiguousTransfer(entry);
     }
 }

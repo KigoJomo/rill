@@ -130,8 +130,9 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           if [ -z "$GH_TOKEN" ]; then
-            echo "::error::Signed files are in the workflow artifact. Publish them manually or set RILL_RELEASES_TOKEN."
-            exit 1
+            echo "::warning::Manual publication required. RILL_RELEASES_TOKEN is unset."
+            echo "Signed v$VERSION artifact ready. Publish the three files to KigoJomo/rill-releases." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
           fi
           cd dist
           gh release create "v$VERSION" "rill-$VERSION.apk" "rill-$VERSION.apk.sha256" "rill-$VERSION.notes.txt" \

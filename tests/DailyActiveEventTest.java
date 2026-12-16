@@ -14,6 +14,10 @@ public final class DailyActiveEventTest {
         fails(() -> DailyActiveEvent.json("2026-12-14", "device-id"));
         fails(() -> DailyActiveEvent.json("not-a-date", "0123456789abcdef0123456789abcdef"));
         String id = "0123456789abcdef0123456789abcdef";
+        String basic = DailyActiveEvent.basic("2026-12-14", id, "0.14.0");
+        equal("{\"day\":\"2026-12-14\",\"visitor\":\"" + id + "\",\"version\":\"0.14.0\"}", basic);
+        equal(basic, DailyActiveEvent.pendingBody("2026-12-14", basic));
+        equal(DailyActiveEvent.json("2026-12-14", id), DailyActiveEvent.basic("2026-12-14", id, "test"));
         long day = 24L * 60 * 60 * 1000;
         long now = Instant.parse("2026-12-14T12:00:00Z").toEpochMilli();
         equal("day", DailyActiveEvent.installAgeBucket(now, now));

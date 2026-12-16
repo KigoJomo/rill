@@ -10,6 +10,7 @@ public final class CaptureBoot extends BroadcastReceiver {
         String action = intent.getAction();
         if (!Intent.ACTION_BOOT_COMPLETED.equals(action) && !Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)) return;
         Context app = context.getApplicationContext();
+        if (Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)) Updater.installed(app);
         PendingResult pending = goAsync();
         new Thread(() -> {
             try {

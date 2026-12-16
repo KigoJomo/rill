@@ -23,7 +23,7 @@ final class Ledger extends SQLiteOpenHelper {
     }
 
     private Ledger(Context context) {
-        super(context, "ledger.db", null, 6);
+        super(context, "ledger.db", null, 7);
         // Live capture, the inbox sweep and the screen all write and read at once; WAL lets reads
         // carry on while a receipt is being saved.
         setWriteAheadLoggingEnabled(true);
@@ -44,10 +44,11 @@ final class Ledger extends SQLiteOpenHelper {
         createBudget(db);
         createInstitutions(db);
         createBankSendFlag(db);
+        createReceipts(db);
     }
 
     @Override public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
-        if (oldVersion < 1 || newVersion != 6) throw new IllegalStateException("Missing ledger migration from " + oldVersion + " to " + newVersion);
+        if (oldVersion < 1 || newVersion != 7) throw new IllegalStateException("Missing ledger migration from " + oldVersion + " to " + newVersion);
         if (oldVersion < 2) {
             db.execSQL("ALTER TABLE funding ADD COLUMN reference TEXT");
             db.execSQL("ALTER TABLE funding ADD COLUMN confirmed INTEGER NOT NULL DEFAULT 1");
@@ -61,6 +62,49 @@ final class Ledger extends SQLiteOpenHelper {
             db.execSQL("UPDATE entries SET bank_send = 1 WHERE sms = 1 AND source IN ('I&M','SBM','Equity','KCB') "
                     + "AND kind = 'transfer' AND category = 'Uncategorized' AND reviewed = 0");
             migrateBankSends(db);
+        }
+        if (oldVersion < 7) createReceipts(db);
+    }
+
+    // Old entries are eligible only after the corresponding message is parsed again. Older
+    // databases cannot distinguish all pasted M-PESA text from real inbox messages.
+    private static void createReceipts(SQLiteDatabase db) {
+        db.execSQL("ALTER TABLE entries ADD COLUMN receipt_payee TEXT");
+        db.execSQL("ALTER TABLE entries ADD COLUMN receipt_channel TEXT");
+        db.execSQL("ALTER TABLE entries ADD COLUMN receipt_time INTEGER");
+        db.execSQL("ALTER TABLE entries ADD COLUMN receipt_received INTEGER");
+        db.execSQL("CREATE INDEX receipt_latest ON entries(receipt_time) WHERE receipt_payee IS NOT NULL");
+        db.execSQL("CREATE INDEX reversed_payment ON entries(source, merchant, cents) WHERE kind = 'reversal'");
+    }
+
+    private static void receiptFields(ContentValues row, PaymentReceipt receipt) {
+        row.put("receipt_payee", receipt.recipient());
+        row.put("receipt_channel", receipt.channel());
+        row.put("receipt_time", receipt.time());
+        row.put("receipt_received", receipt.receivedTime() ? 1 : 0);
+    }
+
+    PaymentReceipt receipt(String source, String reference) {
+        return readReceipt(" AND e.source = ? AND e.reference = ?", new String[]{source, reference});
+    }
+
+    PaymentReceipt lastReceipt() {
+        return readReceipt("", null);
+    }
+
+    private PaymentReceipt readReceipt(String filter, String[] args) {
+        // A receipt stays attached to its original payment when tagged. Never fall back to
+        // another payment when a specific reference was requested, even after a reversal.
+        try (Cursor rows = getReadableDatabase().rawQuery("""
+                SELECT e.source, e.reference, e.receipt_time, e.cents, e.receipt_payee, e.receipt_channel, e.receipt_received
+                FROM entries e WHERE e.sms = 1 AND e.receipt_payee IS NOT NULL
+                AND (e.kind = 'expense' OR (e.kind = 'transfer' AND ((e.reviewed = 1 AND e.bank_send = 0) OR e.category = 'Uncategorized')))
+                AND NOT EXISTS (SELECT 1 FROM entries r WHERE r.kind = 'reversal' AND r.source = e.source
+                    AND r.merchant = 'Reversal of ' || e.reference AND r.cents = e.cents)
+                """ + filter + " ORDER BY e.receipt_time DESC, e.rowid DESC LIMIT 1", args)) {
+            if (!rows.moveToFirst()) return null;
+            return new PaymentReceipt(rows.getString(0), rows.getString(1), rows.getLong(2), rows.getLong(3),
+                    rows.getString(4), rows.getString(5), rows.getInt(6) != 0);
         }
     }
 
@@ -240,7 +284,14 @@ final class Ledger extends SQLiteOpenHelper {
                     continue;
                 }
                 if (!insert(db, fact, entry, fromSms, retro)) {
-                    fixTime(db, entry);
+                    if (fromSms) fixTime(db, entry);
+                    if (fromSms && fact.receipt() != null) {
+                        ContentValues snapshot = new ContentValues();
+                        receiptFields(snapshot, fact.receipt());
+                        db.update("entries", snapshot, "source = ? AND reference = ? AND sms = 1 AND cents = ? "
+                                + "AND receipt_payee IS NULL AND kind != 'reversal'",
+                                new String[]{entry.source(), entry.reference(), Long.toString(entry.cents())});
+                    }
                     // Already saved. If a newer reading says it was a different kind (a Ziidi
                     // withdrawal an older version saved as an investment), it wins, unless you tagged it.
                     if (correct(db, entry)) touched.add(entry.reference());
@@ -250,6 +301,15 @@ final class Ledger extends SQLiteOpenHelper {
                 moved.add(fact);
                 touched.add(entry.reference());
                 if (entry.kind().equals("reversal")) applyReversal(db, entry);
+                else if (fact.receipt() != null) {
+                    // Inbox imports and delayed messages can deliver the reversal first.
+                    db.execSQL("""
+                        UPDATE entries SET kind = 'reversal' WHERE source = ? AND reference = ? AND EXISTS
+                        (SELECT 1 FROM entries r WHERE r.kind = 'reversal' AND r.source = ?
+                         AND r.merchant = ? AND r.cents = ?)
+                        """, new Object[]{entry.source(), entry.reference(), entry.source(),
+                                "Reversal of " + entry.reference(), entry.cents()});
+                }
             }
             for (Fact fact : moved) {
                 if (fact.estimated() && fact.balance() >= 0 && fact.account() != null) exactFromBalance(db, fact);
@@ -279,6 +339,7 @@ final class Ledger extends SQLiteOpenHelper {
         row.put("estimated", fact.estimated() ? 1 : 0);
         row.put("balance", fact.balance());
         row.put("sms", fromSms ? 1 : 0);
+        if (fromSms && fact.receipt() != null) receiptFields(row, fact.receipt());
         row.put("retro", retro ? 1 : 0);
         // A remembered payee wins, including money sent to a person, which otherwise arrives as a
         // transfer waiting to be tagged.
@@ -657,7 +718,8 @@ final class Ledger extends SQLiteOpenHelper {
         // Where it came from, its card and any estimate come back too, so a restored bank purchase
         // isn't mistaken for one you typed in.
         if (snapshot != null) {
-            for (String column : new String[]{"sms", "retro", "account", "original", "estimated", "balance"}) {
+            for (String column : new String[]{"sms", "retro", "account", "original", "estimated", "balance",
+                    "bank_send", "receipt_payee", "receipt_channel", "receipt_time", "receipt_received"}) {
                 if (snapshot.containsKey(column)) row.put(column, snapshot.getAsString(column));
             }
         }

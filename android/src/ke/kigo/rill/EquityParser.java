@@ -131,7 +131,7 @@ final class EquityParser implements SmsParser {
             long cents = cents(m.group(1));
             String name = name(m.group(2));
             return Reading.of(Fact.move(SOURCE, upper(m.group(3)), dmy(m, 4), name, cents, 0, "transfer",
-                    Categories.UNCATEGORIZED));
+                    Categories.UNCATEGORIZED).withReceipt(name, "M-PESA ref", false));
         }
         m = SENT_TO_YOUR_MPESA.matcher(body);
         if (m.lookingAt()) {
@@ -212,6 +212,7 @@ final class EquityParser implements SmsParser {
             String counterparty = Merchants.clean(merchant);
             fact = Fact.move(SOURCE, reference, time, counterparty, cents, 0, kind, Categories.guess(counterparty, kind));
         }
+        if (local && !reversal) fact = fact.withReceipt(fact.counterparty(), "Card authorisation", false);
         fact = fact.withAccount("Card ··" + lastFour);
         if (!local) fact = fact.withOriginal(code + " " + value.toPlainString(), true);
         return fact;

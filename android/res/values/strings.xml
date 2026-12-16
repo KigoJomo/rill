@@ -11,4 +11,6 @@
     <string name="widget_pace_description">What is safe to spend per day, or how far over budget you are.</string>
     <string name="widget_savings_name">Rill - Set aside</string>
     <string name="widget_savings_description">Money set aside for the next investment batch, not your fund balance.</string>
+    <string name="last_receipt">Last receipt</string>
+    <string name="last_receipt_description">Show your latest eligible payment without your balance</string>
 </resources>

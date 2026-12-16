@@ -50,7 +50,7 @@ final class ReviewAlerts {
         }
         NotificationChannel channel = new NotificationChannel(
                 CHANNEL_ID, "Payment check-ins", NotificationManager.IMPORTANCE_HIGH);
-        channel.setDescription("Asks what a new M-PESA payment was for, so it can be categorized and saved");
+        channel.setDescription("Payment receipts, categories and reversals");
         channel.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
         notifications.createNotificationChannel(channel);
         return notifications;
@@ -58,34 +58,24 @@ final class ReviewAlerts {
 
     /** Asks about a new payment: a popup over the current app when allowed, otherwise a notification. */
     static void show(Context context, Entry entry) {
-        if (!needsPrompt(entry)) return;
+        if (ReceiptActivity.presenting()) return;
+        boolean prompt = needsPrompt(entry);
+        if (!prompt && !Notice.shows(context, Notices.Level.NORMAL, false)) return;
         if (CheckInPopup.available(context)) CheckInPopup.show(context, entry);
-        else notify(context, entry);
+        else if (prompt) notify(context, entry);
+        else notifySaved(context, entry);
     }
 
-    /**
-     * A quick note that a payment was filed without asking, like "KSh 518 for Glovo saved to
-     * Dining": a short card over the current app, or a notification that clears itself.
-     */
-    static void saved(Context context, Entry entry) {
-        String message = savedMessage(entry);
-        String detail = savedDetail(context, entry);
-        if (CheckInPopup.available(context)) CheckInPopup.saved(context, entry, message, detail);
-        else if (Notice.shows(context, Notices.Level.NORMAL, false)) notifySaved(context, entry, message, detail);
+    private static boolean addReceipt(Notification.Builder builder, Context context, Entry entry) {
+        if (Ledger.open(context).receipt(entry.source(), entry.reference()) == null) return false;
+        builder.addAction(new Notification.Action.Builder(null, "Show receipt",
+                ReceiptActivity.pending(context, entry)).setAuthenticationRequired(true).build());
+        return true;
     }
 
-    static String savedMessage(Entry entry) {
-        return Money.format(entry.cents()) + " for " + Names.pretty(entry.merchant()) + " saved to " + entry.category();
-    }
-
-    static String savedDetail(Context context, Entry entry) {
-        long saving = SavingPlan.load(context).contribution(entry);
-        String budget = Budgets.afterPayment(context, entry);
-        if (budget != null) return budget + " · Tap to change";
-        return (saving > 0 ? Money.format(saving) + " toward " + Accounts.current(context).name() + " · " : "") + "Tap to change";
-    }
-
-    static void notifySaved(Context context, Entry entry, String message, String detail) {
+    static void notifySaved(Context context, Entry entry) {
+        String message = Money.format(entry.cents()) + " · " + Names.pretty(entry.merchant());
+        String detail = entry.category() + " · Tap to change";
         NotificationManager notifications = context.getSystemService(NotificationManager.class);
         if (notifications == null || !notifications.areNotificationsEnabled()
                 || context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
@@ -96,7 +86,7 @@ final class ReviewAlerts {
         channel.setDescription("A quick note when a payment is categorized without asking you");
         channel.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
         notifications.createNotificationChannel(channel);
-        Notification done = new Notification.Builder(context, SAVED_CHANNEL_ID)
+        Notification.Builder done = new Notification.Builder(context, SAVED_CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_stat_rill)
                 .setColor(0xff2f7cf6)
                 .setContentTitle(message)
@@ -110,10 +100,10 @@ final class ReviewAlerts {
                 .setOnlyAlertOnce(true)
                 .setAutoCancel(true)
                 .setTimeoutAfter(10_000)
-                .setWhen(entry.time())
-                .build();
+                .setWhen(entry.time());
+        addReceipt(done, context, entry);
         try {
-            notifications.notify(entry.reference(), NOTIFICATION_ID, done);
+            notifications.notify(entry.reference(), NOTIFICATION_ID, done.build());
         } catch (SecurityException permissionChanged) {
             // The payment is saved either way.
         }
@@ -135,16 +125,11 @@ final class ReviewAlerts {
         NotificationManager notifications = manager(context);
         if (notifications == null) return;
 
-        boolean transfer = ReceiptParser.isAmbiguousTransfer(entry);
+        boolean transfer = ReceiptParser.isAmbiguousTransfer(entry) || Ledger.open(context).isPendingBankSend(entry);
         PendingIntent open = open(context, entry);
 
-        Entry asExpense = new Entry(entry.source(), entry.reference(), entry.time(), entry.merchant(),
-                entry.cents(), entry.feeCents(), "expense", entry.category());
-        long saving = SavingPlan.load(context).contribution(asExpense);
-        String title = Money.format(entry.cents()) + (transfer ? " to " : " at ") + Names.pretty(entry.merchant());
-        String question = saving > 0
-                ? "What was it for? Tag it to put " + Money.format(saving) + " toward " + Accounts.current(context).name() + "."
-                : "What was it for?";
+        String title = Money.format(entry.cents()) + " · " + Names.pretty(entry.merchant());
+        String question = "What was it for?";
 
         Notification.Builder builder = new Notification.Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_stat_rill)
@@ -163,9 +148,11 @@ final class ReviewAlerts {
                 .setOnlyAlertOnce(true)
                 .setWhen(entry.time());
 
-        List<String> quick = Ledger.open(context).topCategories(transfer ? 2 : 3);
+        int actions = addReceipt(builder, context, entry) ? 2 : 3;
+        List<String> quick = Ledger.open(context).topCategories(transfer ? actions - 1 : actions);
         for (String category : quick) builder.addAction(action(context, entry, category, category));
-        if (transfer) builder.addAction(action(context, entry, ReviewActions.TRANSFER, "Transfer"));
+        if (transfer) builder.addAction(action(context, entry, ReviewActions.TRANSFER,
+                Ledger.open(context).isPendingBankSend(entry) ? "My account" : "Transfer"));
         try {
             notifications.notify(entry.reference(), NOTIFICATION_ID, builder.build());
         } catch (SecurityException permissionChanged) {
@@ -177,7 +164,7 @@ final class ReviewAlerts {
     static void confirm(Context context, Entry entry, String message) {
         NotificationManager notifications = manager(context);
         if (notifications == null) return;
-        Notification done = new Notification.Builder(context, CHANNEL_ID)
+        Notification.Builder done = new Notification.Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_stat_rill)
                 .setColor(0xff2f7cf6)
                 .setContentTitle(message)
@@ -186,12 +173,31 @@ final class ReviewAlerts {
                 .setOnlyAlertOnce(true)
                 .setAutoCancel(true)
                 .setTimeoutAfter(6000)
-                .build();
+                .setContentIntent(open(context, entry));
+        addReceipt(done, context, entry);
         try {
-            notifications.notify(entry.reference(), NOTIFICATION_ID, done);
+            notifications.notify(entry.reference(), NOTIFICATION_ID, done.build());
         } catch (SecurityException permissionChanged) {
             dismiss(context, entry.reference());
         }
+    }
+
+    static void reversed(Context context, Entry entry) {
+        if (entry.merchant().startsWith("Reversal of ")) {
+            dismiss(context, entry.merchant().substring("Reversal of ".length()).trim());
+        }
+        NotificationManager notifications = manager(context);
+        if (notifications == null) return;
+        Notification reversal = new Notification.Builder(context, CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_stat_rill)
+                .setContentTitle("Payment reversed")
+                .setContentText("Open Rill to review the reversal")
+                .setContentIntent(open(context, entry))
+                .setVisibility(Notification.VISIBILITY_PRIVATE)
+                .setAutoCancel(true)
+                .setOnlyAlertOnce(true)
+                .build();
+        notifications.notify(entry.reference(), NOTIFICATION_ID, reversal);
     }
 
     private static Notification.Action action(Context context, Entry entry, String category, String label) {

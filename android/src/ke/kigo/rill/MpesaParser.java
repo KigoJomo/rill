@@ -264,7 +264,8 @@ final class MpesaParser implements SmsParser {
         }
         Matcher wallet = WALLET.matcher(merchant == null ? "" : merchant);
         if (kind.equals("transfer") && wallet.matches()) merchant = wallet.group(1) != null ? "KCB M-PESA" : "M-Shwari";
-        return one(withBalance(Fact.move(SOURCE, reference, time, merchant, cents, fee, kind, category), body));
+        Fact movementFact = Fact.move(SOURCE, reference, time, merchant, cents, fee, kind, category);
+        return one(withBalance(movementFact.withReceipt(merchant, "", false), body));
     }
 
     private static Movement movement(String details) {
