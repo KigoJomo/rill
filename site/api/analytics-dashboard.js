@@ -113,6 +113,8 @@ module.exports = async (req, res) => {
     const before = snap[shiftDay(day, -1)], now = snap[day];
     row.apkDownloads = Number.isFinite(before) && Number.isFinite(now) ? Math.max(0, now - before) : null;
     row.newInstalls = (row.ages && row.ages.day) || 0;
+    // Phones on Rill before 0.13.3 ping without a version.
+    row.versionsUnknown = Math.max(0, row.appActiveInstalls - Object.values(row.versions || {}).reduce((s, n) => s + n, 0));
     return row;
   });
   const prevRows = previous.map((day, i) => {
@@ -122,8 +124,8 @@ module.exports = async (req, res) => {
   });
   const totals = list => Object.fromEntries(FIELDS.map(([name]) => [name, list.reduce((s, r) => s + r[name], 0)]));
 
-  // Latest version breakdown: from the most recent day that has any.
-  const latestVersions = [...rows].reverse().find(r => Object.keys(r.versions).length);
+  // Latest version breakdown: from the most recent day any opted-in phone was open.
+  const latestVersions = [...rows].reverse().find(r => r.appActiveInstalls > 0);
   const latestRelease = gh && gh.releases[0];
 
   send(res, 200, {
@@ -146,7 +148,12 @@ module.exports = async (req, res) => {
     countries: ranked(merge(rows.map(r => r.countries)), "visitors"),
     placements: ranked(merge(rows.map(r => r.placements)), "taps"),
     app: {
-      versions: latestVersions ? { day: latestVersions.day, list: ranked(latestVersions.versions, "installs") } : null,
+      versions: latestVersions ? {
+        day: latestVersions.day,
+        active: latestVersions.appActiveInstalls,
+        unknown: latestVersions.versionsUnknown,
+        list: ranked(latestVersions.versions, "installs")
+      } : null,
       ages: merge(rows.map(r => r.ages)),
       textsRead: rows.reduce((s, r) => s + r.textsRead, 0),
       textsUnrecognised: rows.reduce((s, r) => s + r.textsUnrecognised, 0)
