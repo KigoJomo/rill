@@ -14,7 +14,7 @@ if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
     exit 1
 fi
 
-notes="${RELEASE_NOTES:-Bug fixes and small improvements.}"
+notes="${RELEASE_NOTES:-$(cat release-notes.txt)}"
 # The update sheet shows a one-line summary and up to four points, so keep notes that short.
 bullets=$(printf '%s\n' "$notes" | grep -c '^- ' || true)
 long=$(printf '%s\n' "$notes" | awk 'length > 110' | head -1)
@@ -32,5 +32,5 @@ printf '%s\n' "$notes" > "dist/rill-$version.notes.txt"
 
 git tag -a "$tag" -m "Rill $version"
 git push origin HEAD "$tag"
-gh release create "$tag" "$apk" "$apk.sha256" "dist/rill-$version.notes.txt" --title "Rill $version" --notes "$notes"
+gh release create -R KigoJomo/rill-releases "$tag" "$apk" "$apk.sha256" "dist/rill-$version.notes.txt" --title "Rill $version" --notes "$notes"
 printf 'Released %s\n' "$tag"

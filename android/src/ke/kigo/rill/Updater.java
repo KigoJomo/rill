@@ -41,8 +41,8 @@ final class Updater {
     static final String ACTION_UPDATE = "ke.kigo.rill.UPDATE";
     // Plain github.com addresses, not the API: the API allows only 60 requests an hour per network,
     // shared by every phone and computer behind the same router. These pages aren't limited that way.
-    private static final String LATEST = "https://github.com/KigoJomo/rill/releases/latest";
-    private static final String DOWNLOADS = "https://github.com/KigoJomo/rill/releases/download/v";
+    private static final String LATEST = "https://github.com/KigoJomo/rill-releases/releases/latest";
+    private static final String DOWNLOADS = "https://github.com/KigoJomo/rill-releases/releases/download/v";
     private static final String PREFS = "updates";
     private static final String CHANNEL = "updates";
     private static final int JOB_ID = 41;

@@ -110,7 +110,7 @@ public final class MainActivity extends Activity {
     private static final int BUTTON = 52;
     /** Corner radius of a full-width card or group, in dp. Tiles inside or beside one go smaller. */
     private static final int CARD = 26;
-    private static final String SOURCE = "https://github.com/KigoJomo/rill";
+    private static final String RELEASES = "https://github.com/KigoJomo/rill-releases";
     private static final ZoneId NAIROBI = ZoneId.of("Africa/Nairobi");
     private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH);
     private static final DateTimeFormatter DAY_YEAR = DateTimeFormatter.ofPattern("EEE d MMM yyyy", Locale.ENGLISH);
@@ -425,7 +425,7 @@ public final class MainActivity extends Activity {
             arrow.setImageResource(R.drawable.ic_chevron_right);
             arrow.setImageTintList(ColorStateList.valueOf(p.link()));
             link.addView(arrow, new LinearLayout.LayoutParams(dp(16), dp(16)));
-            clickable(link, () -> openUrl(SOURCE + "/releases/tag/v" + ready.version()), 12);
+            clickable(link, () -> openUrl(RELEASES + "/releases/tag/v" + ready.version()), 12);
             sheet.body.addView(link, new LinearLayout.LayoutParams(-2, -2));
         }
         gap(sheet.body, 14);
@@ -3575,7 +3575,7 @@ public final class MainActivity extends Activity {
         settingsRow(app, R.drawable.ic_refresh, 0xff36c2e3, "Updates",
                 !Updater.automatic(this) ? "Automatic updates off" : checked == 0 ? "Automatic" : "Automatic · checked " + ago(checked),
                 chevron(), this::updatesPage);
-        settingsRow(app, R.drawable.ic_info, 0xff8e8e93, "About Rill", "Source code, licences and privacy", chevron(), this::aboutPage);
+        settingsRow(app, R.drawable.ic_info, 0xff8e8e93, "About Rill", "Version, privacy and terms", chevron(), this::aboutPage);
     }
 
     private String appearanceLabel() {
@@ -3849,12 +3849,10 @@ public final class MainActivity extends Activity {
         Sheet sheet = page("About Rill", "Rill logs your M-PESA and bank spending and sets a little aside to invest.");
         LinearLayout group = group(sheet.body, p.surfaceAlt());
         settingsRow(group, 0, 0, "Version", null, value(version()), null);
-        settingsRow(group, 0, 0, "Source code", "github.com/KigoJomo/rill", chevron(), () -> openUrl(SOURCE));
-        settingsRow(group, 0, 0, "Licence", "MIT", chevron(), () -> openUrl(SOURCE + "/blob/main/LICENSE"));
         settingsRow(group, 0, 0, "Privacy policy", "Your data stays on your phone", chevron(), () -> openUrl("https://rill.kigo.ke/privacy"));
         settingsRow(group, 0, 0, "Terms", null, chevron(), () -> openUrl("https://rill.kigo.ke/terms"));
-        settingsRow(group, 0, 0, "Font", "Manrope, SIL Open Font License", chevron(), () -> openUrl(SOURCE + "/blob/main/licenses/Manrope-OFL.txt"));
-        settingsRow(group, 0, 0, "Category icons", "Lucide, ISC licence", chevron(), () -> openUrl(SOURCE + "/blob/main/licenses/Lucide-ISC.txt"));
+        settingsRow(group, 0, 0, "Font", "Manrope, SIL Open Font License", chevron(), () -> openUrl("https://rill.kigo.ke/fonts/Manrope-OFL.txt"));
+        settingsRow(group, 0, 0, "Category icons", "Lucide, ISC licence", chevron(), () -> openUrl("https://rill.kigo.ke/Lucide-ISC.txt"));
         sheet.show();
     }
 
@@ -5343,7 +5341,7 @@ public final class MainActivity extends Activity {
         menuSheet("Which bank is the statement from?", banks, null, icons, index -> {
             bankImport = banks[index];
             confirmSheet(banks[index] + " statement",
-                    "Choose a CSV with these columns:\n\ndate, reference, description, amount, kind, fee\n\nDates as 2026-11-27. Money out is negative. kind and fee are optional. The README on GitHub has an example.",
+                    "Choose a CSV with these columns:\n\ndate, reference, description, amount, kind, fee\n\nDates as 2026-11-27. Money out is negative. kind and fee are optional.\n\nExample:\n2026-11-21,DEMO-1,Groceries,-500.00,,",
                     "Choose file", false, () -> {
                         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                                 .setType("*/*").putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"text/csv", "text/comma-separated-values", "text/plain", "application/vnd.ms-excel"});

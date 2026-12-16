@@ -13,7 +13,7 @@ const digest = require("../site/api/analytics-digest");
 const keys = new Map();
 let githubReleases = [
   { tag_name: "v0.13.2", published_at: new Date().toISOString(), draft: false, assets: [{ name: "rill-0.13.2.apk", download_count: 30 }, { name: "rill-0.13.2.apk.sha256", download_count: 9 }] },
-  { tag_name: "v0.13.1", published_at: "2026-12-09T10:06:37Z", draft: false, assets: [{ name: "rill-0.13.1.apk", download_count: 8 }] }
+  { tag_name: "v0.13.1", published_at: "2026-12-09T10:06:37Z", draft: false, assets: [{ name: "rill-0.13.1.apk", download_count: 5 }] }
 ];
 const counters = new Map();
 const hashes = new Map();
@@ -99,8 +99,11 @@ before(() => {
   const redisFetch = global.fetch;
   global.fetch = async (url, options) => {
     if (String(url).startsWith("https://redis.test/")) return redisFetch(url, options);
-    if (String(url).startsWith("https://api.github.com/")) return { ok: true, json: async () => githubReleases };
-    return { ok: false, status: 302, headers: { get: name => name === "location" ? "https://github.com/KigoJomo/rill/releases/tag/v0.13.1" : null } };
+    if (String(url).includes("/repos/KigoJomo/rill/releases?")) return { ok: true, json: async () => [
+      { ...githubReleases[1], assets: [{ name: "rill-0.13.1.apk", download_count: 3 }] }
+    ] };
+    if (String(url).includes("/repos/KigoJomo/rill-releases/releases?")) return { ok: true, json: async () => githubReleases };
+    return { ok: false, status: 302, headers: { get: name => name === "location" ? "https://github.com/KigoJomo/rill-releases/releases/tag/v0.13.1" : null } };
   };
 });
 
@@ -218,7 +221,7 @@ test("real browser /download redirects have a separate daily count", async () =>
   const res = await invoke(download, request);
   assert.equal(res.statusCode, 302);
   assert.equal(res.headers["referrer-policy"], "no-referrer");
-  assert.equal(res.headers.location, "https://github.com/KigoJomo/rill/releases/download/v0.13.1/rill-0.13.1.apk");
+  assert.equal(res.headers.location, "https://github.com/KigoJomo/rill-releases/releases/download/v0.13.1/rill-0.13.1.apk");
   assert.equal((await invoke(download, request)).statusCode, 302); // network retry keeps the same click ID
   assert.equal((await invoke(download, browserDownloadRequest({}, "/download?rill_redirect=" + "c".repeat(32)))).statusCode, 302);
   const stats = await invoke(dashboard, { method: "GET", headers: auth(), query: { days: "1" } });
@@ -333,7 +336,7 @@ test("redirect succeeds when analytics storage is unavailable", async () => {
   const res = await invoke(download, browserDownloadRequest());
   process.env.KV_REST_API_URL = "https://redis.test";
   assert.equal(res.statusCode, 302);
-  assert.equal(res.headers.location, "https://github.com/KigoJomo/rill/releases/download/v0.13.1/rill-0.13.1.apk");
+  assert.equal(res.headers.location, "https://github.com/KigoJomo/rill-releases/releases/download/v0.13.1/rill-0.13.1.apk");
 });
 
 test("redirect does not wait indefinitely for analytics storage", async () => {
@@ -349,7 +352,7 @@ test("redirect does not wait indefinitely for analytics storage", async () => {
     const res = await invoke(download, browserDownloadRequest());
     assert.ok(Date.now() - started < 2500);
     assert.equal(res.statusCode, 302);
-    assert.equal(res.headers.location, "https://github.com/KigoJomo/rill/releases/download/v0.13.1/rill-0.13.1.apk");
+    assert.equal(res.headers.location, "https://github.com/KigoJomo/rill-releases/releases/download/v0.13.1/rill-0.13.1.apk");
   } finally { clearTimeout(keepAlive); global.fetch = normalFetch; }
 });
 

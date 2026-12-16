@@ -12,7 +12,7 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   release:
@@ -26,7 +26,7 @@ jobs:
         run: |
           version=$(sed -n 's/.*android:versionName="\([^"]*\)".*/\1/p' android/AndroidManifest.xml)
           echo "version=$version" >> "$GITHUB_OUTPUT"
-          if gh release view "v$version" > /dev/null 2>&1; then
+          if gh release view "v$version" -R KigoJomo/rill-releases > /dev/null 2>&1; then
             echo "v$version is already released; nothing to publish."
             echo "new=false" >> "$GITHUB_OUTPUT"
           else
@@ -109,17 +109,33 @@ jobs:
             exit 1
           fi
 
-      - name: Publish
+      - name: Prepare downloads
         if: steps.version.outputs.new == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           version=${{ steps.version.outputs.version }}
           cd dist
           sha256sum "rill-$version.apk" > "rill-$version.apk.sha256"
           cp "$RUNNER_TEMP/notes.txt" "rill-$version.notes.txt"
-          gh release create "v$version" "rill-$version.apk" "rill-$version.apk.sha256" "rill-$version.notes.txt" \
-            --target "$GITHUB_SHA" --title "Rill $version" --notes-file "rill-$version.notes.txt"
+
+      - uses: actions/upload-artifact@v4
+        if: steps.version.outputs.new == 'true'
+        with:
+          name: rill-${{ steps.version.outputs.version }}
+          path: dist/rill-${{ steps.version.outputs.version }}.*
+
+      - name: Publish downloads
+        if: steps.version.outputs.new == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.RILL_RELEASES_TOKEN }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::Signed files are in the workflow artifact. Publish them manually or set RILL_RELEASES_TOKEN."
+            exit 1
+          fi
+          cd dist
+          gh release create "v$VERSION" "rill-$VERSION.apk" "rill-$VERSION.apk.sha256" "rill-$VERSION.notes.txt" \
+            -R KigoJomo/rill-releases --title "Rill $VERSION" --notes-file "rill-$VERSION.notes.txt"
 
       - name: Forget the key
         if: always()

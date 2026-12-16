@@ -1,5 +1,3 @@
-Rill now distinguishes bank payments from transfers between your accounts.
-- Sending money to a named person or business counts as spending by default.
-- A matching receipt or a match to your name can identify a transfer to yourself.
-- Tap “To my own account” to correct a payment, or pick a category for an unknown number.
-- Rill checks older unreviewed bank sends without changing your manual edits.
+Install this update to keep receiving future Rill updates.
+- Rill now checks a new download location. Your settings and records stay on your phone.
+- The CSV import screen includes an example.

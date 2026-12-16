@@ -2,7 +2,7 @@
 // The version comes from the github.com/.../releases/latest redirect, the same way
 // the app's updater finds it, so this never touches the rate-limited GitHub API.
 // Asset names follow ./release: rill-<version>.apk under tag v<version>.
-const REPO = "https://github.com/KigoJomo/rill";
+const REPO = "https://github.com/KigoJomo/rill-releases";
 const { SITE_HOSTS, addUnique, increment, validEventDay } = require("./_analytics-store");
 
 function shouldCountBrowserRedirect(req) {
