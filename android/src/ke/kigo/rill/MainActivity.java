@@ -110,7 +110,6 @@ public final class MainActivity extends Activity {
     private static final int BUTTON = 52;
     /** Corner radius of a full-width card or group, in dp. Tiles inside or beside one go smaller. */
     private static final int CARD = 26;
-    private static final String RELEASES = "https://github.com/KigoJomo/rill-releases";
     private static final ZoneId NAIROBI = ZoneId.of("Africa/Nairobi");
     private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH);
     private static final DateTimeFormatter DAY_YEAR = DateTimeFormatter.ofPattern("EEE d MMM yyyy", Locale.ENGLISH);
@@ -367,7 +366,7 @@ public final class MainActivity extends Activity {
 
     // ---------------------------------------------------------------- updates
 
-    /** Checks GitHub off the main thread; a manual check reports the result either way. */
+    /** Checks rill.kigo.ke off the main thread; a manual check reports the result either way. */
     private void checkForUpdate(boolean manual) {
         if (manual) answer("Checking for updates…", true);
         Context app = getApplicationContext();
@@ -381,8 +380,8 @@ public final class MainActivity extends Activity {
                 } else if (manual) {
                     switch (outcome) {
                         case UP_TO_DATE -> answer("Rill " + version() + " is the latest version", false);
-                        case OFFLINE -> problem("Couldn’t reach GitHub", "Try again when you’re online.");
-                        case BUSY -> problem("GitHub is busy", "Rill will try again later.");
+                        case OFFLINE -> problem("Couldn’t reach rill.kigo.ke", "Try again when you’re online.");
+                        case BUSY -> problem("Update service is busy", "Rill will try again later.");
                         default -> problem("Couldn’t check for updates", "Try again in a little while.");
                     }
                     render(true);
@@ -425,7 +424,7 @@ public final class MainActivity extends Activity {
             arrow.setImageResource(R.drawable.ic_chevron_right);
             arrow.setImageTintList(ColorStateList.valueOf(p.link()));
             link.addView(arrow, new LinearLayout.LayoutParams(dp(16), dp(16)));
-            clickable(link, () -> openUrl(RELEASES + "/releases/tag/v" + ready.version()), 12);
+            clickable(link, () -> openUrl(Updater.UPDATES + "?version=" + ready.version() + "&file=notes.txt"), 12);
             sheet.body.addView(link, new LinearLayout.LayoutParams(-2, -2));
         }
         gap(sheet.body, 14);
@@ -3811,7 +3810,7 @@ public final class MainActivity extends Activity {
         }
         gap(sheet.body, 14);
         text(sheet.body, "Your ledger is stored only on this phone. Rill keeps each message’s amount, payee, date and fee, not its text. "
-                + "It checks GitHub for updates. "
+                + "It checks rill.kigo.ke for updates. "
                 + (AppAnalytics.available(this) ? "Optional app analytics, after you opt in, sends one daily report when you open Rill: the date, a random daily code, the app version, a rough install age and counts of texts read, never their content. "
                     + "Offline codes stay on this phone for retry; turning analytics off clears them. Received daily counts are retained anonymously."
                     : "Optional app analytics is disabled in this build."), 14, p.muted(), false);
@@ -3829,7 +3828,7 @@ public final class MainActivity extends Activity {
         LinearLayout group = group(sheet.body, p.surfaceAlt());
         Toggle auto = new Toggle(this, Updater.automatic(this), p.accent(), p.track());
         long checked = Updater.lastChecked(this);
-        LinearLayout row = settingsRow(group, 0, 0, "Automatic updates", checked == 0 ? "Checks GitHub twice a day" : "Last checked " + ago(checked), auto, null);
+        LinearLayout row = settingsRow(group, 0, 0, "Automatic updates", checked == 0 ? "Checks twice a day" : "Last checked " + ago(checked), auto, null);
         clickable(row, () -> {
             boolean next = !auto.isChecked();
             buzz(auto, HapticFeedbackConstants.CLOCK_TICK);

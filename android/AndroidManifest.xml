@@ -1,5 +1,5 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="ke.kigo.rill"
-    android:versionCode="35" android:versionName="0.13.5">
+    android:versionCode="36" android:versionName="0.13.6">
     <uses-sdk android:minSdkVersion="33" android:targetSdkVersion="35" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
@@ -7,7 +7,7 @@
          that were missed. Only M-PESA and bank alerts are parsed; message text is never stored. -->
     <uses-permission android:name="android.permission.RECEIVE_SMS" />
     <uses-permission android:name="android.permission.READ_SMS" />
-    <!-- Only used to fetch Rill's own releases from GitHub. -->
+    <!-- For update checks, downloads and opt-in analytics. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Android 14+ refuses to schedule a job with a network constraint without this. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />

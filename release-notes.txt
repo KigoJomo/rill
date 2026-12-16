@@ -1,3 +1,4 @@
 Install this update to keep receiving future Rill updates.
-- Rill now checks a new download location. Your settings and records stay on your phone.
+- Rill now checks rill.kigo.ke for updates and verifies each download as before.
+- Your settings and records stay on your phone.
 - The CSV import screen includes an example.
