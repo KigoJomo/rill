@@ -33,6 +33,13 @@ record PaymentReceipt(String source, String reference, long time, long cents, St
                 Names.pretty(payee), channel, receivedTime);
     }
 
+    private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("EEE d MMM yyyy", Locale.ENGLISH)
+            .withZone(ZoneId.of("Africa/Nairobi"));
+    private static final DateTimeFormatter CLOCK = DateTimeFormatter.ofPattern("h:mm a", Locale.ENGLISH)
+            .withZone(ZoneId.of("Africa/Nairobi"));
+
     String date() { return (receivedTime ? "SMS received " : "") + DATE.format(Instant.ofEpochMilli(time)); }
+    String day() { return DAY.format(Instant.ofEpochMilli(time)); }
+    String clock() { return CLOCK.format(Instant.ofEpochMilli(time)); }
     String issuer() { return channel.isEmpty() ? source : source + " · " + channel; }
 }
