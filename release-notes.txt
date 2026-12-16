@@ -1,5 +1,5 @@
 Show a payment without showing your balance.
-- Tap Show receipt on a payment card or in transaction details.
-- Add Last receipt to your home screen or Quick Settings.
+- Tap Show receipt or add Last receipt to your home screen or Quick Settings.
 - Tag payments on one bottom card. Savings and Fuliza updates stay quiet.
-- Rill checks again before reminding you that a batch is ready.
+- Settings now open as full pages. Rill tries to reopen after an in-app update.
+- Daily activity is on by default. Turn it off in Privacy. Detailed diagnostics remain optional.

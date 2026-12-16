@@ -191,6 +191,38 @@ final class Updater {
         }
     }
 
+    /** Installer callbacks can disappear when Android replaces the process. Both paths
+     * converge here and only act on the version downloaded by the in-app updater. */
+    static synchronized void installed(Context context) {
+        String version = installedVersion(context);
+        SharedPreferences state = prefs(context);
+        if (!version.equals(state.getString("version", null))
+                || version.equals(state.getString("reopened", null))) return;
+        state.edit().putString("reopened", version).apply();
+        Intent open = new Intent(context, MainActivity.class).setAction(Intent.ACTION_MAIN)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        // A blocked background start can return normally. MainActivity.tidy clears the
+        // notification on a successful launch, otherwise the user can tap to resume.
+        NotificationManager manager = context.getSystemService(NotificationManager.class);
+        try {
+            if (manager != null && manager.areNotificationsEnabled()) {
+                manager.createNotificationChannel(new NotificationChannel(CHANNEL, "App updates", NotificationManager.IMPORTANCE_DEFAULT));
+                manager.notify(NOTIFICATION_ID, new Notification.Builder(context, CHANNEL)
+                        .setSmallIcon(R.drawable.ic_stat_rill).setContentTitle("Rill " + version + " installed")
+                        .setContentText("Tap to open Rill").setAutoCancel(true).setOnlyAlertOnce(true)
+                        .setContentIntent(PendingIntent.getActivity(context, 1, open, PendingIntent.FLAG_IMMUTABLE))
+                        .build());
+            }
+        } catch (SecurityException denied) {
+            // Notification access is optional.
+        }
+        try {
+            if (!context.getSystemService(android.app.KeyguardManager.class).isKeyguardLocked()) context.startActivity(open);
+        } catch (SecurityException blocked) {
+            // Android can require a tap on the notification.
+        }
+    }
+
     private static void announce(Context context, String version) {
         NotificationManager notifications = context.getSystemService(NotificationManager.class);
         if (notifications == null || !notifications.areNotificationsEnabled()) return;
