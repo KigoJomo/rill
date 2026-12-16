@@ -191,7 +191,7 @@ final class ReviewAlerts {
         Notification reversal = new Notification.Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_stat_rill)
                 .setContentTitle("Payment reversed")
-                .setContentText("Open Rill to review the reversal")
+                .setContentText("Tap to review")
                 .setContentIntent(open(context, entry))
                 .setVisibility(Notification.VISIBILITY_PRIVATE)
                 .setAutoCancel(true)

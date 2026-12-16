@@ -48,14 +48,15 @@ public final class ReceiptChecks extends Instrumentation {
             check(fare.receipt().equals(ledger.lastReceipt()), "Fuliza replaced the payment");
             View card = overlay();
             snapshot(card, "payment");
-            check(find(card, "Show receipt") != null, "missing receipt button");
+            check(find(card, "Receipt") != null, "missing receipt button");
             runOnMainSync(() -> find(card, "Transport").performClick());
             SystemClock.sleep(400);
-            check(overlay() == card && find(card, "Show receipt") != null, "tagging replaced the card");
+            check(overlay() == card && find(card, "Receipt") != null, "tagging replaced the card");
+            snapshot(card, "tagged");
             check(ledger.find(entry.source(), entry.reference()).category().equals("Transport"), "tag failed");
             check(app.getSystemService(NotificationManager.class).getActiveNotifications().length == 0, "immediate savings alert");
             ActivityMonitor monitor = addMonitor(ReceiptActivity.class.getName(), null, false);
-            runOnMainSync(() -> find(card, "Show receipt").performClick());
+            runOnMainSync(() -> find(card, "Receipt").performClick());
             Activity screen = monitor.waitForActivityWithTimeout(8000);
             removeMonitor(monitor);
             check(screen != null, "receipt action did not launch");
@@ -63,6 +64,7 @@ public final class ReceiptChecks extends Instrumentation {
             check((screen.getWindow().getAttributes().flags & WindowManager.LayoutParams.FLAG_SECURE) != 0, "screen capture allowed");
             View content = screen.getWindow().getDecorView();
             check(find(content, "Metro Shuttle") != null && find(content, entry.reference()) != null, "missing details");
+            SystemClock.sleep(600);
             snapshot(content, "receipt");
             Fact bank = new ImParser().read("Bank to M-PESA transfer of KES 300.00 to 0712000111 - JANE WANJIRU DOE successfully processed. "
                     + "Transaction Ref ID: 5971ABCD1234. M-PESA Ref ID: UKNAB1CDEF.", System.currentTimeMillis()).facts().get(0);
@@ -79,6 +81,7 @@ public final class ReceiptChecks extends Instrumentation {
             Activity shortcut = startActivitySync(ReceiptActivity.intent(app, null));
             awaitReceipt(shortcut);
             check(find(shortcut.getWindow().getDecorView(), bank.reference()) != null, "wrong last receipt");
+            SystemClock.sleep(600);
             snapshot(shortcut.getWindow().getDecorView(), "bank");
             capture(Fact.move("M-PESA", bank.reference(), bank.time(), "I&M", bank.cents(), 0, "income", Categories.UNCATEGORIZED));
             check(ledger.lastReceipt() == null, "matched own transfer still eligible");
@@ -133,7 +136,8 @@ public final class ReceiptChecks extends Instrumentation {
     }
 
     private static View find(View view, String text) {
-        if (view instanceof TextView label && text.contentEquals(label.getText())) return view;
+        if (view instanceof TextView label && (text.contentEquals(label.getText())
+                || (label.getContentDescription() != null && text.contentEquals(label.getContentDescription())))) return view;
         if (view instanceof ViewGroup group) {
             for (int i = 0; i < group.getChildCount(); i++) {
                 View child = find(group.getChildAt(i), text);

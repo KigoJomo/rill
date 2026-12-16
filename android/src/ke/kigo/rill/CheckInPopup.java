@@ -79,6 +79,7 @@ final class CheckInPopup {
                 }
             } catch (RuntimeException refused) {
                 // Fall back to one notification if the window was refused.
+                android.util.Log.w("CheckInPopup", "Card refused", refused);
             }
             if (prompt) ReviewAlerts.notify(base, entry);
             else ReviewAlerts.notifySaved(base, entry);
@@ -119,29 +120,39 @@ final class CheckInPopup {
         FrameLayout frame = new FrameLayout(context);
         LinearLayout card = new LinearLayout(context);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(new GlassDrawable(p.overlay(), 26 * density, density));
-        card.setPadding(px(density, 14), px(density, 12), px(density, 8), px(density, 12));
+        card.setBackground(new GlassDrawable(p.overlay(), 28 * density, density));
+        card.setElevation(px(density, 10));
+        card.setPadding(px(density, 16), px(density, 14), px(density, 10), px(density, 14));
         FrameLayout.LayoutParams layout = new FrameLayout.LayoutParams(-1, -2);
         layout.setMargins(px(density, 10), px(density, 6), px(density, 10), px(density, 12));
         frame.addView(card, layout);
+
+        // Who and how much, then the receipt for whoever's checking it.
         LinearLayout top = new LinearLayout(context);
         top.setGravity(Gravity.CENTER_VERTICAL);
         if (context.getResources().getConfiguration().screenWidthDp >= 360) {
-            top.addView(Notice.badge(context, density, 32, false), px(density, 32), px(density, 32));
+            top.addView(Notice.badge(context, density, 40, false), px(density, 40), px(density, 40));
         }
         LinearLayout copy = new LinearLayout(context);
         copy.setOrientation(LinearLayout.VERTICAL);
-        copy.setPadding(px(density, 8), 0, px(density, 6), 0);
-        TextView amount = label(context, Money.format(entry.cents()), 18, p.ink(), Fonts.of(context, 750));
+        copy.setPadding(px(density, 12), 0, px(density, 8), 0);
+        String via = receipt != null ? receipt.issuer() : entry.source();
+        TextView eyebrow = label(context, "Paid · " + via, 12, p.muted(), Fonts.of(context, 600));
+        eyebrow.setSingleLine();
+        eyebrow.setEllipsize(TextUtils.TruncateAt.END);
+        eyebrow.setLetterSpacing(.02f);
+        copy.addView(eyebrow);
+        TextView amount = label(context, Money.format(entry.cents()), 22, p.ink(), Fonts.of(context, 750));
+        amount.setLetterSpacing(-0.02f);
+        amount.setFontFeatureSettings("lnum");
+        amount.setSingleLine();
         copy.addView(amount);
         String payee = receipt != null ? receipt.recipient() : Names.pretty(entry.merchant());
         TextView name = label(context, payee, 14, p.ink(), Fonts.of(context, 500));
-        name.setMaxLines(2);
+        name.setAlpha(.86f);
+        name.setSingleLine();
         name.setEllipsize(TextUtils.TruncateAt.END);
         copy.addView(name);
-        TextView status = label(context, prompt ? "What was it for?" : "✓  " + entry.category(),
-                13, prompt ? p.muted() : p.positive(), strong);
-        copy.addView(status);
         top.addView(copy, new LinearLayout.LayoutParams(0, -2, 1));
         Runnable edit = () -> {
             dismissNow();
@@ -150,46 +161,66 @@ final class CheckInPopup {
                     .putExtra(ReviewAlerts.EXTRA_REFERENCE, entry.reference()).putExtra(ReviewActions.EXTRA_SOURCE, entry.source()));
         };
         if (receipt != null) {
-            TextView show = chip(context, density, "Show receipt", 0, strong, () -> {
+            TextView show = chip(context, density, "Receipt", 0, strong, () -> {
                 dismissNow();
                 context.startActivity(ReceiptActivity.intent(context, entry));
             });
-            show.setTextColor(Color.WHITE);
-            show.setMaxWidth(px(density, 132));
-            show.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33ffffff),
-                    new GlassDrawable(0xff205ecf, 22 * density, density), null));
-            top.addView(show);
+            android.graphics.drawable.Drawable icon = context.getDrawable(R.drawable.ic_receipt).mutate();
+            icon.setTint(p.ink());
+            icon.setBounds(0, 0, px(density, 18), px(density, 18));
+            show.setCompoundDrawablesRelative(icon, null, null, null);
+            show.setCompoundDrawablePadding(px(density, 6));
+            show.setPadding(px(density, 12), 0, px(density, 14), 0);
+            show.setMinHeight(px(density, 40));
+            show.setContentDescription("Show receipt");
+            top.addView(show, new LinearLayout.LayoutParams(-2, px(density, 40)));
         }
         ImageView close = new ImageView(context);
         close.setImageResource(R.drawable.ic_close);
         close.setImageTintList(ColorStateList.valueOf(p.muted()));
-        close.setPadding(px(density, 11), px(density, 11), px(density, 11), px(density, 11));
+        close.setPadding(px(density, 9), px(density, 9), px(density, 9), px(density, 9));
         close.setContentDescription("Dismiss");
         close.setBackground(new RippleDrawable(ColorStateList.valueOf(p.ripple()), null, oval()));
-        top.addView(close, px(density, 42), px(density, 44));
+        LinearLayout.LayoutParams closeAt = new LinearLayout.LayoutParams(px(density, 38), px(density, 38));
+        closeAt.setMarginStart(px(density, 4));
+        closeAt.gravity = Gravity.TOP;
+        top.addView(close, closeAt);
         card.addView(top);
+
+        // The question, or what it was filed under when Rill already knows.
+        TextView status = label(context, prompt ? "What was it for?" : entry.category(), 13,
+                prompt ? p.muted() : p.positive(), strong);
+        status.setPadding(px(density, 2), px(density, 14), 0, px(density, 8));
+        if (!prompt) confirmed(context, status, density);
+        card.addView(status);
+        LinearLayout chips = new LinearLayout(context);
         if (prompt) {
-            FlowLayout chips = new FlowLayout(context, px(density, 6));
-            chips.setPadding(0, px(density, 10), px(density, 4), 0);
+            chips.setPadding(0, 0, px(density, 6), 0);
             boolean transfer = ReceiptParser.isAmbiguousTransfer(entry) || ledger.isPendingBankSend(entry);
             CustomCategories.custom(context);
             List<String> quick = ledger.topCategories(transfer ? 2 : 3);
             for (String category : quick) {
-                chips.addView(chip(context, density, category, p.tint(category), strong,
-                        () -> choose(context, entry, category, card, status, chips)));
+                segment(chips, chip(context, density, category, p.tint(category), strong,
+                        () -> choose(context, entry, category, card, status, chips)), density, true);
             }
-            if (transfer) chips.addView(chip(context, density, ledger.isPendingBankSend(entry) ? "My account" : "Transfer", 0, strong,
-                    () -> choose(context, entry, ReviewActions.TRANSFER, card, status, chips)));
-            TextView more = chip(context, density, "…", 0, strong, edit);
+            if (transfer) segment(chips, chip(context, density, ledger.isPendingBankSend(entry) ? "My account" : "Transfer", 0, strong,
+                    () -> choose(context, entry, ReviewActions.TRANSFER, card, status, chips)), density, true);
+            TextView more = chip(context, density, "", 0, strong, edit);
+            android.graphics.drawable.Drawable dots = context.getDrawable(R.drawable.ic_more).mutate();
+            dots.setTint(p.ink());
+            dots.setBounds(0, 0, px(density, 20), px(density, 20));
+            more.setCompoundDrawablesRelative(dots, null, null, null);
+            more.setPadding(px(density, 12), 0, px(density, 12), 0);
             more.setContentDescription("More categories");
-            more.setMinWidth(px(density, 44));
-            chips.addView(more);
+            segment(chips, more, density, false);
             card.addView(chips);
         }
+
+        long stay = prompt ? STAY_MS : 7500;
         card.setOnClickListener(v -> edit.run());
         close.setOnClickListener(view -> dismiss());
         swipeAway(card, density, 1);
-        attach(context.getSystemService(WindowManager.class), frame, card, density, prompt ? STAY_MS : 7500, 1);
+        attach(context.getSystemService(WindowManager.class), frame, card, density, stay, 1);
         displayed = entry;
         asking = prompt ? entry : null;
     }
@@ -220,7 +251,26 @@ final class CheckInPopup {
         MAIN.postDelayed(timeout, stayMs);
     }
 
-    private static void choose(Context context, Entry entry, String choice, LinearLayout card, TextView status, FlowLayout chips) {
+    /** Category chips share the row evenly; the ⋯ chip keeps its own width. */
+    private static void segment(LinearLayout row, TextView chip, float density, boolean stretch) {
+        chip.setSingleLine();
+        chip.setEllipsize(TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams at = new LinearLayout.LayoutParams(stretch ? 0 : -2, px(density, 42), stretch ? 1 : 0);
+        if (row.getChildCount() > 0) at.setMarginStart(px(density, 6));
+        row.addView(chip, at);
+    }
+
+    /** A green tick in front of what the payment was filed under. */
+    private static void confirmed(Context context, TextView status, float density) {
+        android.graphics.drawable.Drawable tick = context.getDrawable(R.drawable.ic_check).mutate();
+        tick.setTint(Palette.of(context).positive());
+        tick.setBounds(0, 0, px(density, 16), px(density, 16));
+        status.setCompoundDrawablesRelative(tick, null, null, null);
+        status.setCompoundDrawablePadding(px(density, 6));
+        status.setTextColor(Palette.of(context).positive());
+    }
+
+    private static void choose(Context context, Entry entry, String choice, LinearLayout card, TextView status, View chips) {
         if (asking == null) return;
         Entry saved = ReviewActions.apply(context, entry.source(), entry.reference(), choice);
         asking = null;
@@ -232,8 +282,8 @@ final class CheckInPopup {
             return;
         }
         chips.setVisibility(View.GONE);
-        status.setText("✓  " + ReviewActions.message(saved));
-        status.setTextColor(Palette.of(context).positive());
+        status.setText(ReviewActions.message(saved));
+        confirmed(context, status, context.getResources().getDisplayMetrics().density);
         card.performHapticFeedback(HapticFeedbackConstants.CONFIRM);
         if (timeout != null) MAIN.removeCallbacks(timeout);
         timeout = CheckInPopup::dismiss;
@@ -243,16 +293,19 @@ final class CheckInPopup {
     private static TextView chip(Context context, float density, String label, int dot, Typeface face, Runnable onClick) {
         TextView chip = label(context, label, 14, Palette.of(context).ink(), face);
         chip.setGravity(Gravity.CENTER);
-        chip.setMinHeight(px(density, 44));
-        chip.setPadding(px(density, 8), 0, px(density, 8), 0);
+        chip.setMinHeight(px(density, 42));
+        chip.setPadding(px(density, 10), 0, px(density, 10), 0);
         chip.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33ffffff),
                 new GlassDrawable(Palette.of(context).glass(), -1, density), null));
         if (dot != 0) {
+            // Inline, so the dot stays beside its word when the chip is wider than the text.
             GradientDrawable circle = oval();
             circle.setColor(dot);
-            circle.setSize(px(density, 9), px(density, 9));
-            chip.setCompoundDrawablesRelativeWithIntrinsicBounds(circle, null, null, null);
-            chip.setCompoundDrawablePadding(px(density, 5));
+            circle.setBounds(0, 0, px(density, 8), px(density, 8));
+            android.text.SpannableStringBuilder text = new android.text.SpannableStringBuilder("\u00a0 " + label);
+            text.setSpan(new android.text.style.ImageSpan(circle, android.text.style.ImageSpan.ALIGN_CENTER), 0, 1, 0);
+            chip.setText(text);
+            chip.setContentDescription(label);
         }
         chip.setOnClickListener(view -> onClick.run());
         return chip;

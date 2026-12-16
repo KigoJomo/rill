@@ -2179,7 +2179,6 @@ public final class MainActivity extends Activity {
     private void budgetEditor(LinearLayout body, Runnable close) {
         Budget.Cycle now = Budgets.cycle(this);
         LocalDate today = Budgets.today();
-        text(body, "When your budget starts again. Starting on payday means each period begins with money in.", 14, p.muted(), false);
         gap(body, 14);
         String[] options = {"Calendar month", "Monthly from payday", "Every week", "Every 2 weeks", "Custom"};
         String selected = now.monthly() ? (now.startDay() == 1 ? options[0] : options[1])
@@ -2268,11 +2267,8 @@ public final class MainActivity extends Activity {
                 Budgets.setOff(this, !off);
                 close.run();
                 refreshAfterChange();
-                if (off) quiet("Budget is back on"); else toast("Budget paused. Your plans are kept.");
+                if (off) quiet("Budget is back on"); else toast("Budget paused");
             }), new LinearLayout.LayoutParams(-1, dp(BUTTON)));
-            TextView pauseNote = text(body, "Pausing takes it off Home, the widget and payment notes.", 12, p.muted(), false);
-            pauseNote.setGravity(Gravity.CENTER);
-            pauseNote.setPadding(0, dp(10), 0, 0);
         }
     }
 
@@ -2865,6 +2861,17 @@ public final class MainActivity extends Activity {
     }
 
     /** Puts an institution's logo at the start of a settings row. */
+    /** A lettered disc for an institution without a logo, so every row lines up. */
+    private View monogram(String name) {
+        TextView letter = text(null, name.substring(0, 1), 15, Color.WHITE, true);
+        letter.setGravity(Gravity.CENTER);
+        letter.setBackground(oval(p.tint(name)));
+        LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(dp(34), dp(34));
+        size.setMarginEnd(dp(14));
+        letter.setLayoutParams(size);
+        return letter;
+    }
+
     private void withLogo(LinearLayout row, String name) {
         if (Icons.logo(name) == 0) return;
         View logo = mark(name, 0, 34);
@@ -3331,8 +3338,8 @@ public final class MainActivity extends Activity {
     }
 
     private String captureSummary() {
-        if (Capture.liveOn(this)) return listenerOn() ? "As each SMS arrives, plus notifications as backup" : "As each SMS arrives, with an inbox re-check";
-        return listenerOn() ? "From notifications. Allow SMS for instant capture" : "Off. Rill can’t see new payments.";
+        if (Capture.liveOn(this)) return listenerOn() ? "Instant" : "Instant";
+        return listenerOn() ? "From notifications only" : "Off";
     }
 
     private boolean alertsOn() {
@@ -3554,10 +3561,10 @@ public final class MainActivity extends Activity {
         if (!capture || !Capture.liveOn(this) || !popup || !alerts) {
             groupLabel("Needs attention");
             LinearLayout fix = group(content, p.surface());
-            if (!capture) settingsRow(fix, R.drawable.ic_bell, p.danger(), "Read payment messages", "Off. Rill can’t see new payments.", smallPill("Turn on", true), this::captureSettings);
-            else if (!Capture.liveOn(this)) settingsRow(fix, R.drawable.ic_bell, p.warn(), "Faster payment capture", "Allow SMS to log payments instantly.", smallPill("Allow", true), this::captureSettings);
-            if (!popup) settingsRow(fix, R.drawable.ic_bell, p.warn(), "Payment popups", "Off. Check-ins come as notifications instead.", smallPill("Turn on", true), this::askPopup);
-            if (!alerts) settingsRow(fix, R.drawable.ic_bell, p.warn(), "Notifications", "Off. You won’t hear when it’s time to invest.", smallPill("Turn on", true), this::askAlerts);
+            if (!capture) settingsRow(fix, R.drawable.ic_bell, p.danger(), "Read payment messages", "Off", smallPill("Turn on", true), this::captureSettings);
+            else if (!Capture.liveOn(this)) settingsRow(fix, R.drawable.ic_bell, p.warn(), "Faster payment capture", "Allow SMS", smallPill("Allow", true), this::captureSettings);
+            if (!popup) settingsRow(fix, R.drawable.ic_bell, p.warn(), "Payment popups", "Off", smallPill("Turn on", true), this::askPopup);
+            if (!alerts) settingsRow(fix, R.drawable.ic_bell, p.warn(), "Notifications", "Off", smallPill("Turn on", true), this::askAlerts);
         }
 
         gap(content, 14);
@@ -3590,7 +3597,16 @@ public final class MainActivity extends Activity {
         settingsRow(app, R.drawable.ic_refresh, 0xff36c2e3, "Updates",
                 !Updater.automatic(this) ? "Automatic updates off" : checked == 0 ? "Automatic" : "Automatic · checked " + ago(checked),
                 chevron(), () -> openSetting(Setting.UPDATES));
-        settingsRow(app, R.drawable.ic_info, 0xff8e8e93, "About Rill", "Version, privacy and terms", chevron(), () -> openSetting(Setting.ABOUT));
+        settingsRow(app, R.drawable.ic_info, 0xff8e8e93, "About Rill", null, chevron(), () -> openSetting(Setting.ABOUT));
+    }
+
+    private View tick() {
+        ImageView mark = new ImageView(this);
+        mark.setImageResource(R.drawable.ic_check);
+        mark.setImageTintList(ColorStateList.valueOf(p.accent()));
+        mark.setContentDescription("Selected");
+        mark.setLayoutParams(new LinearLayout.LayoutParams(dp(22), dp(22)));
+        return mark;
     }
 
     private String appearanceLabel() {
@@ -3601,11 +3617,12 @@ public final class MainActivity extends Activity {
         page("Appearance");
         String[] modes = {"system", "light", "dark"};
         String[] labels = {"Use device setting", "Light", "Dark"};
+        section("Theme");
         LinearLayout choices = group(content, p.surface());
         for (int i = 0; i < modes.length; i++) {
             String mode = modes[i];
             settingsRow(choices, 0, 0, labels[i], null,
-                    value(Palette.mode(this).equals(mode) ? "Selected" : ""), () -> {
+                    Palette.mode(this).equals(mode) ? tick() : null, () -> {
                         prefs.edit().putString("appearance", mode).apply();
                         RillWidget.refresh(this);
                         QuickEntryWidget.refresh(this);
@@ -3651,9 +3668,11 @@ public final class MainActivity extends Activity {
             row.addView(tile, tileParams);
         }
         LinearLayout copy = column();
-        text(copy, title, 16, p.ink(), false);
+        text(copy, title, 16, p.ink(), false).setFontFeatureSettings("lnum");
         if (detail != null) {
             TextView sub = text(copy, detail, 13, p.muted(), false);
+            // Tabular figures suit columns of money, not prose: "0.14.0" and "10%" read gappy.
+            sub.setFontFeatureSettings("lnum");
             sub.setMaxLines(2);
             sub.setEllipsize(TextUtils.TruncateAt.END);
         }
@@ -3709,18 +3728,19 @@ public final class MainActivity extends Activity {
     private void paymentsPage() {
         boolean capture = captureOn(), popup = popupOn(), alerts = alertsOn();
         page("Payments & alerts");
+        section("When you pay");
         LinearLayout group = group(content, p.surface());
         settingsRow(group, 0, 0, "Read payment messages", captureSummary(),
                 new Toggle(this, capture, p.accent(), p.track()), this::captureSettings);
-        settingsRow(group, 0, 0, "Payment popups", popup ? "Tag or show a receipt from one bottom card" : "Off. Check-ins come as notifications.",
+        settingsRow(group, 0, 0, "Payment popups", popup ? null : "Notifications instead",
                 new Toggle(this, popup, p.accent(), p.track()), this::askPopup);
-        settingsRow(group, 0, 0, "Notifications", alerts ? "When the phone is locked, and invest reminders" : "Off. No invest reminders.",
+        settingsRow(group, 0, 0, "Notifications", null,
                 new Toggle(this, alerts, p.accent(), p.track()), this::askAlerts);
-        gap(content, 12);
+        section("Notices");
         LinearLayout notices = group(content, p.surface());
         boolean onlyImportant = Notice.importantOnly(this);
         Toggle important = new Toggle(this, onlyImportant, p.accent(), p.track());
-        LinearLayout importantRow = settingsRow(notices, 0, 0, "Important notices only", noticesSummary(onlyImportant), important, null);
+        LinearLayout importantRow = settingsRow(notices, 0, 0, "Important notices only", null, important, null);
         clickable(importantRow, () -> {
             boolean next = !important.isChecked();
             buzz(important, HapticFeedbackConstants.CLOCK_TICK);
@@ -3729,19 +3749,17 @@ public final class MainActivity extends Activity {
             if (next) quiet("Only important notices from now on");
             Notice.setImportantOnly(this, next);
             if (!next) quiet("Showing every notice");
-            TextView summary = (TextView) ((LinearLayout) importantRow.getChildAt(0)).getChildAt(1);
-            summary.setText(noticesSummary(next));
         }, 0);
         SavingPlan plan = SavingPlan.load(this);
         if (plan.active()) {
-            gap(content, 12);
+            section("Investing");
             LinearLayout remind = group(content, p.surface());
-            settingsRow(remind, 0, 0, "Remind me to invest", "While a ready batch waits", valueChevron(reminderLabel(PlanAlerts.remindDays(this))),
+            settingsRow(remind, 0, 0, "Remind me to invest", null, valueChevron(reminderLabel(PlanAlerts.remindDays(this))),
                     this::pickReminder);
         }
         if (!capture) {
             gap(content, 12);
-            text(content, "Seeing “Restricted setting” when you turn on receipts? Open App info, tap ⋮ › Allow restricted settings, then try again.", 13, p.muted(), false);
+            text(content, "Blocked? App info › ⋮ › Allow restricted settings.", 13, p.muted(), false);
             gap(content, 8);
             content.addView(pillButton("Open App info", false, this::appInfo), new LinearLayout.LayoutParams(-1, dp(BUTTON)));
         }
@@ -3749,11 +3767,12 @@ public final class MainActivity extends Activity {
 
     private void categoriesPage() {
         page("Categories");
+        section("Tagging");
         LinearLayout group = group(content, p.surface());
         int mine = CustomCategories.custom(this).size();
         int rules = ledger.rules().size();
         settingsRow(group, 0, 0, "Your categories", mine == 0 ? "None yet" : mine + " added", chevron(), this::manageCategories);
-        settingsRow(group, 0, 0, "Remembered payees", rules == 0 ? "Tag a payment with “Always use” on" : (rules == 1 ? "1 payee fills in by itself" : rules + " payees fill in by themselves"),
+        settingsRow(group, 0, 0, "Remembered payees", rules == 0 ? "None yet" : (rules == 1 ? "1 payee" : rules + " payees"),
                 chevron(), this::manageRules);
         boolean az = prefs.getBoolean("categoriesAz", false);
         settingsRow(group, 0, 0, "Sort when tagging", null, valueChevron(az ? "A–Z" : "Most used"), () -> {
@@ -3764,6 +3783,7 @@ public final class MainActivity extends Activity {
 
     private void bankingPage() {
         page("Banks & investing");
+        section("Where your money moves");
         LinearLayout group = group(content, p.surface());
         int unread = ledger.unread().size();
         settingsRow(group, R.drawable.ic_bank, 0xff4fd18b, "Supported", unread > 0
@@ -3780,22 +3800,23 @@ public final class MainActivity extends Activity {
 
     private void dataPage() {
         page("Import & export");
+        section("Bring in");
         LinearLayout in = group(content, p.surface());
-        settingsRow(in, R.drawable.ic_bell, 0xff2f7cf6, "Import past messages", "M-PESA, Fuliza, Ziidi, Etica and your banks", chevron(), this::importSms);
-        settingsRow(in, R.drawable.ic_paste, 0xff8c6cf0, "Paste messages", "Copied from somewhere else", chevron(), () -> paste(""));
-        settingsRow(in, R.drawable.ic_bank, 0xff4fd18b, "Import a bank statement", "CSV from your bank", chevron(), this::chooseBank);
-        gap(content, 12);
+        settingsRow(in, R.drawable.ic_bell, 0xff2f7cf6, "Import past messages", "From your SMS inbox", chevron(), this::importSms);
+        settingsRow(in, R.drawable.ic_paste, 0xff8c6cf0, "Paste messages", null, chevron(), () -> paste(""));
+        settingsRow(in, R.drawable.ic_bank, 0xff4fd18b, "Import a bank statement", "CSV", chevron(), this::chooseBank);
+        section("Take out");
         LinearLayout out = group(content, p.surface());
-        settingsRow(out, R.drawable.ic_tray, 0xfff7a33b, "Export transactions", "Save everything as a CSV file", chevron(), this::exportCsv);
-        gap(content, 10);
-        text(content, "Uninstalling Rill deletes your ledger, so export a copy before you switch phones.", 13, p.muted(), false);
+        settingsRow(out, R.drawable.ic_tray, 0xfff7a33b, "Export transactions", "CSV", chevron(), this::exportCsv);
+        footnote("Uninstalling Rill deletes your ledger.");
     }
 
     private void privacyPage() {
         page("Privacy");
+        section("On this phone");
         LinearLayout group = group(content, p.surface());
         Toggle secure = new Toggle(this, prefs.getBoolean("secure", true), p.accent(), p.track());
-        LinearLayout row = settingsRow(group, 0, 0, "Block screenshots", "Also hides Rill in recent apps", secure, null);
+        LinearLayout row = settingsRow(group, 0, 0, "Block screenshots", null, secure, null);
         clickable(row, () -> {
             boolean next = !secure.isChecked();
             buzz(secure, HapticFeedbackConstants.CLOCK_TICK);
@@ -3805,39 +3826,35 @@ public final class MainActivity extends Activity {
             applySecure(getWindow());
         }, 0);
         if (AppAnalytics.available(this)) {
-            groupLabel("Usage");
+            section("Usage");
             LinearLayout usage = group(content, p.surface());
             boolean active = AppAnalytics.enabled(this);
             Toggle ping = new Toggle(this, active, p.accent(), p.track());
-            settingsRow(usage, 0, 0, "Daily activity", "Count this app version once a day", ping, () -> {
+            settingsRow(usage, 0, 0, "Daily activity", null, ping, () -> {
                 AppAnalytics.setEnabled(this, !active);
                 render(true);
             });
             if (active) {
                 boolean details = AppAnalytics.diagnostics(this);
                 Toggle diagnostics = new Toggle(this, details, p.accent(), p.track());
-                settingsRow(usage, 0, 0, "Share diagnostics", "Install age and message counts", diagnostics, () -> {
+                settingsRow(usage, 0, 0, "Share diagnostics", "Install age, message counts", diagnostics, () -> {
                     AppAnalytics.setDiagnostics(this, !details);
                     render(true);
                 });
             }
         }
-        gap(content, 14);
+        gap(content, 18);
         settingsRow(group(content, p.surface()), R.drawable.ic_shield, 0xff8c6cf0,
                 "Privacy policy", null, chevron(), () -> openUrl("https://rill.kigo.ke/privacy"));
     }
 
-    private static String noticesSummary(boolean importantOnly) {
-        return importantOnly ? "Questions, problems, a ready batch, and anything you can undo"
-                : "Payment cards, confirmations and important notices";
-    }
-
     private void updatesPage() {
         page("Updates");
+        section("Rill " + version());
         LinearLayout group = group(content, p.surface());
         Toggle auto = new Toggle(this, Updater.automatic(this), p.accent(), p.track());
         long checked = Updater.lastChecked(this);
-        LinearLayout row = settingsRow(group, 0, 0, "Automatic updates", checked == 0 ? "Checks twice a day" : "Last checked " + ago(checked), auto, null);
+        LinearLayout row = settingsRow(group, 0, 0, "Automatic updates", checked == 0 ? null : "Last checked " + ago(checked), auto, null);
         clickable(row, () -> {
             boolean next = !auto.isChecked();
             buzz(auto, HapticFeedbackConstants.CLOCK_TICK);
@@ -3847,16 +3864,29 @@ public final class MainActivity extends Activity {
             if (next && Updater.due(this)) checkForUpdate(false);
         }, 0);
         Updater.Ready ready = Updater.ready(this);
-        settingsRow(group, 0, 0, ready != null ? "Install " + ready.version() : "Check now", "You have " + version(), chevron(),
+        settingsRow(group, 0, 0, ready != null ? "Install " + ready.version() : "Check now", ready != null ? "Downloaded and ready" : null, chevron(),
                 () -> { if (Updater.ready(this) != null) offerUpdate(true); else checkForUpdate(true); });
     }
 
     private void aboutPage() {
         page("About Rill");
+        LinearLayout brand = column();
+        brand.setGravity(Gravity.CENTER_HORIZONTAL);
+        brand.setPadding(0, dp(10), 0, dp(18));
+        brand.addView(logo(72), new LinearLayout.LayoutParams(dp(72), dp(72)));
+        TextView named = text(brand, "Rill", 22, p.ink(), true);
+        named.setGravity(Gravity.CENTER);
+        named.setPadding(0, dp(12), 0, 0);
+        TextView versioned = text(brand, "Version " + version(), 14, p.muted(), false);
+        versioned.setGravity(Gravity.CENTER);
+        versioned.setFontFeatureSettings("lnum");
+        content.addView(brand);
+        section("Legal");
         LinearLayout group = group(content, p.surface());
-        settingsRow(group, 0, 0, "Version", null, value(version()), null);
-        settingsRow(group, 0, 0, "Privacy policy", "How Rill uses your data", chevron(), () -> openUrl("https://rill.kigo.ke/privacy"));
+        settingsRow(group, 0, 0, "Privacy policy", null, chevron(), () -> openUrl("https://rill.kigo.ke/privacy"));
         settingsRow(group, 0, 0, "Terms", null, chevron(), () -> openUrl("https://rill.kigo.ke/terms"));
+        section("Credits");
+        group = group(content, p.surface());
         settingsRow(group, 0, 0, "Font", "Manrope, SIL Open Font License", chevron(), () -> openUrl("https://rill.kigo.ke/fonts/Manrope-OFL.txt"));
         settingsRow(group, 0, 0, "Category icons", "Lucide, ISC licence", chevron(), () -> openUrl("https://rill.kigo.ke/Lucide-ISC.txt"));
     }
@@ -4947,13 +4977,14 @@ public final class MainActivity extends Activity {
                     : kind + " · " + (seen.movements() > 0 ? seen.movements() + (seen.movements() == 1 ? " transaction" : " transactions")
                     : seen.echoes() + " confirmations") + " · last " + SHORT.format(Instant.ofEpochMilli(seen.last()));
             LinearLayout row = settingsRow(group, 0, 0, institution.name(), detail, null, null);
-            withLogo(row, institution.name());
+            if (Icons.logo(institution.name()) != 0) withLogo(row, institution.name());
+            else row.addView(monogram(institution.name()), 0);
         }
         List<Ledger.Unread> unread = ledger.unread();
         if (!unread.isEmpty()) {
             gap(content, 18);
             text(content, unread.size() == 1 ? "1 message Rill couldn’t read" : unread.size() + " messages Rill couldn’t read", 17, p.ink(), true);
-            text(content, "They may be a new kind of alert. Numbers are hidden. Copy them to send to Rill’s developer, so the next update reads them.",
+            text(content, "Numbers are hidden.",
                     13, p.muted(), false);
             gap(content, 10);
             LinearLayout list = group(content, p.surface());
@@ -5684,6 +5715,20 @@ public final class MainActivity extends Activity {
         content.addView(row);
     }
 
+    /** A settings section heading: small, spaced capitals, sitting just above its group. */
+    private void section(String title) {
+        TextView label = text(content, title.toUpperCase(Locale.ENGLISH), 12, p.muted(), true);
+        label.setLetterSpacing(.08f);
+        label.setPadding(dp(18), content.getChildCount() <= 1 ? dp(4) : dp(22), 0, dp(8));
+    }
+
+    /** A quiet line under a group that explains it, so rows can stay one line. */
+    private void footnote(String note) {
+        TextView label = text(content, note, 13, p.muted(), false);
+        label.setFontFeatureSettings("lnum");
+        label.setPadding(dp(18), dp(8), dp(18), 0);
+    }
+
     private void groupLabel(String title) {
         TextView label = text(content, title, 15, p.muted(), false);
         label.setPadding(dp(6), dp(22), 0, dp(10));
@@ -5722,6 +5767,7 @@ public final class MainActivity extends Activity {
 
     private View value(String shown) {
         TextView value = text(null, shown, 16, p.muted(), false);
+        value.setFontFeatureSettings("lnum");
         value.setSingleLine();
         return value;
     }

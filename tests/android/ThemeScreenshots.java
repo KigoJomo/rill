@@ -93,6 +93,25 @@ public final class ThemeScreenshots extends Instrumentation {
                 });
                 SystemClock.sleep(600);
                 capture(context, mode + "-appearance");
+                for (String page : PAGES) {
+                    runOnMainSync(() -> {
+                        try {
+                            Class<?> route = MainActivity.class.getDeclaredField("setting").getType();
+                            Method open = MainActivity.class.getDeclaredMethod("openSetting", route);
+                            open.setAccessible(true); open.invoke(activity, route.getField(page.toUpperCase(java.util.Locale.ROOT)).get(null));
+                        } catch (Exception e) { throw new RuntimeException(e); }
+                    });
+                    SystemClock.sleep(600);
+                    capture(context, mode + "-" + page);
+                }
+                runOnMainSync(() -> {
+                    try {
+                        Class<?> route = MainActivity.class.getDeclaredField("setting").getType();
+                        Method open = MainActivity.class.getDeclaredMethod("openSetting", route);
+                        open.setAccessible(true); open.invoke(activity, route.getField("APPEARANCE").get(null));
+                    } catch (Exception e) { throw new RuntimeException(e); }
+                });
+                SystemClock.sleep(600);
                 if (mode.equals("dark")) {
                     boolean clicked = false;
                     // The page can become visible before accessibility invalidates the old window.
@@ -134,6 +153,9 @@ public final class ThemeScreenshots extends Instrumentation {
             finish(Activity.RESULT_CANCELED, result);
         }
     }
+
+    /** Settings pages captured in both themes, by their Setting name. */
+    private static final String[] PAGES = {"payments", "privacy", "banking", "supported", "categories", "data", "updates", "about"};
 
     private void clickDescription(String description) {
         for(int attempt=0;attempt<20;attempt++) {
