@@ -156,6 +156,12 @@ th:first-child, td:first-child { text-align: left; }
 tr:last-child td { border-bottom: 0; }
 td.z { color: var(--faint); }
 td .rel { display: inline-block; margin-left: 8px; font-size: 11px; font-weight: 700; color: #b9d2ff; background: rgba(74,138,222,.18); padding: 1px 7px; border-radius: 999px; }
+.vshare svg { display: block; width: 100%; height: 200px; margin-top: 18px; border-radius: 12px; overflow: hidden; }
+.vshare .axis { display: flex; justify-content: space-between; color: var(--muted); font-size: 12px; margin-top: 8px; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 14px; font-size: 13px; color: var(--soft); }
+.legend span { display: inline-flex; align-items: center; gap: 7px; }
+.legend i { width: 10px; height: 10px; border-radius: 3px; flex: none; }
+.legend b { color: var(--muted); font-weight: 500; }
 .note { color: var(--faint); font-size: 13px; line-height: 1.6; max-width: 66em; margin: 22px 4px 48px; }
 .note p { margin: 0 0 8px; }
 
@@ -281,6 +287,11 @@ td .rel { display: inline-block; margin-left: 8px; font-size: 11px; font-weight:
       <div class="card"><h3>App versions</h3><div class="sub" id="versions-sub">Opted-in phones on their latest day</div><ul class="list" id="versions"></ul></div>
       <div class="card"><h3>How long people keep Rill</h3><div class="sub">Opted-in phones, by time since install</div><ul class="list" id="ages"></ul></div>
       <div class="card" id="quality-card"><h3>Payment texts</h3><div class="sub">Read by opted-in phones in this period</div><div id="quality"></div></div>
+    </section>
+
+    <section class="card vshare" style="margin-top:14px">
+      <h3>Who’s on which version</h3><div class="sub" id="vshare-sub">Share of opted-in phones open each day</div>
+      <div id="vshare"></div>
     </section>
 
     <section class="grid2">
@@ -560,7 +571,8 @@ function renderApp() {
   // versions
   const latestTag = gh && gh.latest ? gh.latest.tag.replace(/^v/, "") : null;
   $("#versions-sub").textContent = app.versions ? "Opted-in phones on " + dayLabel(app.versions.day) + (latestTag ? " · newest is " + latestTag : "") : "Opted-in phones on their latest day";
-  fillList("#versions", app.versions ? app.versions.list : [], x => x.name + (x.name === latestTag ? "  · newest" : ""), x => x.installs, "Reported by Rill 0.13.3 and later.");
+  renderVersions(app.versions, latestTag);
+  renderVersionShare(d.days, latestTag);
   // ages
   const ages = ["day", "week", "month", "quarter", "older"].map(k => ({ name: k, n: app.ages[k] || 0 })).filter(x => x.n);
   const maxAge = Math.max(0, ...ages.map(x => x.n)), ageTotal = ages.reduce((s, x) => s + x.n, 0);
@@ -589,6 +601,70 @@ function renderApp() {
   if (gh) $("#releases").replaceChildren(
     el("div", { className: "kv" }, "All releases", el("b", { textContent: nf.format(gh.total) })),
     ...gh.releases.slice(0, 6).map(rel => el("div", { className: "kv" }, rel.tag + " · " + shortFmt.format(new Date(rel.published)), el("b", { textContent: nf.format(rel.apk) }))));
+}
+
+/* ---------- versions ---------- */
+const OLDER = "Older than 0.13.3";
+const esc = t => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const semver = v => v.split(".").map(Number);
+const newerFirst = (a, b) => { const x = semver(a), y = semver(b); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return y[i] - x[i]; return 0; };
+
+function renderVersions(v, latestTag) {
+  if (!v || !v.active) return $("#versions").replaceChildren(el("li", { className: "empty", textContent: "No opted-in phone has opened Rill in this period." }));
+  const items = v.list.map(x => ({ name: x.name + (x.name === latestTag ? "  · newest" : ""), n: x.installs }));
+  const shown = items.slice(0, 5), rest = items.slice(5).reduce((s, x) => s + x.n, 0);
+  if (rest) shown.push({ name: "Other versions", n: rest });
+  if (v.unknown) shown.push({ name: OLDER, n: v.unknown, older: true });
+  const max = Math.max(...shown.map(x => x.n));
+  $("#versions").replaceChildren(...shown.map(x => {
+    const li = barRow(x.name, x.n, max, pf.format(x.n / v.active));
+    if (x.older) { li.querySelector(".bar i").className = "mute"; li.title = "These phones run a Rill from before 0.13.3, which doesn’t report its version."; }
+    return li;
+  }));
+}
+
+const VCOLORS = ["#4a8ade", "#9c84d8", "#1a4cb4", "#6fb7c9"];
+function renderVersionShare(rows, latestTag) {
+  const days = rows.filter(r => r.appActiveInstalls > 0);
+  if (days.length < 2) {
+    $("#vshare-sub").textContent = "Share of opted-in phones open each day";
+    return $("#vshare").replaceChildren(el("div", { className: "list" }, el("span", { className: "empty", textContent: days.length ? "Needs at least two days with opted-in phones to show a trend." : "No opted-in phone has opened Rill in this period." })));
+  }
+  // Up to four named versions (the most-used across the period), the rest as "Other", then phones too old to say.
+  const totals = {};
+  for (const r of days) for (const [k, n] of Object.entries(r.versions || {})) totals[k] = (totals[k] || 0) + n;
+  const named = Object.keys(totals).sort((a, b) => totals[b] - totals[a]).slice(0, 4).sort(newerFirst);
+  const hasOther = Object.keys(totals).length > named.length, hasOlder = days.some(r => r.versionsUnknown > 0);
+  const series = [...named.map((k, i) => ({ key: k, label: k, color: VCOLORS[i], at: r => (r.versions || {})[k] || 0 }))];
+  if (hasOther) series.push({ key: "other", label: "Other versions", color: "#5a5a60", at: r => Object.entries(r.versions || {}).filter(([k]) => !named.includes(k)).reduce((s, [, n]) => s + n, 0) });
+  if (hasOlder) series.push({ key: "older", label: OLDER, color: "#2c2c31", at: r => r.versionsUnknown || 0 });
+
+  const W = 1000, H = 200, n = days.length, x = i => i / (n - 1) * W;
+  const share = days.map(r => series.map(s => s.at(r) / r.appActiveInstalls));
+  const base = days.map(() => 0), paths = [];
+  series.forEach((s, j) => {
+    const lower = base.slice(), upper = base.map((b, i) => Math.min(1, b + share[i][j]));
+    const pts = upper.map((u, i) => `${x(i).toFixed(1)},${(H - u * H).toFixed(1)}`).concat(lower.map((l, i) => `${x(i).toFixed(1)},${(H - l * H).toFixed(1)}`).reverse());
+    paths.push(`<polygon points="${pts.join(" ")}" fill="${s.color}"/>`);
+    upper.forEach((u, i) => base[i] = u);
+  });
+  // Hover strips: one per day, with the day's breakdown as a tooltip.
+  const strip = W / n;
+  const hovers = days.map((r, i) => {
+    const lines = series.map((s, j) => `${s.label}: ${pf.format(share[i][j])} (${nf.format(s.at(r))})`).filter((_, j) => share[i][j] > 0);
+    const cx = n === 1 ? 0 : x(i) - strip / 2;
+    return `<rect x="${cx.toFixed(1)}" y="0" width="${strip.toFixed(1)}" height="${H}" fill="transparent"><title>${esc(dayLabel(r.day))} · ${nf.format(r.appActiveInstalls)} phones\n${esc(lines.join("\n"))}</title></rect>`;
+  });
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.setAttribute("preserveAspectRatio", "none"); svg.setAttribute("role", "img");
+  svg.innerHTML = paths.join("") + [0.25, 0.5, 0.75].map(f => `<line x1="0" x2="${W}" y1="${H * f}" y2="${H * f}" stroke="rgba(0,0,0,.35)" stroke-width="1" vector-effect="non-scaling-stroke" stroke-dasharray="2 6"/>`).join("") + hovers.join("");
+  const last = days[n - 1], lastShare = share[n - 1];
+  svg.setAttribute("aria-label", "Version share by day. Latest: " + series.map((s, j) => s.label + " " + pf.format(lastShare[j])).join(", "));
+  const newest = latestTag && named.includes(latestTag) ? series.findIndex(s => s.key === latestTag) : -1;
+  $("#vshare-sub").textContent = "Share of opted-in phones open each day" + (newest >= 0 ? " · " + pf.format(lastShare[newest]) + " on " + latestTag + " (newest) on " + dayLabel(last.day) : "");
+  $("#vshare").replaceChildren(svg,
+    el("div", { className: "axis" }, el("span", { textContent: shortFmt.format(asDate(days[0].day)) }), el("span", { textContent: shortFmt.format(asDate(last.day)) })),
+    el("div", { className: "legend" }, ...series.map((s, j) => el("span", {}, el("i", { style: "background:" + s.color + (s.key === "older" ? ";box-shadow:inset 0 0 0 1px #5a5a60" : "") }), s.label + (s.key === latestTag ? " · newest" : ""), el("b", { textContent: pf.format(lastShare[j]) })))));
 }
 
 /* ---------- chart ---------- */
@@ -758,22 +834,31 @@ function demoResponse() {
     const v = Math.round(38 + 22 * Math.sin(t / 4) + 30 * Math.exp(-t / 12) + (t * 7 % 11)), dl = Math.round(v * (0.16 + (t % 5) / 60));
     return { day, visits: Math.round(v * 1.4), uniqueVisitors: v, downloadClicks: dl + 2, uniqueDownloaders: dl, downloadRedirects: Math.max(0, dl - 1), directDownloads: Math.round(dl / 3),
       appActiveInstalls: 120 + Math.round(30 * Math.exp(-t / 20)) + (t % 4), apkDownloads: t > 40 ? null : 9 + (t * 5 % 13), newInstalls: 2 + (t % 4), textsRead: 300 + t, textsUnrecognised: t % 3,
-      versions: t < 2 ? { "0.13.3": 70 + t, "0.13.2": 40, "0.12.0": 9 } : {} };
+      versions: {} };
   });
-  const days = mk(from, n), prevRows = mk(shift(from, -n), n);
+  // Demo rollout: 0.13.3 reports from 20 days ago and takes over; older apps fade.
+  const demoVersions = r => {
+    const t = Math.round((asDate(today) - asDate(r.day)) / 864e5), a = r.appActiveInstalls;
+    if (t > 20) return { versions: {}, versionsUnknown: a };
+    const updated = Math.round(a * Math.min(.85, .1 + (20 - t) * .04)), v4 = t < 6 ? Math.round(updated * (6 - t) * .15) : 0, v3 = updated - v4;
+    const unknown = Math.round((a - updated) * .6), v2 = a - updated - unknown;
+    return { versions: Object.fromEntries([["0.13.4", v4], ["0.13.3", v3], ["0.13.2", v2]].filter(([, n]) => n > 0)), versionsUnknown: unknown };
+  };
+  const days = mk(from, n).map(r => ({ ...r, ...demoVersions(r) })), prevRows = mk(shift(from, -n), n);
+  const lastDay = days[days.length - 1];
   const previous = { from: shift(from, -n), to: shift(from, -1), days: n, comparable: true };
   for (const k of ["visits", "uniqueVisitors", "downloadClicks", "uniqueDownloaders", "downloadRedirects", "directDownloads", "appActiveInstalls"]) previous[k] = sum(prevRows, r => r[k]);
   const V = sum(days, r => r.uniqueVisitors);
   const share = list => list.map(([name, f]) => ({ name, visitors: Math.round(V * f) }));
   const rel = (tag, ago, apk) => ({ tag, apk, published: new Date(Date.now() - ago * 864e5).toISOString(), day: shift(today, -ago) });
-  const releases = [rel("v0.13.3", 0, 41), rel("v0.13.2", 4, 186), rel("v0.13.1", 9, 61), rel("v0.13.0", 9, 22), rel("v0.12.0", 13, 47), rel("v0.11.0", 26, 58)];
+  const releases = [rel("v0.13.4", 2, 33), rel("v0.13.3", 20, 141), rel("v0.13.2", 4, 186), rel("v0.13.1", 9, 61), rel("v0.13.0", 9, 22), rel("v0.12.0", 13, 47), rel("v0.11.0", 26, 58)];
   return { status: 200, ok: true, json: async () => ({
     timezone: "Africa/Nairobi", today, trackingStart: shift(today, -120), from, to, days, previous,
     sources: share([["direct", .41], ["whatsapp", .2], ["qr", .09], ["google.com", .12], ["share", .06], ["x.com", .05], ["github.com", .04]]),
     devices: share([["android", .71], ["ios", .14], ["desktop", .13], ["other", .02]]),
     countries: share([["KE", .82], ["UG", .05], ["TZ", .04], ["US", .03], ["GB", .02], ["unknown", .04]]).map(x => ({ ...x })),
     placements: [{ name: "hero", taps: 420 }, { name: "install", taps: 260 }, { name: "nav", taps: 90 }],
-    app: { versions: { day: today, list: [{ name: "0.13.3", installs: 70 }, { name: "0.13.2", installs: 40 }, { name: "0.12.0", installs: 9 }] }, ages: { day: 6, week: 19, month: 41, quarter: 33, older: 21 }, textsRead: sum(days, r => r.textsRead), textsUnrecognised: sum(days, r => r.textsUnrecognised) },
+    app: { versions: { day: lastDay.day, active: lastDay.appActiveInstalls, unknown: lastDay.versionsUnknown, list: Object.entries(lastDay.versions).map(([name, installs]) => ({ name, installs })).sort((a, b) => b.installs - a.installs) }, ages: { day: 6, week: 19, month: 41, quarter: 33, older: 21 }, textsRead: sum(days, r => r.textsRead), textsUnrecognised: sum(days, r => r.textsUnrecognised) },
     github: { total: 415, latest: releases[0], releases, inRange: releases.filter(r => r.day >= from && r.day <= to) },
     health: { lastSite: Date.now() - 4 * 60000, lastApp: Date.now() - 2.5 * 3.6e6, now: Date.now() }
   }) };

@@ -392,6 +392,10 @@ test("app details count once per install per day and reject malformed fields", a
   assert.equal(body.days[0].appActiveInstalls, 3);
   assert.equal(body.days[0].newInstalls, 1);
   assert.deepEqual(body.app.versions.list, [{ name: "0.13.3", installs: 2 }]);
+  assert.equal(body.app.versions.active, 3);
+  assert.equal(body.app.versions.unknown, 1); // the pre-0.13.3 ping
+  assert.equal(body.days[0].versionsUnknown, 1);
+  assert.deepEqual(body.days[0].versions, { "0.13.3": 2 });
   assert.deepEqual(body.app.ages, { day: 1, older: 1 });
   assert.equal(body.app.textsRead, 15);
   assert.equal(body.app.textsUnrecognised, 1);
