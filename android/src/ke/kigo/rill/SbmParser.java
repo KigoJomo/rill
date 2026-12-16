@@ -89,7 +89,8 @@ final class SbmParser implements SmsParser {
             // A broken template (no time, a placeholder reference) comes with an "is failed" message
             // and no M-PESA receipt: a failed attempt, not money that moved.
             if (!stated || PLACEHOLDER_REF.matcher(reference).matches()) return Reading.info();
-            return move(Fact.move(SOURCE, reference, time, name, cents, 0, "transfer", Categories.UNCATEGORIZED));
+            return move(Fact.move(SOURCE, reference, time, name, cents, 0, "transfer", Categories.UNCATEGORIZED)
+                    .withReceipt(name, "M-PESA ref", false));
         }
         m = SENT_TO_MPESA.matcher(body);
         if (m.find()) {
@@ -119,7 +120,7 @@ final class SbmParser implements SmsParser {
             String payee = Names.pretty(m.group(2).trim()) + " (" + bank(m.group(4)) + " ··"
                     + account.substring(Math.max(0, account.length() - 4)) + ")";
             return move(Fact.move(SOURCE, m.group(5).toUpperCase(Locale.ROOT), received, payee, cents, 0, "transfer",
-                    Categories.UNCATEGORIZED));
+                    Categories.UNCATEGORIZED).withReceipt(m.group(2), "PesaLink", true));
         }
         m = MPESA_DEPOSIT.matcher(body);
         if (m.find()) {

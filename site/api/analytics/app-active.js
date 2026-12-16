@@ -4,7 +4,7 @@ const VERSION = /^\d{1,3}\.\d{1,3}\.\d{1,3}$/;
 const AGES = ["day", "week", "month", "quarter", "older"];
 const count = n => Number.isInteger(n) && n >= 0 && n <= 10000;
 
-// One event per opted-in install per Nairobi day. Optional fields (app 0.13.3+): version,
+// One event per reporting install per Nairobi day. Optional fields (app 0.13.3+): version,
 // a coarse install-age bucket, and counts of payment texts read / not recognised.
 module.exports = async (req, res) => {
   res.setHeader("Cache-Control", "no-store");

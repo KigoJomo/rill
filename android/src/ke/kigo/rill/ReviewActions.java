@@ -24,7 +24,7 @@ public final class ReviewActions extends BroadcastReceiver {
             ReviewAlerts.dismiss(context, reference);
             return;
         }
-        ReviewAlerts.confirm(context, saved, message(context, saved));
+        ReviewAlerts.confirm(context, saved, message(saved));
     }
 
     /** Saves the choice. Returns the updated entry, or null if the payment no longer needs it. */
@@ -45,11 +45,7 @@ public final class ReviewActions extends BroadcastReceiver {
                 entry.cents(), entry.feeCents(), kind, category);
     }
 
-    static String message(Context context, Entry saved) {
-        if (saved.kind().equals("transfer")) return "Kept as a transfer";
-        long saving = SavingPlan.load(context).contribution(saved);
-        String budget = Budgets.afterPayment(context, saved);
-        return "Saved as " + saved.category() + (budget != null ? " · " + budget
-                : saving > 0 ? " · " + Money.format(saving) + " to " + Accounts.current(context).name() : "");
+    static String message(Entry saved) {
+        return saved.kind().equals("transfer") ? "Transfer" : saved.category();
     }
 }

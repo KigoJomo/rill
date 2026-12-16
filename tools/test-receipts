@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# A separate package with a fresh signing key. Only synthetic messages enter its ledger.
+set -euo pipefail
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
+export ANDROID_SERIAL="${ANDROID_SERIAL:-emulator-5554}"
+[[ "$ANDROID_SERIAL" == emulator-* ]] || { echo 'Use a disposable emulator.' >&2; exit 1; }
+fixture=$(mktemp -d)
+trap 'rm -rf -- "$fixture"' EXIT
+cp -a android build-apk "$fixture/"
+cp tests/android/ReceiptChecks.java "$fixture/android/src/ke/kigo/rill/"
+pkg=ke.kigo.receiptchecks
+sed -i 's/<application /<application android:debuggable="true" /;s|</manifest>|<instrumentation android:name=".ReceiptChecks" android:targetPackage="ke.kigo.rill" /></manifest>|' "$fixture/android/AndroidManifest.xml"
+find "$fixture/android" -type f \( -name '*.java' -o -name '*.xml' \) -exec sed -i "s/ke\\.kigo\\.rill/$pkg/g" {} +
+(cd "$fixture" && RILL_SIGNING_DIR="$fixture/signing" ./build-apk)
+adb install "$fixture"/dist/rill-*.apk
+trap 'adb uninstall "$pkg" >/dev/null || true; rm -rf -- "$fixture"' EXIT
+adb shell pm grant "$pkg" android.permission.POST_NOTIFICATIONS
+adb shell appops set "$pkg" SYSTEM_ALERT_WINDOW allow
+adb shell am instrument -w "$pkg/.ReceiptChecks" | tee "$fixture/check.log"
+mkdir -p dist/receipt-checks
+for name in payment receipt bank; do
+    if adb shell run-as "$pkg" test -f "files/$name.png"; then
+        adb exec-out run-as "$pkg" cat "files/$name.png" > "dist/receipt-checks/$name.png"
+    fi
+done
+grep -q 'Receipt checks passed' "$fixture/check.log"

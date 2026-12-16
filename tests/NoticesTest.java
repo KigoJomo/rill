@@ -18,11 +18,21 @@ public final class NoticesTest {
         expect(true, Notices.stayMs(Notices.Level.NORMAL, false) < Notices.stayMs(Notices.Level.IMPORTANT, false), "important stays longest");
         expect(true, Notices.stayMs(Notices.Level.NORMAL, true) > Notices.stayMs(Notices.Level.NORMAL, false), "an action buys time");
 
-        expect("KSh 5,000 received from Jane Wanjiru", Notices.heard(entry("income", "JANE WANJIRU", 500_000), "Etica"), "money in");
-        expect("KSh 1,000 invested in Etica", Notices.heard(entry("investment", "ETICA MMF", 100_000), "Etica"), "investment names the fund");
-        expect("KSh 2,000 sent to M-Shwari", Notices.heard(entry("transfer", "M-Shwari", 200_000), "Etica"), "a transfer says where it went");
-        expect("KSh 250.50 reversed", Notices.heard(entry("reversal", "Reversal of TK1", 25_050), "Etica"), "reversal");
-        expect(null, Notices.heard(entry("expense", "GLOVO", 51_800), "Etica"), "spending has its own card");
+        for (String quiet : new String[]{"income", "loan", "repayment", "investment", "withdrawal", "transfer", "cash"}) {
+            expect(false, Notices.payment(entry(quiet, "Quiet", 5000)), "silent " + quiet);
+        }
+        expect(true, Notices.payment(entry("expense", "GLOVO", 51_800)), "auto-categorised card");
+        expect(true, Notices.payment(new Entry("M-PESA", "TK1", 1L, "Jane", 5000, 0, "transfer",
+                Categories.UNCATEGORIZED)), "send to a person");
+        expect(false, Notices.payment(entry("reversal", "Reversal of TK1", 25_050)), "separate reversal alert");
+        Entry cash = new Entry("Cash", "MAN-1", 1L, "BUS FARE", 12550, 0, "expense", "Transport");
+        expect("✓  KSh 125.50 expense saved", Notices.manualTitle(cash), "manual expense amount");
+        expect("Bus Fare · Transport · Cash", Notices.manualDetail(cash), "expense category and source");
+        Entry income = new Entry("I&M", "MAN-2", 1L, "Salary", 100000, 0, "income", Categories.UNCATEGORIZED);
+        expect("✓  KSh 1,000 income saved", Notices.manualTitle(income), "manual income amount");
+        expect("Salary · I&M", Notices.manualDetail(income), "income has no category");
+        Entry plain = new Entry("Cash", "MAN-3", 1L, "Lunch", 15000, 0, "expense", Categories.UNCATEGORIZED);
+        expect("Lunch · Cash", Notices.manualDetail(plain), "no placeholder category");
         System.out.println("Notices tests passed.");
     }
 

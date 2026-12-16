@@ -1,8 +1,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="ke.kigo.rill"
-    android:versionCode="36" android:versionName="0.13.6">
+    android:versionCode="37" android:versionName="0.14.0">
     <uses-sdk android:minSdkVersion="33" android:targetSdkVersion="35" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.HIDE_OVERLAY_WINDOWS" />
     <!-- To hear M-PESA confirmations the moment they arrive, and to re-check the inbox for any
          that were missed. Only M-PESA and bank alerts are parsed; message text is never stored. -->
     <uses-permission android:name="android.permission.RECEIVE_SMS" />
@@ -21,6 +22,17 @@
     </queries>
     <application android:label="Rill" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher"
         android:allowBackup="false" android:theme="@style/AppTheme" android:supportsRtl="true">
+        <activity android:name=".ReceiptActivity" android:exported="false" android:noHistory="true"
+            android:taskAffinity="ke.kigo.rill.receipt" android:excludeFromRecents="true" />
+        <receiver android:name=".ReceiptWidget" android:label="@string/last_receipt" android:exported="false">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_receipt" />
+        </receiver>
+        <service android:name=".ReceiptTile" android:exported="true"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE"
+            android:icon="@drawable/ic_receipt" android:label="@string/last_receipt">
+            <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
+        </service>
         <activity android:name=".WidgetConfigure" android:exported="true">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" /></intent-filter>
         </activity>

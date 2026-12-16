@@ -10,7 +10,7 @@ import java.util.Locale;
  */
 record Fact(Role role, String source, String reference, long time, String counterparty, long cents,
             long feeCents, String kind, String category, String account, String original, boolean estimated,
-            long balance, String holder, Echo echo) {
+            long balance, String holder, Echo echo, PaymentReceipt receipt) {
 
     enum Role { MOVE, ECHO }
 
@@ -29,21 +29,26 @@ record Fact(Role role, String source, String reference, long time, String counte
     static Fact move(String source, String reference, long time, String counterparty, long cents, long feeCents,
                      String kind, String category) {
         return new Fact(Role.MOVE, source, reference, time, counterparty, cents, feeCents, kind, category,
-                null, null, false, -1, null, null);
+                null, null, false, -1, null, null, null);
     }
 
     static Fact echo(Echo echo, String source, String reference, long time, String counterparty, long cents) {
         return new Fact(Role.ECHO, source, reference, time, counterparty, cents, 0, null, null,
-                null, null, false, -1, null, echo);
+                null, null, false, -1, null, echo, null);
     }
 
-    Fact withAccount(String value) { return new Fact(role, source, reference, time, counterparty, cents, feeCents, kind, category, value, original, estimated, balance, holder, echo); }
+    Fact withAccount(String value) { return new Fact(role, source, reference, time, counterparty, cents, feeCents, kind, category, value, original, estimated, balance, holder, echo, receipt); }
 
-    Fact withOriginal(String value, boolean isEstimate) { return new Fact(role, source, reference, time, counterparty, cents, feeCents, kind, category, account, value, isEstimate, balance, holder, echo); }
+    Fact withOriginal(String value, boolean isEstimate) { return new Fact(role, source, reference, time, counterparty, cents, feeCents, kind, category, account, value, isEstimate, balance, holder, echo, receipt); }
 
-    Fact withBalance(long value) { return new Fact(role, source, reference, time, counterparty, cents, feeCents, kind, category, account, original, estimated, value, holder, echo); }
+    Fact withBalance(long value) { return new Fact(role, source, reference, time, counterparty, cents, feeCents, kind, category, account, original, estimated, value, holder, echo, receipt); }
 
-    Fact withHolder(String value) { return new Fact(role, source, reference, time, counterparty, cents, feeCents, kind, category, account, original, estimated, balance, value, echo); }
+    Fact withHolder(String value) { return new Fact(role, source, reference, time, counterparty, cents, feeCents, kind, category, account, original, estimated, balance, value, echo, receipt); }
+
+    Fact withReceipt(String name, String channel, boolean receivedTime) {
+        return new Fact(role, source, reference, time, counterparty, cents, feeCents, kind, category,
+                account, original, estimated, balance, holder, echo, PaymentReceipt.from(this, name, channel, receivedTime));
+    }
 
     /** The ledger entry for a movement. */
     Entry entry() {

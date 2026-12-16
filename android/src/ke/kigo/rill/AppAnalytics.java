@@ -14,10 +14,12 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 
-/** Optional, foreground-only daily activity measurement. No account or device ID is used. */
+/** Foreground-only daily activity measurement. No account or device ID is used. */
 final class AppAnalytics {
     private static final String PREFS = "rill_optional_analytics";
+    // Old builds only stored consent when the user made an explicit choice.
     private static final String CONSENT = "consent";
+    private static final String ACTIVITY = "daily_activity";
     private static final String PREFIX = "pending_";
     private static final String SENT_PREFIX = "sent_";
     /** Payment texts read and left unrecognised since the last event was created. Counts only, never content. */
@@ -41,7 +43,35 @@ final class AppAnalytics {
     }
 
     static boolean enabled(Context context) {
-        return available(context) && preferences(context).getBoolean(CONSENT, false);
+        return available(context) && activeByChoice(preferences(context));
+    }
+
+    private static boolean activeByChoice(SharedPreferences prefs) {
+        return prefs.getBoolean(ACTIVITY, prefs.getBoolean(CONSENT, true));
+    }
+
+    static boolean diagnostics(Context context) {
+        return enabled(context) && preferences(context).getBoolean(CONSENT, false);
+    }
+
+    static void setDiagnostics(Context context, boolean enabled) {
+        if (!enabled(context)) return;
+        SharedPreferences prefs = preferences(context);
+        synchronized (LOCK) {
+            SharedPreferences.Editor edit = prefs.edit().putBoolean(ACTIVITY, true).putBoolean(CONSENT, enabled);
+            if (!enabled) {
+                onBackground();
+                edit.remove(TEXTS_READ).remove(TEXTS_UNRECOGNISED);
+                for (String key : prefs.getAll().keySet()) {
+                    if (key.startsWith(PREFIX)) {
+                        // Drop queued diagnostics without re-counting a possibly delivered event.
+                        edit.remove(key);
+                        if (key.equals(PREFIX + DailyActiveEvent.dayNow())) edit.putBoolean(SENT_PREFIX + DailyActiveEvent.dayNow(), true);
+                    }
+                }
+            }
+            edit.apply();
+        }
     }
 
     static void setEnabled(Context context, boolean enabled) {
@@ -54,7 +84,7 @@ final class AppAnalytics {
                 if (active != null) active.disconnect();
                 if (drain != null) drain.cancel(true);
                 drain = null;
-                SharedPreferences.Editor edit = prefs.edit().putBoolean(CONSENT, false);
+                SharedPreferences.Editor edit = prefs.edit().putBoolean(ACTIVITY, false).putBoolean(CONSENT, false);
                 // Prevent a second event if consent is turned back on during this same day.
                 edit.putBoolean(SENT_PREFIX + DailyActiveEvent.dayNow(), true);
                 for (String key : prefs.getAll().keySet()) if (key.startsWith(PREFIX)) edit.remove(key);
@@ -62,7 +92,7 @@ final class AppAnalytics {
                 edit.apply();
             }
         } else {
-            prefs.edit().putBoolean(CONSENT, true).apply();
+            prefs.edit().putBoolean(ACTIVITY, true).apply();
             onForeground(app);
         }
     }
@@ -73,7 +103,7 @@ final class AppAnalytics {
         if (!available(app)) return; // CI and QA builds never collect, even if opted in on an older APK.
         SharedPreferences prefs = preferences(app);
         synchronized (LOCK) {
-            if (!prefs.getBoolean(CONSENT, false)) return;
+            if (!activeByChoice(prefs)) return;
             String today = DailyActiveEvent.dayNow();
             String todayKey = PREFIX + today;
             SharedPreferences.Editor cleanup = prefs.edit();
@@ -84,10 +114,11 @@ final class AppAnalytics {
             if (!prefs.getBoolean(SENT_PREFIX + today, false) && !prefs.contains(todayKey)) {
                 // The whole payload is built and stored once, so a retry resends exactly the same event,
                 // and the text counts move into it and start again, so nothing is counted twice.
-                String payload = DailyActiveEvent.json(today,
-                        DailyActiveEvent.randomVisitor(new java.security.SecureRandom()),
+                String visitor = DailyActiveEvent.randomVisitor(new java.security.SecureRandom());
+                String payload = diagnostics(app) ? DailyActiveEvent.json(today, visitor,
                         versionName(app), installAge(app),
-                        prefs.getInt(TEXTS_READ, 0), prefs.getInt(TEXTS_UNRECOGNISED, 0));
+                        prefs.getInt(TEXTS_READ, 0), prefs.getInt(TEXTS_UNRECOGNISED, 0))
+                        : DailyActiveEvent.basic(today, visitor, versionName(app));
                 prefs.edit().putString(todayKey, payload).remove(TEXTS_READ).remove(TEXTS_UNRECOGNISED).apply();
             }
             if (drain == null || drain.isDone()) {
@@ -109,7 +140,7 @@ final class AppAnalytics {
 
     /**
      * Counts payment texts Rill newly read into the ledger and ones from a supported sender it couldn't
-     * read. Nothing is counted unless analytics is on; each count is capped at 10000.
+     * read. Nothing is counted unless diagnostics are on; each count is capped at 10000.
      */
     static void countTexts(Context context, int read, int unrecognised) {
         if (read <= 0 && unrecognised <= 0) return;
@@ -118,7 +149,7 @@ final class AppAnalytics {
             if (!available(app)) return;
             SharedPreferences prefs = preferences(app);
             synchronized (LOCK) {
-                if (!prefs.getBoolean(CONSENT, false)) return;
+                if (!diagnostics(app)) return;
                 prefs.edit()
                         .putInt(TEXTS_READ, DailyActiveEvent.clampTexts((long) prefs.getInt(TEXTS_READ, 0) + Math.max(0, read)))
                         .putInt(TEXTS_UNRECOGNISED, DailyActiveEvent.clampTexts(
@@ -162,7 +193,7 @@ final class AppAnalytics {
             byte[] requestBody;
             HttpURLConnection connection;
             synchronized (LOCK) {
-                if (generation != taskGeneration || !prefs.getBoolean(CONSENT, false)) return;
+                if (generation != taskGeneration || !activeByChoice(prefs)) return;
                 List<String> keys = new ArrayList<>();
                 for (String candidate : prefs.getAll().keySet()) if (candidate.startsWith(PREFIX)) keys.add(candidate);
                 if (keys.isEmpty()) return;
@@ -194,13 +225,13 @@ final class AppAnalytics {
             try {
                 OutputStream output = connection.getOutputStream();
                 synchronized (LOCK) {
-                    if (generation != taskGeneration || !prefs.getBoolean(CONSENT, false) || active != connection) return;
+                    if (generation != taskGeneration || !activeByChoice(prefs) || active != connection) return;
                     try (OutputStream out = output) { out.write(requestBody); }
                 }
                 int status = connection.getResponseCode();
                 if (status < 200 || status >= 300) return;
                 synchronized (LOCK) {
-                    if (generation != taskGeneration || !prefs.getBoolean(CONSENT, false)
+                    if (generation != taskGeneration || !activeByChoice(prefs)
                             || !stored.equals(prefs.getString(key, null))) return;
                     prefs.edit().remove(key).putBoolean(SENT_PREFIX + day, true).apply();
                     active = null;

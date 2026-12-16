@@ -31,7 +31,6 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
-import android.os.IBinder;
 import android.os.PersistableBundle;
 import android.os.SystemClock;
 import android.provider.Settings;
@@ -137,6 +136,9 @@ public final class MainActivity extends Activity {
     private LinearLayout listHost;
 
     private int tab;
+    private enum Setting { ROOT, BUDGET, APPEARANCE, PAYMENTS, CATEGORIES, BANKING, SUPPORTED, DATA, PRIVACY, UPDATES, ABOUT }
+    private Setting setting = Setting.ROOT;
+    private int settingsScroll;
     private int monthOffset;
     private String source = ALL;
     private String category;
@@ -174,6 +176,8 @@ public final class MainActivity extends Activity {
         LIGHT = Fonts.of(this, 300);
         if (state != null) {
             tab = state.getInt("tab");
+            setting = Setting.valueOf(state.getString("setting", "ROOT"));
+            settingsScroll = state.getInt("settingsScroll");
             monthOffset = state.getInt("monthOffset");
             source = state.getString("source", ALL);
             category = state.getString("category");
@@ -288,6 +292,8 @@ public final class MainActivity extends Activity {
 
     @Override protected void onSaveInstanceState(Bundle state) {
         state.putInt("tab", tab);
+        state.putString("setting", setting.name());
+        state.putInt("settingsScroll", settingsScroll);
         state.putInt("monthOffset", monthOffset);
         state.putString("source", source);
         state.putString("category", category);
@@ -466,6 +472,10 @@ public final class MainActivity extends Activity {
 
     @SuppressWarnings("deprecation")
     @Override public void onBackPressed() {
+        if (tab == TAB_SETTINGS && setting != Setting.ROOT) {
+            backToSettings();
+            return;
+        }
         if (onlyReview) {
             onlyReview = false;
             render(false);
@@ -560,6 +570,8 @@ public final class MainActivity extends Activity {
     }
 
     private void render(boolean preserveScroll) {
+        if (tab != TAB_SETTINGS) setting = Setting.ROOT;
+        boolean detail = setting != Setting.ROOT;
         Palette current = Palette.of(this);
         if (current != p) { p = current; preserveScroll = false; }
         applyBarAppearance(getWindow());
@@ -590,10 +602,10 @@ public final class MainActivity extends Activity {
             var bars = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
             int ime = insets.getInsets(WindowInsets.Type.ime()).bottom;
             view.setPadding(bars.left, bars.top, bars.right, 0);
-            content.setPadding(dp(20), dp(6), dp(20), ime > 0 ? ime + dp(16) : bars.bottom + dp(100));
+            content.setPadding(dp(20), dp(6), dp(20), ime > 0 ? ime + dp(16) : bars.bottom + dp(detail ? 24 : 100));
             navParams.bottomMargin = bars.bottom + dp(12);
             nav.setLayoutParams(navParams);
-            nav.setVisibility(ime > 0 ? View.GONE : View.VISIBLE);
+            nav.setVisibility(detail || ime > 0 ? View.GONE : View.VISIBLE);
             return WindowInsets.CONSUMED;
         });
         setContentView(root);
@@ -613,7 +625,7 @@ public final class MainActivity extends Activity {
             case TAB_BUDGET -> budgetView(entries, plan);
             case TAB_ANALYTICS -> analyticsView(entries, plan);
             case TAB_SAVINGS -> savingsView(entries, plan);
-            case TAB_SETTINGS -> settingsView();
+            case TAB_SETTINGS -> settingsScreen();
             default -> homeView(entries, plan);
         }
     }
@@ -2159,11 +2171,16 @@ public final class MainActivity extends Activity {
 
     /** How often the budget starts again, and pausing it. */
     private void budgetPeriodSheet() {
+        Sheet sheet = new Sheet("Budget period");
+        budgetEditor(sheet.body, sheet.dialog::dismiss);
+        sheet.show();
+    }
+
+    private void budgetEditor(LinearLayout body, Runnable close) {
         Budget.Cycle now = Budgets.cycle(this);
         LocalDate today = Budgets.today();
-        Sheet sheet = new Sheet("Budget period");
-        text(sheet.body, "When your budget starts again. Starting on payday means each period begins with money in.", 14, p.muted(), false);
-        gap(sheet.body, 14);
+        text(body, "When your budget starts again. Starting on payday means each period begins with money in.", 14, p.muted(), false);
+        gap(body, 14);
         String[] options = {"Calendar month", "Monthly from payday", "Every week", "Every 2 weeks", "Custom"};
         String selected = now.monthly() ? (now.startDay() == 1 ? options[0] : options[1])
                 : now.length() == 7 ? options[2] : now.length() == 14 ? options[3] : options[4];
@@ -2199,11 +2216,11 @@ public final class MainActivity extends Activity {
                 default -> text(detail, "From the 1st to the last day of each month.", 13, p.muted(), false).setPadding(dp(4), 0, 0, 0);
             }
         };
-        sheet.body.addView(chips(options, selected, choice -> { mode[0] = choice; fill[0].run(); }));
-        sheet.body.addView(detail);
+        body.addView(chips(options, selected, choice -> { mode[0] = choice; fill[0].run(); }));
+        body.addView(detail);
         fill[0].run();
-        gap(sheet.body, 18);
-        sheet.body.addView(pillButton("Save", true, () -> {
+        gap(body, 18);
+        body.addView(pillButton("Save", true, () -> {
             Budget.Cycle cycle;
             switch (mode[0]) {
                 case "Monthly from payday" -> {
@@ -2224,7 +2241,7 @@ public final class MainActivity extends Activity {
             Budgets.setCycle(this, cycle);
             budgetOffset = 0;
             budgetAnimated = null;
-            sheet.dialog.dismiss();
+            close.run();
             refreshAfterChange();
             Budget.Period fresh = cycle.at(today);
             int newDays = fresh.days();
@@ -2246,18 +2263,17 @@ public final class MainActivity extends Activity {
         }), new LinearLayout.LayoutParams(-1, dp(BUTTON)));
         if (ledger.hasBudget()) {
             boolean off = Budgets.off(this);
-            gap(sheet.body, 8);
-            sheet.body.addView(pillButton(off ? "Turn budget back on" : "Pause budget", false, () -> {
+            gap(body, 8);
+            body.addView(pillButton(off ? "Turn budget back on" : "Pause budget", false, () -> {
                 Budgets.setOff(this, !off);
-                sheet.dialog.dismiss();
+                close.run();
                 refreshAfterChange();
                 if (off) quiet("Budget is back on"); else toast("Budget paused. Your plans are kept.");
             }), new LinearLayout.LayoutParams(-1, dp(BUTTON)));
-            TextView pauseNote = text(sheet.body, "Pausing takes it off Home, the widget and payment notes.", 12, p.muted(), false);
+            TextView pauseNote = text(body, "Pausing takes it off Home, the widget and payment notes.", 12, p.muted(), false);
             pauseNote.setGravity(Gravity.CENTER);
             pauseNote.setPadding(0, dp(10), 0, 0);
         }
-        sheet.show();
     }
 
     private TextView dateChip(LocalDate[] date, Runnable onChange) {
@@ -3349,7 +3365,7 @@ public final class MainActivity extends Activity {
                 "Log payments from M-PESA, your banks and Etica as each SMS arrives.", "Allow", this::captureSettings);
         step(card, 2, alerts, "Ask me after each payment",
                 popupOn() ? "Allow notifications for when your phone is locked and when it’s time to invest."
-                        : "A popup lets you tag a payment in one tap, in any app.", "Allow",
+                        : "Tag a payment or show its receipt from any app.", "Allow",
                 () -> { if (!popupOn()) askPopup(); else askAlerts(); });
         step(card, 3, plan.active(), "Choose a saving rule",
                 "For example, put 10% of each payment toward " + fund() + ".", "Set up", () -> editPlan(plan));
@@ -3528,7 +3544,7 @@ public final class MainActivity extends Activity {
         LinearLayout about = group(content, p.surface());
         LinearLayout head = settingsRow(about, 0, 0, "Rill", ready != null ? "Version " + version() + " · " + ready.version() + " is ready to install"
                 : "Version " + version() + " · up to date", ready != null ? smallPill("Update", true) : null,
-                ready != null ? () -> offerUpdate(true) : this::updatesPage);
+                ready != null ? () -> offerUpdate(true) : () -> openSetting(Setting.UPDATES));
         View mark = logo(44);
         LinearLayout.LayoutParams markParams = new LinearLayout.LayoutParams(dp(44), dp(44));
         markParams.setMarginEnd(dp(14));
@@ -3547,34 +3563,34 @@ public final class MainActivity extends Activity {
         gap(content, 14);
         LinearLayout money = group(content, p.surface());
         settingsRow(money, R.drawable.ic_bell, 0xff2f7cf6, "Payments & alerts",
-                capture && popup && alerts ? "All on" : "Some are off", chevron(), this::paymentsPage);
+                capture && popup && alerts ? "All on" : "Some are off", chevron(), () -> openSetting(Setting.PAYMENTS));
         int mine = CustomCategories.custom(this).size();
         int rules = ledger.rules().size();
         settingsRow(money, R.drawable.ic_tag, 0xffe8669c, "Categories",
                 (Categories.NAMES.length - 1 + mine) + " categories"
-                        + (rules > 0 ? " · " + rules + (rules == 1 ? " payee" : " payees") + " remembered" : ""), chevron(), this::categoriesPage);
+                        + (rules > 0 ? " · " + rules + (rules == 1 ? " payee" : " payees") + " remembered" : ""), chevron(), () -> openSetting(Setting.CATEGORIES));
         boolean budget = ledger.hasBudget();
         settingsRow(money, R.drawable.nav_budget, 0xff3fd0b6, "Budget",
                 !budget ? "Not set up yet" : Budgets.off(this) ? "Paused · " + Budgets.cycle(this).describe() : Budgets.cycle(this).describe(),
-                chevron(), budget ? this::budgetPeriodSheet : () -> { tab = TAB_BUDGET; render(false); });
+                chevron(), () -> openSetting(Setting.BUDGET));
         int banks = Accounts.banks(this).size();
         settingsRow(money, R.drawable.ic_bank, 0xff4fd18b, "Banks & investing",
-                (banks == 1 ? "1 bank" : banks + " banks") + " · investing with " + fund(), chevron(), this::bankingPage);
+                (banks == 1 ? "1 bank" : banks + " banks") + " · investing with " + fund(), chevron(), () -> openSetting(Setting.BANKING));
 
         gap(content, 14);
         LinearLayout data = group(content, p.surface());
-        settingsRow(data, R.drawable.ic_tray, 0xfff7a33b, "Import & export", "Messages, statements, CSV", chevron(), this::dataPage);
+        settingsRow(data, R.drawable.ic_tray, 0xfff7a33b, "Import & export", "Messages, statements, CSV", chevron(), () -> openSetting(Setting.DATA));
         settingsRow(data, R.drawable.ic_shield, 0xff8c6cf0, "Privacy",
-                prefs.getBoolean("secure", true) ? "Screenshots blocked" : "Everything stays on this phone", chevron(), this::privacyPage);
+                prefs.getBoolean("secure", true) ? "Screenshots blocked" : "Screenshots allowed", chevron(), () -> openSetting(Setting.PRIVACY));
 
         gap(content, 14);
         LinearLayout app = group(content, p.surface());
         long checked = Updater.lastChecked(this);
-        settingsRow(app, R.drawable.nav_gear, p.accent(), "Appearance", appearanceLabel(), chevron(), this::appearancePage);
+        settingsRow(app, R.drawable.nav_gear, p.accent(), "Appearance", appearanceLabel(), chevron(), () -> openSetting(Setting.APPEARANCE));
         settingsRow(app, R.drawable.ic_refresh, 0xff36c2e3, "Updates",
                 !Updater.automatic(this) ? "Automatic updates off" : checked == 0 ? "Automatic" : "Automatic · checked " + ago(checked),
-                chevron(), this::updatesPage);
-        settingsRow(app, R.drawable.ic_info, 0xff8e8e93, "About Rill", "Version, privacy and terms", chevron(), this::aboutPage);
+                chevron(), () -> openSetting(Setting.UPDATES));
+        settingsRow(app, R.drawable.ic_info, 0xff8e8e93, "About Rill", "Version, privacy and terms", chevron(), () -> openSetting(Setting.ABOUT));
     }
 
     private String appearanceLabel() {
@@ -3582,24 +3598,20 @@ public final class MainActivity extends Activity {
     }
 
     private void appearancePage() {
-        Sheet sheet = new Sheet("Appearance");
-        text(sheet.body, "The same Rill, in a different light.", 14, p.muted(), false);
-        gap(sheet.body, 12);
+        page("Appearance");
         String[] modes = {"system", "light", "dark"};
         String[] labels = {"Use device setting", "Light", "Dark"};
-        LinearLayout choices = group(sheet.body, p.surfaceAlt());
+        LinearLayout choices = group(content, p.surface());
         for (int i = 0; i < modes.length; i++) {
             String mode = modes[i];
             settingsRow(choices, 0, 0, labels[i], null,
                     value(Palette.mode(this).equals(mode) ? "Selected" : ""), () -> {
                         prefs.edit().putString("appearance", mode).apply();
-                        sheet.dialog.dismiss();
                         RillWidget.refresh(this);
                         QuickEntryWidget.refresh(this);
                         recreate();
                     });
         }
-        sheet.show();
     }
 
     // ---------------------------------------------------------------- settings pages
@@ -3656,32 +3668,56 @@ public final class MainActivity extends Activity {
         return row;
     }
 
-    /** A settings page, as a sheet. Leaving the app for a system setting closes it so it's fresh on return. */
-    private Sheet page(String title, String intro) {
-        Sheet sheet = new Sheet(title);
-        if (intro != null) {
-            text(sheet.body, intro, 14, p.muted(), false);
-            gap(sheet.body, 14);
-        }
-        return sheet;
+    private void openSetting(Setting destination) {
+        if (setting == Setting.ROOT) settingsScroll = scroll.getScrollY();
+        setting = destination;
+        render(false);
     }
 
-    private Runnable leaving(Sheet sheet, Runnable action) {
-        return () -> { sheet.dialog.dismiss(); action.run(); };
+    private void backToSettings() {
+        setting = setting == Setting.SUPPORTED ? Setting.BANKING : Setting.ROOT;
+        render(false);
+        if (setting == Setting.ROOT) {
+            ScrollView parent = scroll;
+            parent.post(() -> parent.scrollTo(0, settingsScroll));
+        }
+    }
+
+    private void settingsScreen() {
+        switch (setting) {
+            case ROOT -> settingsView();
+            case BUDGET -> {
+                page("Budget period");
+                budgetEditor(content, this::backToSettings);
+            }
+            case APPEARANCE -> appearancePage();
+            case PAYMENTS -> paymentsPage();
+            case CATEGORIES -> categoriesPage();
+            case BANKING -> bankingPage();
+            case SUPPORTED -> supportedPage();
+            case DATA -> dataPage();
+            case PRIVACY -> privacyPage();
+            case UPDATES -> updatesPage();
+            case ABOUT -> aboutPage();
+        }
+    }
+
+    private void page(String title) {
+        titleBar(title, null, glassButton(R.drawable.ic_arrow_left, "Back", this::backToSettings), null);
     }
 
     private void paymentsPage() {
         boolean capture = captureOn(), popup = popupOn(), alerts = alertsOn();
-        Sheet sheet = page("Payments & alerts", "How Rill hears about payments and checks in with you.");
-        LinearLayout group = group(sheet.body, p.surfaceAlt());
+        page("Payments & alerts");
+        LinearLayout group = group(content, p.surface());
         settingsRow(group, 0, 0, "Read payment messages", captureSummary(),
-                new Toggle(this, capture, p.accent(), p.track()), leaving(sheet, this::captureSettings));
-        settingsRow(group, 0, 0, "Payment popups", popup ? "A card over any app after you pay" : "Off. Check-ins come as notifications.",
-                new Toggle(this, popup, p.accent(), p.track()), leaving(sheet, this::askPopup));
+                new Toggle(this, capture, p.accent(), p.track()), this::captureSettings);
+        settingsRow(group, 0, 0, "Payment popups", popup ? "Tag or show a receipt from one bottom card" : "Off. Check-ins come as notifications.",
+                new Toggle(this, popup, p.accent(), p.track()), this::askPopup);
         settingsRow(group, 0, 0, "Notifications", alerts ? "When the phone is locked, and invest reminders" : "Off. No invest reminders.",
-                new Toggle(this, alerts, p.accent(), p.track()), leaving(sheet, this::askAlerts));
-        gap(sheet.body, 12);
-        LinearLayout notices = group(sheet.body, p.surfaceAlt());
+                new Toggle(this, alerts, p.accent(), p.track()), this::askAlerts);
+        gap(content, 12);
+        LinearLayout notices = group(content, p.surface());
         boolean onlyImportant = Notice.importantOnly(this);
         Toggle important = new Toggle(this, onlyImportant, p.accent(), p.track());
         LinearLayout importantRow = settingsRow(notices, 0, 0, "Important notices only", noticesSummary(onlyImportant), important, null);
@@ -3698,80 +3734,66 @@ public final class MainActivity extends Activity {
         }, 0);
         SavingPlan plan = SavingPlan.load(this);
         if (plan.active()) {
-            gap(sheet.body, 12);
-            LinearLayout remind = group(sheet.body, p.surfaceAlt());
-            Toggle batchCard = new Toggle(this, CheckInPopup.batchCardOn(this), p.accent(), p.track());
-            LinearLayout batchRow = settingsRow(remind, 0, 0, "Show what’s set aside", "A card after each payment with your batch so far", batchCard, null);
-            clickable(batchRow, () -> {
-                boolean next = !batchCard.isChecked();
-                buzz(batchCard, HapticFeedbackConstants.CLOCK_TICK);
-                batchCard.setChecked(next);
-                prefs.edit().putBoolean(CheckInPopup.BATCH_CARD, next).apply();
-                quiet(next ? "Set-aside card on" : "Set-aside card off");
-            }, 0);
+            gap(content, 12);
+            LinearLayout remind = group(content, p.surface());
             settingsRow(remind, 0, 0, "Remind me to invest", "While a ready batch waits", valueChevron(reminderLabel(PlanAlerts.remindDays(this))),
-                    leaving(sheet, this::pickReminder));
+                    this::pickReminder);
         }
         if (!capture) {
-            gap(sheet.body, 12);
-            text(sheet.body, "Seeing “Restricted setting” when you turn on receipts? Open App info, tap ⋮ › Allow restricted settings, then try again.", 13, p.muted(), false);
-            gap(sheet.body, 8);
-            sheet.body.addView(pillButton("Open App info", false, leaving(sheet, this::appInfo)), new LinearLayout.LayoutParams(-1, dp(BUTTON)));
+            gap(content, 12);
+            text(content, "Seeing “Restricted setting” when you turn on receipts? Open App info, tap ⋮ › Allow restricted settings, then try again.", 13, p.muted(), false);
+            gap(content, 8);
+            content.addView(pillButton("Open App info", false, this::appInfo), new LinearLayout.LayoutParams(-1, dp(BUTTON)));
         }
-        sheet.show();
     }
 
     private void categoriesPage() {
-        Sheet sheet = page("Categories", "Built-in categories fill themselves in for well-known payees. Add your own for anything else.");
-        LinearLayout group = group(sheet.body, p.surfaceAlt());
+        page("Categories");
+        LinearLayout group = group(content, p.surface());
         int mine = CustomCategories.custom(this).size();
         int rules = ledger.rules().size();
-        settingsRow(group, 0, 0, "Your categories", mine == 0 ? "None yet" : mine + " added", chevron(), leaving(sheet, this::manageCategories));
+        settingsRow(group, 0, 0, "Your categories", mine == 0 ? "None yet" : mine + " added", chevron(), this::manageCategories);
         settingsRow(group, 0, 0, "Remembered payees", rules == 0 ? "Tag a payment with “Always use” on" : (rules == 1 ? "1 payee fills in by itself" : rules + " payees fill in by themselves"),
-                chevron(), leaving(sheet, this::manageRules));
+                chevron(), this::manageRules);
         boolean az = prefs.getBoolean("categoriesAz", false);
         settingsRow(group, 0, 0, "Sort when tagging", null, valueChevron(az ? "A–Z" : "Most used"), () -> {
             prefs.edit().putBoolean("categoriesAz", !prefs.getBoolean("categoriesAz", false)).apply();
-            sheet.dialog.dismiss();
-            categoriesPage();
+            render(true);
         });
-        sheet.show();
     }
 
     private void bankingPage() {
-        Sheet sheet = page("Banks & investing", null);
-        LinearLayout group = group(sheet.body, p.surfaceAlt());
+        page("Banks & investing");
+        LinearLayout group = group(content, p.surface());
         int unread = ledger.unread().size();
         settingsRow(group, R.drawable.ic_bank, 0xff4fd18b, "Supported", unread > 0
                 ? unread + (unread == 1 ? " message" : " messages") + " Rill couldn’t read" : "M-PESA, I&M, SBM, Equity, KCB, Etica, Ziidi",
-                unread > 0 ? smallPill("Look", true) : chevron(), leaving(sheet, this::supportedPage));
+                unread > 0 ? smallPill("Look", true) : chevron(), () -> openSetting(Setting.SUPPORTED));
         Accounts.Platform platform = Accounts.current(this);
         LinearLayout investing = settingsRow(group, Icons.logo(platform.name()) != 0 ? 0 : R.drawable.nav_save, 0xff2f7cf6, "Investment platform", platform.name()
-                + (platform.member().isEmpty() ? " · add your member number" : " · " + platform.member()), chevron(), leaving(sheet, this::choosePlatform));
+                + (platform.member().isEmpty() ? " · add your member number" : " · " + platform.member()), chevron(), this::choosePlatform);
         if (Icons.logo(platform.name()) != 0) withLogo(investing, platform.name());
         SavingPlan plan = SavingPlan.load(this);
         settingsRow(group, R.drawable.ic_pen, 0xfff7a33b, "Saving rule", plan.active() ? describeShort(plan) : "Not set up",
-                chevron(), leaving(sheet, () -> editPlan(plan)));
-        sheet.show();
+                chevron(), () -> editPlan(plan));
     }
 
     private void dataPage() {
-        Sheet sheet = page("Import & export", null);
-        LinearLayout in = group(sheet.body, p.surfaceAlt());
-        settingsRow(in, R.drawable.ic_bell, 0xff2f7cf6, "Import past messages", "M-PESA, Fuliza, Ziidi, Etica and your banks", chevron(), leaving(sheet, this::importSms));
-        settingsRow(in, R.drawable.ic_paste, 0xff8c6cf0, "Paste messages", "Copied from somewhere else", chevron(), leaving(sheet, () -> paste("")));
-        settingsRow(in, R.drawable.ic_bank, 0xff4fd18b, "Import a bank statement", "CSV from your bank", chevron(), leaving(sheet, this::chooseBank));
-        gap(sheet.body, 12);
-        LinearLayout out = group(sheet.body, p.surfaceAlt());
-        settingsRow(out, R.drawable.ic_tray, 0xfff7a33b, "Export transactions", "Save everything as a CSV file", chevron(), leaving(sheet, this::exportCsv));
-        gap(sheet.body, 10);
-        text(sheet.body, "Uninstalling Rill deletes your ledger, so export a copy before you switch phones.", 13, p.muted(), false);
-        sheet.show();
+        page("Import & export");
+        LinearLayout in = group(content, p.surface());
+        settingsRow(in, R.drawable.ic_bell, 0xff2f7cf6, "Import past messages", "M-PESA, Fuliza, Ziidi, Etica and your banks", chevron(), this::importSms);
+        settingsRow(in, R.drawable.ic_paste, 0xff8c6cf0, "Paste messages", "Copied from somewhere else", chevron(), () -> paste(""));
+        settingsRow(in, R.drawable.ic_bank, 0xff4fd18b, "Import a bank statement", "CSV from your bank", chevron(), this::chooseBank);
+        gap(content, 12);
+        LinearLayout out = group(content, p.surface());
+        settingsRow(out, R.drawable.ic_tray, 0xfff7a33b, "Export transactions", "Save everything as a CSV file", chevron(), this::exportCsv);
+        gap(content, 10);
+        text(content, "Uninstalling Rill deletes your ledger, so export a copy before you switch phones.", 13, p.muted(), false);
     }
 
     private void privacyPage() {
-        Sheet sheet = page("Privacy", null);
-        LinearLayout group = group(sheet.body, p.surfaceAlt());
+        page("Privacy");
+        LinearLayout group = group(content, p.surface());
         Toggle secure = new Toggle(this, prefs.getBoolean("secure", true), p.accent(), p.track());
         LinearLayout row = settingsRow(group, 0, 0, "Block screenshots", "Also hides Rill in recent apps", secure, null);
         clickable(row, () -> {
@@ -3781,51 +3803,38 @@ public final class MainActivity extends Activity {
             prefs.edit().putBoolean("secure", next).apply();
             quiet(next ? "Screenshots blocked" : "Screenshots allowed");
             applySecure(getWindow());
-            applySecure(sheet.dialog.getWindow());
         }, 0);
         if (AppAnalytics.available(this)) {
-            gap(sheet.body, 8);
-            Toggle analytics = new Toggle(this, AppAnalytics.enabled(this), p.accent(), p.track());
-            LinearLayout analyticsRow = settingsRow(group, 0, 0, "Optional app analytics",
-                    AppAnalytics.enabled(this) ? "On · one anonymous daily count" : "Off · share nothing",
-                    analytics, null);
-            clickable(analyticsRow, () -> {
-                boolean next = !AppAnalytics.enabled(this);
-                if (next) {
-                    confirmSheet("Share anonymous usage?",
-                            "If you agree, Rill sends one report when you open the app, at most once per day: the Nairobi date, a random daily code, the app version, "
-                                    + "roughly how long ago you installed Rill, and how many payment texts it read and couldn’t understand that day. "
-                                    + "It does not include your ledger, message text, amounts, names, account, or a lasting device ID. If offline, the code stays on your phone and retries on a later app open. "
-                                    + "You can turn this off here at any time; that clears unsent codes and stops future reporting. Previously received daily counts are retained and cannot be linked back to you.", "Allow", false, () -> {
-                                AppAnalytics.setEnabled(this, true);
-                                analytics.setChecked(true);
-                                render(true);
-                            }, "Keep off", null);
-                } else {
-                    AppAnalytics.setEnabled(this, false);
-                    analytics.setChecked(false);
+            groupLabel("Usage");
+            LinearLayout usage = group(content, p.surface());
+            boolean active = AppAnalytics.enabled(this);
+            Toggle ping = new Toggle(this, active, p.accent(), p.track());
+            settingsRow(usage, 0, 0, "Daily activity", "Count this app version once a day", ping, () -> {
+                AppAnalytics.setEnabled(this, !active);
+                render(true);
+            });
+            if (active) {
+                boolean details = AppAnalytics.diagnostics(this);
+                Toggle diagnostics = new Toggle(this, details, p.accent(), p.track());
+                settingsRow(usage, 0, 0, "Share diagnostics", "Install age and message counts", diagnostics, () -> {
+                    AppAnalytics.setDiagnostics(this, !details);
                     render(true);
-                }
-            }, 0);
+                });
+            }
         }
-        gap(sheet.body, 14);
-        text(sheet.body, "Your ledger is stored only on this phone. Rill keeps each message’s amount, payee, date and fee, not its text. "
-                + "It checks rill.kigo.ke for updates. "
-                + (AppAnalytics.available(this) ? "Optional app analytics, after you opt in, sends one daily report when you open Rill: the date, a random daily code, the app version, a rough install age and counts of texts read, never their content. "
-                    + "Offline codes stay on this phone for retry; turning analytics off clears them. Received daily counts are retained anonymously."
-                    : "Optional app analytics is disabled in this build."), 14, p.muted(), false);
-        sheet.dialog.setOnDismissListener(d -> render(true));
-        sheet.show();
+        gap(content, 14);
+        settingsRow(group(content, p.surface()), R.drawable.ic_shield, 0xff8c6cf0,
+                "Privacy policy", null, chevron(), () -> openUrl("https://rill.kigo.ke/privacy"));
     }
 
     private static String noticesSummary(boolean importantOnly) {
         return importantOnly ? "Questions, problems, a ready batch, and anything you can undo"
-                : "A note at the top for everything Rill does";
+                : "Payment cards, confirmations and important notices";
     }
 
     private void updatesPage() {
-        Sheet sheet = page("Updates", null);
-        LinearLayout group = group(sheet.body, p.surfaceAlt());
+        page("Updates");
+        LinearLayout group = group(content, p.surface());
         Toggle auto = new Toggle(this, Updater.automatic(this), p.accent(), p.track());
         long checked = Updater.lastChecked(this);
         LinearLayout row = settingsRow(group, 0, 0, "Automatic updates", checked == 0 ? "Checks twice a day" : "Last checked " + ago(checked), auto, null);
@@ -3839,20 +3848,17 @@ public final class MainActivity extends Activity {
         }, 0);
         Updater.Ready ready = Updater.ready(this);
         settingsRow(group, 0, 0, ready != null ? "Install " + ready.version() : "Check now", "You have " + version(), chevron(),
-                leaving(sheet, () -> { if (Updater.ready(this) != null) offerUpdate(true); else checkForUpdate(true); }));
-        sheet.dialog.setOnDismissListener(d -> render(true));
-        sheet.show();
+                () -> { if (Updater.ready(this) != null) offerUpdate(true); else checkForUpdate(true); });
     }
 
     private void aboutPage() {
-        Sheet sheet = page("About Rill", "Rill logs your M-PESA and bank spending and sets a little aside to invest.");
-        LinearLayout group = group(sheet.body, p.surfaceAlt());
+        page("About Rill");
+        LinearLayout group = group(content, p.surface());
         settingsRow(group, 0, 0, "Version", null, value(version()), null);
-        settingsRow(group, 0, 0, "Privacy policy", "Your data stays on your phone", chevron(), () -> openUrl("https://rill.kigo.ke/privacy"));
+        settingsRow(group, 0, 0, "Privacy policy", "How Rill uses your data", chevron(), () -> openUrl("https://rill.kigo.ke/privacy"));
         settingsRow(group, 0, 0, "Terms", null, chevron(), () -> openUrl("https://rill.kigo.ke/terms"));
         settingsRow(group, 0, 0, "Font", "Manrope, SIL Open Font License", chevron(), () -> openUrl("https://rill.kigo.ke/fonts/Manrope-OFL.txt"));
         settingsRow(group, 0, 0, "Category icons", "Lucide, ISC licence", chevron(), () -> openUrl("https://rill.kigo.ke/Lucide-ISC.txt"));
-        sheet.show();
     }
 
     private static String ago(long time) {
@@ -3974,6 +3980,11 @@ public final class MainActivity extends Activity {
                 // Android shows its own "Copied" with the code hidden, so Rill adds nothing.
                 buzz(code, HapticFeedbackConstants.CONFIRM);
             }, 10);
+        }
+        if (ledger.receipt(entry.source(), entry.reference()) != null) {
+            gap(sheet.body, 12);
+            sheet.body.addView(pillButton("Show receipt", true, () ->
+                    startActivity(ReceiptActivity.intent(this, entry))), new LinearLayout.LayoutParams(-1, dp(BUTTON)));
         }
         gap(sheet.body, 18);
 
@@ -4561,13 +4572,17 @@ public final class MainActivity extends Activity {
             long when = date[0].atTime(time).atZone(NAIROBI).toInstant().toEpochMilli();
             String reference = "MAN-" + Long.toString(System.currentTimeMillis(), 36).toUpperCase(Locale.ROOT);
             Entry added = new Entry(account[0], reference, when, name, cents, 0, kind[0], cat);
-            ledger.addManual(added);
+            if (!ledger.addManual(added)) {
+                problem("Couldn’t save the transaction", "Your details are still here. Tap Add to try again.");
+                return;
+            }
             sheet.dialog.dismiss();
-            snack("Added " + Money.format(cents) + " · " + Names.pretty(name), "Undo", () -> { ledger.remove(added); refreshAfterChange(); });
-            YearMonth chosenMonth = YearMonth.from(date[0]);
-            monthOffset = (int) Math.max(0, java.time.temporal.ChronoUnit.MONTHS.between(chosenMonth, YearMonth.now(NAIROBI)));
-            tab = TAB_ANALYTICS; incomeMode = kind[0].equals("income"); category = null; source = ALL; onlyReview = false; query = "";
             refreshAfterChange();
+            notice(Notices.Level.NORMAL, Notices.manualTitle(added), Notices.manualDetail(added), false, "Undo",
+                    () -> { ledger.remove(added); refreshAfterChange(); }, true, () -> {
+                        Entry saved = ledger.find(added.source(), added.reference());
+                        if (saved != null) edit(saved);
+                    });
         }), new LinearLayout.LayoutParams(-1, dp(BUTTON)));
         sheet.dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
                 | WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
@@ -4910,10 +4925,9 @@ public final class MainActivity extends Activity {
      * couldn't read. Only these are read, so their every alert is accounted for.
      */
     private void supportedPage() {
-        Sheet sheet = page("Supported", "Rill reads these by their official sender names, and only these. "
-                + "Messages from anyone else, or from a phone number posing as a bank, are ignored.");
+        page("Supported");
         Map<String, Ledger.Activity> activity = ledger.activity();
-        LinearLayout group = group(sheet.body, p.surfaceAlt());
+        LinearLayout group = group(content, p.surface());
         for (Institutions.Institution institution : Institutions.ALL) {
             if (institution.type() == Institutions.Type.TRANSFER_NETWORK) continue;
             Ledger.Activity seen = activity.get(institution.name());
@@ -4937,12 +4951,12 @@ public final class MainActivity extends Activity {
         }
         List<Ledger.Unread> unread = ledger.unread();
         if (!unread.isEmpty()) {
-            gap(sheet.body, 18);
-            text(sheet.body, unread.size() == 1 ? "1 message Rill couldn’t read" : unread.size() + " messages Rill couldn’t read", 17, p.ink(), true);
-            text(sheet.body, "They may be a new kind of alert. Numbers are hidden. Copy them to send to Rill’s developer, so the next update reads them.",
+            gap(content, 18);
+            text(content, unread.size() == 1 ? "1 message Rill couldn’t read" : unread.size() + " messages Rill couldn’t read", 17, p.ink(), true);
+            text(content, "They may be a new kind of alert. Numbers are hidden. Copy them to send to Rill’s developer, so the next update reads them.",
                     13, p.muted(), false);
-            gap(sheet.body, 10);
-            LinearLayout list = group(sheet.body, p.surfaceAlt());
+            gap(content, 10);
+            LinearLayout list = group(content, p.surface());
             StringBuilder all = new StringBuilder();
             for (Ledger.Unread message : unread.subList(0, Math.min(8, unread.size()))) {
                 LinearLayout row = settingsRow(list, 0, 0, message.source() + (message.count() > 1 ? " · " + message.count() + " times" : ""),
@@ -4950,14 +4964,13 @@ public final class MainActivity extends Activity {
                 ((TextView) ((LinearLayout) row.getChildAt(0)).getChildAt(1)).setMaxLines(4);
             }
             for (Ledger.Unread message : unread) all.append(message.source()).append(": ").append(message.template()).append("\n\n");
-            gap(sheet.body, 10);
-            sheet.body.addView(pillButton("Copy them", true, () -> copy("Messages Rill couldn’t read", all.toString().trim())),
+            gap(content, 10);
+            content.addView(pillButton("Copy them", true, () -> copy("Messages Rill couldn’t read", all.toString().trim())),
                     new LinearLayout.LayoutParams(-1, dp(BUTTON)));
-            gap(sheet.body, 8);
-            sheet.body.addView(pillButton("Clear the list", false, () -> { ledger.forgetUnread(); sheet.dialog.dismiss(); render(true); }),
+            gap(content, 8);
+            content.addView(pillButton("Clear the list", false, () -> { ledger.forgetUnread(); render(true); }),
                     new LinearLayout.LayoutParams(-1, dp(BUTTON)));
         }
-        sheet.show();
     }
 
     private void copyRow(LinearLayout parent, String label, String shown, String value) {
@@ -6063,7 +6076,6 @@ public final class MainActivity extends Activity {
     private Runnable noticeNext;
     /** Whether the notice waiting in {@link #noticeNext} carries an action such as Undo. */
     private boolean noticeNextActs;
-    private View noticeActing;
     private final Handler noticeTimer = new Handler(Looper.getMainLooper());
     private final Runnable hideNotice = () -> hideNotice(noticeFrame);
 
@@ -6074,6 +6086,11 @@ public final class MainActivity extends Activity {
      * important one that has only just appeared.
      */
     private void notice(Notices.Level level, String title, String detail, boolean problem, String action, Runnable onAction, boolean asked) {
+        notice(level, title, detail, problem, action, onAction, asked, null);
+    }
+
+    private void notice(Notices.Level level, String title, String detail, boolean problem, String action,
+                        Runnable onAction, boolean asked, Runnable onTap) {
         if (!Notice.shows(this, level, action != null, asked) || isFinishing() || isDestroyed()) return;
         if (noticeFrame != null && noticeLevel != null && level.compareTo(noticeLevel) < 0) {
             long shown = SystemClock.uptimeMillis() - noticeSince;
@@ -6082,19 +6099,18 @@ public final class MainActivity extends Activity {
                 if (noticeNext != null && noticeNextActs && action == null) return;
                 if (noticeNext != null) noticeTimer.removeCallbacks(noticeNext);
                 noticeNextActs = action != null;
-                noticeNext = () -> { noticeNext = null; notice(level, title, detail, problem, action, onAction, asked); };
+                noticeNext = () -> { noticeNext = null; notice(level, title, detail, problem, action, onAction, asked, onTap); };
                 noticeTimer.postDelayed(noticeNext, 1_500 - shown);
                 return;
             }
         }
-        IBinder token = getWindow().getDecorView().getWindowToken();
-        if (token == null) return;
+        if (!getWindow().getDecorView().isAttachedToWindow()) return;
         removeNoticeNow();
         View[] frame = new View[1];
-        LinearLayout card = Notice.card(this, level, title, detail, problem, action, onAction, null, () -> hideNotice(frame[0]));
+        LinearLayout card = Notice.card(this, level, title, detail, problem, action, onAction, onTap, () -> hideNotice(frame[0]));
         frame[0] = Notice.frame(this, level, card);
         WindowManager.LayoutParams params = Notice.window(level, WindowManager.LayoutParams.TYPE_APPLICATION, prefs.getBoolean("secure", true));
-        params.token = token;
+        // Let the activity supply its application token. The decor view token is for subwindows.
         try {
             getWindowManager().addView(frame[0], params);
         } catch (RuntimeException refused) {
@@ -6104,8 +6120,6 @@ public final class MainActivity extends Activity {
         noticeLevel = level;
         noticeSince = SystemClock.uptimeMillis();
         long stay = Notices.stayMs(level, action != null);
-        noticeActing = action != null ? frame[0] : null;
-        Notice.actionUntil = action != null ? noticeSince + stay + 300 : 0;
         Notice.enter(card, level, problem);
         noticeTimer.postDelayed(hideNotice, stay);
     }
@@ -6124,7 +6138,6 @@ public final class MainActivity extends Activity {
     }
 
     private void removeNoticeWindow(View frame) {
-        if (noticeActing == frame) { noticeActing = null; Notice.actionUntil = 0; }
         try {
             if (frame.isAttachedToWindow()) getWindowManager().removeViewImmediate(frame);
         } catch (IllegalArgumentException gone) {
