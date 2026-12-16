@@ -39,10 +39,7 @@ import java.util.concurrent.TimeUnit;
  */
 final class Updater {
     static final String ACTION_UPDATE = "ke.kigo.rill.UPDATE";
-    // Plain github.com addresses, not the API: the API allows only 60 requests an hour per network,
-    // shared by every phone and computer behind the same router. These pages aren't limited that way.
-    private static final String LATEST = "https://github.com/KigoJomo/rill-releases/releases/latest";
-    private static final String DOWNLOADS = "https://github.com/KigoJomo/rill-releases/releases/download/v";
+    static final String UPDATES = "https://rill.kigo.ke/api/update";
     private static final String PREFS = "updates";
     private static final String CHANNEL = "updates";
     private static final int JOB_ID = 41;
@@ -55,7 +52,7 @@ final class Updater {
 
     enum Outcome { UP_TO_DATE, READY, OFFLINE, BUSY, FAILED }
 
-    /** GitHub answered, but not with what we asked for. */
+    /** The update server answered, but not with what we asked for. */
     private static final class Refused extends IOException {
         final int code;
         Refused(int code) { super("HTTP " + code); this.code = code; }
@@ -140,8 +137,8 @@ final class Updater {
             prefs(context).edit().putLong("checked", System.currentTimeMillis()).apply();
             if (compare(version, installedVersion(context)) <= 0) return Outcome.UP_TO_DATE;
             if (ready(context) != null && version.equals(ready(context).version())) return Outcome.READY;
-            String base = DOWNLOADS + version + "/rill-" + version;
-            String apkUrl = base + ".apk", sumUrl = base + ".apk.sha256";
+            String base = UPDATES + "?version=" + version + "&file=";
+            String apkUrl = base + "apk", sumUrl = base + "apk.sha256";
             String expected = text(sumUrl).trim().split("\\s+")[0].toLowerCase(Locale.ROOT);
             if (!expected.matches("[0-9a-f]{64}")) return Outcome.FAILED;
 
@@ -156,7 +153,7 @@ final class Updater {
             if (!partial.renameTo(apk)) return Outcome.FAILED;
             String notes;
             try {
-                notes = text(base + ".notes.txt");
+                notes = text(base + "notes.txt");
             } catch (IOException none) {
                 notes = "";
             }
@@ -260,23 +257,10 @@ final class Updater {
         return digits.isEmpty() ? 0 : Integer.parseInt(digits);
     }
 
-    /** The newest release's version, read from where /releases/latest redirects (…/tag/v1.2.3). */
     private static String latestVersion() throws IOException {
-        HttpURLConnection connection = (HttpURLConnection) new URL(LATEST).openConnection();
-        connection.setConnectTimeout(15_000);
-        connection.setReadTimeout(30_000);
-        connection.setRequestProperty("User-Agent", "Rill-updater");
-        connection.setInstanceFollowRedirects(false);
-        try {
-            int code = connection.getResponseCode();
-            String location = connection.getHeaderField("Location");
-            if (code / 100 != 3 || location == null) throw new Refused(code);
-            java.util.regex.Matcher tag = java.util.regex.Pattern.compile("/tag/v(\\d+\\.\\d+\\.\\d+)$").matcher(location);
-            if (!tag.find()) throw new Refused(code);
-            return tag.group(1);
-        } finally {
-            connection.disconnect();
-        }
+        String version = text(UPDATES).trim();
+        if (!version.matches("[0-9]{1,8}[.][0-9]{1,8}[.][0-9]{1,8}")) throw new Refused(502);
+        return version;
     }
 
     private static HttpURLConnection open(String url) throws IOException {

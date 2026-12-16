@@ -445,3 +445,24 @@ test("the digest needs its machine key and flags spikes", async () => {
   assert.deepEqual(body.spike, { visitorsToday: 25, weeklyAverage: 0 });
   assert.equal(body.apkDownloadsAllTime, 38);
 });
+
+test("Android checks a stable address and pins downloads to the requested version", async () => {
+  const update = require("../site/api/update");
+  const check = await invoke(update, { url: "/api/update" });
+  assert.equal(check.body, "0.13.1");
+  for (const file of ["apk", "apk.sha256", "notes.txt"]) {
+    const res = await invoke(update, { url: `/api/update?version=0.12.0&file=${file}` });
+    assert.equal(res.statusCode, 302);
+    assert.equal(res.headers.location, `https://github.com/KigoJomo/rill-releases/releases/download/v0.12.0/rill-0.12.0.${file}`);
+  }
+  for (const query of ["version=1.2.3", "file=apk", "version=../&file=apk", "version=1.2.3&file=source.zip"]) {
+    assert.equal((await invoke(update, { url: "/api/update?" + query })).statusCode, 400);
+  }
+  const saved = global.fetch;
+  try {
+    global.fetch = async () => ({ status: 404, headers: { get: () => null } });
+    assert.equal((await invoke(update, { url: "/api/update" })).statusCode, 503);
+  } finally {
+    global.fetch = saved;
+  }
+});
