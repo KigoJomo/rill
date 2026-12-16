@@ -22,7 +22,7 @@ Settings > Appearance offers Light, Dark and Use device setting. Existing instal
 
 ## Install
 
-1. On your phone, open the [latest release](https://github.com/KigoJomo/rill/releases/latest) and download `rill-<version>.apk`.
+1. On your phone, [download Rill](https://rill.kigo.ke/download).
 2. Open the file and allow your browser or file manager to install apps when Android asks.
 3. Open Rill and follow the three setup steps:
    - **Read M-PESA receipts.** Allow SMS access. Android may block this for apps installed from a file with a **Restricted setting** message. If it does, open **App info** (Rill links to it), tap **⋮ › Allow restricted settings**, then allow SMS again. Notification access works too, as a slower backup.
@@ -59,7 +59,7 @@ If you already use Ziidi or JiPay to save from M-PESA payments, tick **Skip M-PE
 
 ## Updates
 
-Rill reads `releases/latest` from the GitHub API. It downloads `rill-<version>.apk` and checks it against the published `.sha256`, then confirms with Android that the APK is Rill, is newer, and is signed with the same key as the installed app. Only then does it offer the update. Android's installer shows its own confirmation before anything is installed. `./release` publishes both files.
+From 0.13.5, Rill follows the latest release redirect on `KigoJomo/rill-releases`. Older versions check the original repo, where 0.13.5 remains available. It downloads `rill-<version>.apk` and checks it against the published `.sha256`, then confirms with Android that the APK is Rill, is newer, and is signed with the same key as the installed app. Only then does it offer the update. Android's installer shows its own confirmation before anything is installed. `./release` publishes both files.
 
 ## Log cash without finding the app
 
@@ -109,7 +109,7 @@ ANDROID_SDK_ROOT=/path/to/android-sdk ./build-apk
 
 The APK lands in `dist/rill-<version>.apk`. The first build creates a signing key in `~/.local/share/rill-signing` (override with `RILL_SIGNING_DIR`). Back it up. Android only installs an update over an existing install when it's signed with the same key.
 
-To publish a release, raise `android:versionCode` and `android:versionName` in `android/AndroidManifest.xml` and put the notes in `release-notes.txt` (a one-line summary and up to four short `- ` points: that's what the in-app update sheet shows). When that merges to `main`, GitHub Actions tests, builds, signs with the release key from the repository secrets `RILL_KEYSTORE_B64` and `RILL_KEYSTORE_PASS`, checks the signature is Rill's, and publishes `v<version>` with the APK. Merges that keep the version only run the tests. `./release` still does the same from your machine.
+To publish a release, raise `android:versionCode` and `android:versionName` in `android/AndroidManifest.xml` and put the notes in `release-notes.txt` (a one-line summary and up to four short `- ` points: that's what the in-app update sheet shows). When that merges to `main`, GitHub Actions tests, builds, signs with the release key from the repository secrets `RILL_KEYSTORE_B64` and `RILL_KEYSTORE_PASS`, checks the signature is Rill's, and publishes `v<version>` to `KigoJomo/rill-releases` using `RILL_RELEASES_TOKEN` (contents write for that repository only). Without it the workflow leaves a signed artifact for manual publication and flags the missing token. Merges that keep the version only run the tests. `./release` still does the same from your machine.
 
 ## Website analytics
 

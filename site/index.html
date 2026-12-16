@@ -657,10 +657,6 @@ footer nav { display: flex; flex-wrap: wrap; gap: 6px 20px; }
         <summary>Does Rill work on iPhone?</summary>
         <p>Rill currently runs on Android 13 or newer.</p>
       </details>
-      <details>
-        <summary>Who built Rill?</summary>
-        <p>A developer in Nairobi. You can <a href="https://github.com/KigoJomo/rill">view the code on GitHub</a>.</p>
-      </details>
     </div>
   </section>
 </main>
@@ -668,7 +664,7 @@ footer nav { display: flex; flex-wrap: wrap; gap: 6px 20px; }
 <footer>
   <div class="wrap">
     <a class="brand" href="#top" style="font-size:16px"><span class="mark grain" style="width:28px;height:28px"><svg class="wave" viewBox="18 18 72 72"><path d="M33,46Q43.5,37.5 54,46T75,46M33,62Q43.5,53.5 54,62T75,62" fill="none" stroke="#fff" stroke-width="5.6" stroke-linecap="round"/></svg></span>Rill</a>
-    <nav><a href="https://github.com/KigoJomo/rill">GitHub</a><a href="https://github.com/KigoJomo/rill/releases">All releases</a><a href="https://github.com/KigoJomo/rill/blob/main/LICENSE">MIT licence</a><a href="/privacy">Privacy policy</a><a href="/terms">Terms</a><a href="https://rill.kigo.ke/?ref=share" data-share>Share Rill</a><span>Made in Nairobi</span></nav>
+    <nav><a href="/privacy">Privacy policy</a><a href="/terms">Terms</a><a href="https://rill.kigo.ke/?ref=share" data-share>Share Rill</a><span>Made in Nairobi</span></nav>
   </div>
 </footer>
 
@@ -851,7 +847,7 @@ watch($("#drip"), (e, o) => {
 // This only fills in the version and size labels.
 (async () => {
   try {
-    const r = await fetch("https://api.github.com/repos/KigoJomo/rill/releases/latest", { headers: { Accept: "application/vnd.github+json" } });
+    const r = await fetch("https://api.github.com/repos/KigoJomo/rill-releases/releases/latest", { headers: { Accept: "application/vnd.github+json" } });
     if (!r.ok) return;
     const release = await r.json();
     const apk = (release.assets || []).find(a => /\.apk$/.test(a.name));
