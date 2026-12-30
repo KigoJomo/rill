@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Privacy · Rill</title>
-<meta name="description" content="How Rill protects financial records, counts daily app use and handles optional diagnostics.">
+<meta name="description" content="What Rill reads, where it keeps your records and what it sends.">
 <meta name="theme-color" content="#000000">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/icon-180.png">
@@ -20,33 +20,33 @@
 
 <main class="wrap">
   <h1>Privacy</h1>
-  <p class="date">Last updated 16 December 2026</p>
+  <p class="date">Last updated 30 December 2026</p>
 
-  <div class="short grain"><b>The short version</b>Rill has no account. Your financial records stay on your phone. Rill reports daily use and app version by default. You can turn this off in Settings → Privacy. The website counts visits, download clicks, the referring site's name, phone type and country using a random daily ID.</div>
+  <div class="short grain"><b>The short version</b>Rill reads payment messages and keeps your records on your phone. It sends a daily count of use and the app version, which you can turn off in Settings › Privacy. This website counts visits and download clicks.</div>
 
   <h2>What Rill reads</h2>
   <ul>
-    <li><strong>SMS.</strong> Messages from M-PESA (with Fuliza, M-Shwari and Ziidi), I&amp;M, SBM, Equity, KCB and Etica, recognised by their official sender names. Rill reads them as they arrive and, once after installing or updating, the ones already in your inbox. From each it keeps what it says about money: the amount, payee, date, fee and reference, and where a bank gives them, the last four digits of the card, the balance after and a foreign amount. Then it discards the message text. It ignores every other message.</li>
-    <li><strong>Messages it can't read.</strong> If one of those senders sends something Rill doesn't recognise, it keeps the wording with every number hidden, so you can see it in Settings and choose to send it to the developer. Nothing is sent unless you copy it yourself.</li>
-    <li><strong>Notifications</strong>, only if you turn on notification access. Rill uses this as a backup to pick up the same receipts from your SMS app, and ignores every other notification.</li>
-    <li><strong>What you give it.</strong> Categories, cash entries, your budgets, your fund member number, bank statements you import, and text you share to Rill.</li>
+    <li><strong>SMS.</strong> Messages from M-PESA (with Fuliza, M-Shwari and Ziidi), I&amp;M, SBM, Equity, KCB and Etica, recognised by their official sender names. Rill reads them as they arrive, and checks the last few days of your inbox for any it missed. From each it keeps what it says about money: the amount, payee, date, fee and reference, and where a bank gives them, the last four digits of the card, the balance after and a foreign amount. Then it discards the message text. It ignores every other message.</li>
+    <li><strong>Messages it can't read.</strong> If one of those senders sends something Rill doesn't recognise, it keeps the wording with every number hidden, so you can see it in Settings › Supported banks and copy it to the developer if you want it supported.</li>
+    <li><strong>Notifications</strong>, only if you turn on notification access. Rill uses it as a backup, to pick up the same receipts from your SMS app.</li>
+    <li><strong>What you give it.</strong> Categories, cash entries, your budgets, your fund member number and bank statements you import.</li>
   </ul>
 
   <h2>Where it's kept</h2>
-  <p>In Rill's private storage on your phone, and nowhere else. It isn't included in Android or Google backups. Uninstalling Rill deletes all of it.</p>
+  <p>In Rill's private storage on your phone. It isn't included in Android or Google backups. Uninstalling Rill deletes all of it.</p>
   <p>If you export a CSV, that file goes wherever you choose to save or send it.</p>
 
   <h2>What leaves your phone</h2>
   <ul>
-    <li><strong>Update checks.</strong> About twice a day Rill checks rill.kigo.ke for a new version and downloads updates from GitHub. Older versions check GitHub directly. The hosts you connect to see your IP address, as with any download, but no personal or financial data is sent. You can turn automatic updates off in Settings. See <a href="https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement">GitHub's privacy statement</a>.</li>
+    <li><strong>Update checks.</strong> If you installed Rill from Google Play, Google Play updates it. If you installed it from this website, about twice a day Rill checks rill.kigo.ke for a new version and downloads updates from GitHub. Older versions check GitHub directly. The hosts you connect to see your IP address, as with any download. You can turn automatic updates off in Settings. See <a href="https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement">GitHub's privacy statement</a>.</li>
     <li><strong>Daily activity.</strong> When you open Rill, it reports the Nairobi date, the app version and a random ID that changes daily. This counts active installations once per day, including after offline retries. Daily activity is on by default in 0.14.0 and later unless you previously switched analytics off. Earlier releases require opt-in.</li>
     <li><strong>Share diagnostics.</strong> This optional setting adds approximate install age and counts of payment messages read or unrecognised. It stays off unless you enable it or previously enabled optional analytics. Neither report includes message text, amounts, names, balances, phone numbers or a persistent device ID.</li>
-    <li><strong>Apps and links you open.</strong> When you tap to open M-PESA, your fund's app or a website, that app or site's own privacy policy applies.</li>
+    <li><strong>Apps and links you open.</strong> When you tap to open M-PESA, your fund's app, Google Play or a website, that app or site's own privacy policy applies.</li>
   </ul>
   <p>Rill has no ads or crash reporting, and we don't sell or share your information.</p>
 
   <h2>This website</h2>
-  <p>rill.kigo.ke (also served at rill.aqutte.co.ke) uses no cookies. It counts page visits and download button clicks, a separate count of button-triggered browser redirects at <code>/download</code>, and a plain daily count of other browser visits to <code>/download</code>, such as a shared link or the QR code. For each visitor's first visit of the day it also counts where they came from: the name of the referring website (for example google.com, never the full address), a <code>utm_source</code> or <code>ref</code> tag in the link (the QR code uses <code>?ref=qr</code>, the site's share button <code>?ref=share</code>), or "direct". It also counts the kind of device (Android, iPhone or iPad, computer, or other), read from the browser, and the country, read from a two-letter code Vercel adds to each request; your IP address is never stored in Rill's analytics. Download clicks record which button was tapped (top of the page, install section, or menu bar). Unique daily visitors and button clickers are counted using a random ID stored in your browser's local storage and rotated each Nairobi day. Each download activation also uses a random one-use ID so a retried redirect is counted once. The site ignores browser automation and obvious bots; preview deployments and visits marked with <code>?rill_analytics=off</code> are excluded. Download redirects require a browser navigation and exclude common bots and prefetches. A click or redirect is not a confirmed download or install. Daily IDs expire 400 days after the event's Nairobi date. The download button redirects to GitHub, which handles the APK download. Android's own update checks aren't included in the website redirect count. Vercel may also keep standard server logs, including IP addresses, to run and protect the site; those addresses are not included in Rill's analytics counts.</p>
+  <p>rill.kigo.ke (also served at rill.aqutte.co.ke) uses no cookies. It counts page visits and download button clicks, a separate count of button-triggered browser redirects at <code>/download</code>, and a plain daily count of other browser visits to <code>/download</code>, such as a shared link or the QR code. For each visitor's first visit of the day it also counts where they came from: the name of the referring website (for example google.com, never the full address), a <code>utm_source</code> or <code>ref</code> tag in the link (the QR code uses <code>?ref=qr</code>, the site's share button <code>?ref=share</code>), or "direct". It also counts the kind of device (Android, iPhone or iPad, computer, or other), read from the browser, and the country, read from a two-letter code Vercel adds to each request; your IP address is never stored in Rill's analytics. Download clicks record which button was tapped (top of the page, install section, or menu bar). Unique daily visitors and button clickers are counted using a random ID stored in your browser's local storage and rotated each Nairobi day. Each download activation also uses a random one-use ID so a retried redirect is counted once. The site ignores browser automation and obvious bots; preview deployments and visits marked with <code>?rill_analytics=off</code> are excluded. Download redirects require a browser navigation and exclude common bots and prefetches. A click or redirect is not a confirmed download or install. Daily IDs expire 400 days after the event's Nairobi date. The download button goes to Google Play or GitHub, which handles the download. Android's own update checks aren't included in the website redirect count. Vercel may also keep standard server logs, including IP addresses, to run and protect the site; those addresses are not included in Rill's analytics counts.</p>
 
   <h2>Your control</h2>
   <ul>
@@ -54,7 +54,7 @@
     <li>Edit or delete any entry in the app, and export everything as CSV from Settings.</li>
     <li>Uninstall Rill to erase everything it stored.</li>
   </ul>
-  <p>Turn off Daily activity in Settings → Privacy to stop future reporting and clear events waiting to be sent. Previously received counts and random daily IDs expire within 400 days. You can clear this website's daily ID from your browser's local storage.</p>
+  <p>Turn off Daily activity in Settings › Privacy to stop future reporting and clear events waiting to be sent. Previously received counts and random daily IDs expire within 400 days. You can clear this website's daily ID from your browser's local storage.</p>
 
   <h2>Changes</h2>
   <p>If this changes, we'll update this page and the date above, and mention it in the release notes.</p>

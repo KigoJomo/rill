@@ -31,15 +31,13 @@ public final class WidgetPreviewActivity extends Activity {
         TextView heading = label("Rill widgets - " + (p.dark() ? "Dark" : "Light"), 22); root.addView(heading);
         boolean roomy=getIntent().getBooleanExtra("roomy",false);
         if(roomy) {
-            row(root,"Today / Budget pace",MetricWidget.Today.class,new MetricWidget.Today(),156,156,156,156);
-            // Bind a different provider in the right-hand position below via a dedicated row.
+            row(root,"Today",MetricWidget.Today.class,new MetricWidget.Today(),156,156,156,156);
             row(root,"Savings - useful detail",MetricWidget.Savings.class,new MetricWidget.Savings(),156,156,156,156);
             row(root,"Overview - wider / expanded",RillWidget.class,new RillWidget(),156,156,188,188);
         } else {
         row(root, "Log cash", QuickEntryWidget.class, new QuickEntryWidget(), 56, 56, 156, 72);
         row(root, "Today", MetricWidget.Today.class, new MetricWidget.Today(), 56, 56, 156, 72);
-        row(root, "Budget pace", MetricWidget.Pace.class, new MetricWidget.Pace(), 56, 56, 156, 72);
-        row(root, "Set aside to invest", MetricWidget.Savings.class, new MetricWidget.Savings(), 56, 56, 156, 72);
+        row(root, "Batch", MetricWidget.Savings.class, new MetricWidget.Savings(), 56, 56, 156, 72);
         row(root, "Overview - compact / expanded", RillWidget.class, new RillWidget(), 156, 72, 156, 144);
         }
         root.setOnApplyWindowInsetsListener((view,insets)-> {
@@ -53,7 +51,7 @@ public final class WidgetPreviewActivity extends Activity {
         TextView title = label(name, 12); title.setPadding(0,dp(8),0,dp(3)); root.addView(title);
         LinearLayout line = new LinearLayout(this); line.setGravity(android.view.Gravity.CENTER_VERTICAL);
         AppWidgetHostView first = widget(type, provider, w, h); line.addView(first, new LinearLayout.LayoutParams(dp(w),dp(h)));
-        AppWidgetHostView second = widget(getIntent().getBooleanExtra("roomy",false) && type==MetricWidget.Today.class ? MetricWidget.Pace.class : type, getIntent().getBooleanExtra("roomy",false) && type==MetricWidget.Today.class ? new MetricWidget.Pace() : provider, w2, h2); LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(dp(w2),dp(h2)); params.leftMargin=dp(12); line.addView(second,params);
+        AppWidgetHostView second = widget(type, provider, w2, h2); LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(dp(w2),dp(h2)); params.leftMargin=dp(12); line.addView(second,params);
         root.addView(line);
     }
     private AppWidgetHostView widget(Class<?> type, AppWidgetProvider provider, int width, int height) {

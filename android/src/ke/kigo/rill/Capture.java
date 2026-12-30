@@ -72,6 +72,11 @@ final class Capture {
         return context.checkSelfPermission(Manifest.permission.READ_SMS) == PackageManager.PERMISSION_GRANTED;
     }
 
+    /** The first read of the whole inbox is finished. */
+    static boolean caughtUp(Context context) {
+        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt("readers", 0) >= READERS;
+    }
+
     /** Makes sure every safety net is in place and checks the inbox now. Cheap; call it often. */
     static void start(Context context) {
         ensure(context);

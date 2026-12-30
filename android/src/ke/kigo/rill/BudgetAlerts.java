@@ -11,7 +11,7 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 
 /**
- * Once a budget period ends, one note on how it went and a nudge to look at the next plan. The
+ * Once a budget period ends, one note on how it went. The
  * review is what makes a budget stick: it's the moment to see what worked and adjust.
  */
 final class BudgetAlerts {
@@ -47,13 +47,13 @@ final class BudgetAlerts {
             if (plan.spending() <= 0) return;
             Ledger ledger = Ledger.open(context);
             Budget.Review review = Budget.review(plan, Budget.actuals(ledger.entries(), Budgets.deposits(ledger), last, Budgets.NAIROBI), last);
-            notify(context, review, current);
+            notify(context, review);
         } catch (RuntimeException unavailable) {
             // A missed review note is no loss; the Budget tab shows the same.
         }
     }
 
-    private static void notify(Context context, Budget.Review review, Budget.Period next) {
+    private static void notify(Context context, Budget.Review review) {
         NotificationManager notifications = context.getSystemService(NotificationManager.class);
         if (notifications == null || !notifications.areNotificationsEnabled()
                 || context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
@@ -70,7 +70,7 @@ final class BudgetAlerts {
         if (review.save() > 0) {
             text.append(review.saved() ? ". Savings goal met" : ". Saved " + Money.format(review.invested()) + " of " + Money.format(review.save()));
         }
-        text.append(". Tap to review and check your plan for ").append(next.label()).append('.');
+        text.append('.');
         Intent open = new Intent(context, MainActivity.class).setAction(ACTION_BUDGET)
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         Notification note = new Notification.Builder(context, CHANNEL_ID)

@@ -470,3 +470,15 @@ test("Android checks a stable address and pins downloads to the requested versio
     global.fetch = saved;
   }
 });
+
+test("downloads go to Google Play once Rill is there, except the APK itself", async () => {
+  const play = require("../site/play.json"), before = play.live;
+  const apk = "https://github.com/KigoJomo/rill-releases/releases/download/v0.13.1/rill-0.13.1.apk";
+  try {
+    play.live = false;
+    assert.equal((await invoke(download, browserDownloadRequest({}, "/download"))).headers.location, apk);
+    play.live = true;
+    assert.equal((await invoke(download, browserDownloadRequest({}, "/download"))).headers.location, "https://play.google.com/store/apps/details?id=ke.kigo.rill");
+    assert.equal((await invoke(download, browserDownloadRequest({}, "/download?file=apk"))).headers.location, apk);
+  } finally { play.live = before; }
+});

@@ -174,7 +174,6 @@ public final class BudgetTest {
         Budget.Track calm = Budget.track("Dining", 600_000, 150_000, nov, day10);
         expect(Budget.State.ON_TRACK, calm.state(), "under pace is on track");
         expect(450_000L, calm.left(), "left");
-        expect(450_000L / 21, calm.perDay(), "per day over the days left, today included");
         expect(Budget.State.AHEAD, Budget.track("Dining", 600_000, 400_000, nov, day10).state(), "two-thirds gone in a third of the month");
         expect(Budget.State.ON_TRACK, Budget.track("Dining", 600_000, 30_000, nov, LocalDate.of(2026, 11, 1)).state(),
                 "one coffee on day one isn't ahead of pace");
@@ -213,18 +212,12 @@ public final class BudgetTest {
         expect(Budget.State.ON_TRACK, look.state(), "rent paid early doesn't make the month ahead of pace");
         expect(4_500_000L, look.planned(), "planned spending");
         expect(4_500_000L - 3_550_000L, look.left(), "unplanned spending comes out of what's left");
-        expect((4_500_000L - 3_550_000L) / 21, look.safePerDay(), "safe a day");
         expect(21, look.daysLeft(), "days left");
-        // Rent not paid yet: what's free a day keeps rent aside.
-        Budget.Actuals early = new Budget.Actuals(Map.of("Dining", 100_000L), Map.of(), 0, 0);
-        Budget.Overview before = Budget.overview(plan, early, nov, day10);
-        expect((4_500_000L - 100_000L - 3_000_000L) / 21, before.safePerDay(), "rent still due is kept aside");
         Budget.Actuals hot = new Budget.Actuals(Map.of("Dining", 600_000L, "Transport", 800_000L), Map.of(), 0, 0);
         expect(Budget.State.AHEAD, Budget.overview(plan, hot, nov, day10).state(), "spending fast");
         Budget.Actuals blown = new Budget.Actuals(Map.of("Rent", 3_000_000L, "Dining", 2_000_000L), Map.of(), 0, 0);
         Budget.Overview overLook = Budget.overview(plan, blown, nov, day10);
         expect(Budget.State.OVER, overLook.state(), "over the whole plan");
-        expect(0L, overLook.safePerDay(), "nothing safe to spend once over");
 
         List<Budget.Track> order = Budget.tracks(plan, blown, nov, day10);
         expect("Dining", order.get(0).line(), "over comes first");

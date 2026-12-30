@@ -73,7 +73,7 @@ jobs:
         if: steps.version.outputs.new == 'true'
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "platforms;android-33" "build-tools;35.0.0" > /dev/null
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "platforms;android-33" "build-tools;35.0.0" > /dev/null
 
       - name: Release key
         if: steps.version.outputs.new == 'true'
@@ -96,6 +96,17 @@ jobs:
           RILL_SIGNING_DIR: ${{ runner.temp }}/signing
           RILL_RELEASE: '1'
         run: ANDROID_SDK_ROOT="$ANDROID_HOME" ./build-apk
+
+      # The bundle to upload to Google Play by hand, from the workflow's artifacts.
+      - name: Build for Google Play
+        if: steps.version.outputs.new == 'true'
+        env:
+          RILL_SIGNING_DIR: ${{ runner.temp }}/signing
+          RILL_RELEASE: '1'
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download 1.18.1 -R google/bundletool -p bundletool-all-1.18.1.jar -D "$RUNNER_TEMP"
+          BUNDLETOOL="$RUNNER_TEMP/bundletool-all-1.18.1.jar" ANDROID_SDK_ROOT="$ANDROID_HOME" ./build-play
 
       - name: Check it's signed with Rill's key
         if: steps.version.outputs.new == 'true'
@@ -122,6 +133,12 @@ jobs:
         with:
           name: rill-${{ steps.version.outputs.version }}
           path: dist/rill-${{ steps.version.outputs.version }}.*
+
+      - uses: actions/upload-artifact@v4
+        if: steps.version.outputs.new == 'true'
+        with:
+          name: rill-play-${{ steps.version.outputs.version }}
+          path: dist/rill-play-${{ steps.version.outputs.version }}.aab
 
       - name: Publish downloads
         if: steps.version.outputs.new == 'true'

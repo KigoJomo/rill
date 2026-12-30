@@ -115,8 +115,8 @@ final class PlanAlerts {
             return;
         }
         NotificationChannel channel = new NotificationChannel(
-                CHANNEL_ID, "Ready to invest", NotificationManager.IMPORTANCE_DEFAULT);
-        channel.setDescription("Reminds you when money set aside is ready to invest");
+                CHANNEL_ID, "Your batch is ready", NotificationManager.IMPORTANCE_DEFAULT);
+        channel.setDescription("Reminds you when your batch is ready to move");
         channel.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
         notifications.createNotificationChannel(channel);
         NotificationChannel currentChannel = notifications.getNotificationChannel(CHANNEL_ID);
@@ -130,13 +130,13 @@ final class PlanAlerts {
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         String amount = Money.format(pending);
         long waiting = (now - since) / 86_400_000L;
-        String title = !notified ? amount + " ready to invest" : amount + " is still waiting to be invested";
+        String title = !notified ? "Your " + amount + " batch is ready" : "Your " + amount + " batch is still waiting";
         String fund = Accounts.current(context).name();
-        String text = !notified ? "Your " + fund + " batch target is reached. Tap to invest."
-                : "Ready for " + (waiting <= 1 ? "a day" : waiting + " days") + ". Money in " + fund + " earns from the next business day. Tap to invest.";
+        String text = !notified ? "Move it to " + fund + "."
+                : "Ready for " + (waiting <= 1 ? "a day" : waiting + " days") + ".";
         Notification preview = new Notification.Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_stat_rill)
-                .setContentTitle("Rill savings update")
+                .setContentTitle("Rill batch update")
                 .setShowWhen(false)
                 .build();
         Notification alert = new Notification.Builder(context, CHANNEL_ID)

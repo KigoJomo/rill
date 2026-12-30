@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# Builds the APK that rill.kigo.ke serves. With RILL_CHANNEL=play (see ./build-play), builds the
+# Play Store bundle instead: no updater, and a version code that is always higher, so it installs
+# over the website build.
 set -euo pipefail
 shopt -s globstar nullglob
 umask 077
@@ -6,14 +9,19 @@ umask 077
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
 sdk="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-${XDG_CACHE_HOME:-$HOME/.cache}/roci-phone-sdk/sdk}}"
 tools="$sdk/build-tools/35.0.0"
-platform="$sdk/platforms/android-35/android.jar"
+platform="$sdk/platforms/android-36/android.jar"
 manifest="android/AndroidManifest.xml"
+channel="${RILL_CHANNEL:-site}"
+if [[ "$channel" != site && "$channel" != play ]]; then
+    printf 'RILL_CHANNEL is site or play.\n' >&2
+    exit 1
+fi
 signing="${RILL_SIGNING_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/rill-signing}"
 credentials="$signing/credentials"
 
 if [[ ! -f "$platform" || ! -x "$tools/aapt2" || ! -x "$tools/d8" ||
       ! -x "$tools/zipalign" || ! -x "$tools/apksigner" ]]; then
-    printf 'Set ANDROID_SDK_ROOT to an SDK with platform android-35 and build-tools 35.0.0.\n' >&2
+    printf 'Set ANDROID_SDK_ROOT to an SDK with platform android-36 and build-tools 35.0.0.\n' >&2
     exit 1
 fi
 min_api=$(sed -n 's/.*android:minSdkVersion="\([0-9][0-9]*\)".*/\1/p' "$manifest")
@@ -25,6 +33,29 @@ fi
 if [[ ! "$min_api" =~ ^[0-9]+$ ]]; then
     printf 'Set a numeric android:minSdkVersion in %s.\n' "$manifest" >&2
     exit 1
+fi
+
+code=$(sed -n 's/.*android:versionCode="\([0-9][0-9]*\)".*/\1/p' "$manifest")
+if [[ ! "$code" =~ ^[0-9]+$ ]]; then
+    printf 'Set a numeric android:versionCode in %s.\n' "$manifest" >&2
+    exit 1
+fi
+if [[ "$channel" == play ]]; then
+    code=$((code + 1000))
+    # bundletool on its own, or the copy Android Studio's Gradle keeps with its dependencies.
+    if [[ -n "${BUNDLETOOL:-}" ]]; then
+        bundletool=(java -jar "$BUNDLETOOL")
+    else
+        jars=("$HOME"/.gradle/caches/modules-2/files-2.1/com.android.tools.build/bundletool/**/bundletool-1.*.jar)
+        if (( ${#jars[@]} == 0 )); then
+            printf 'Set BUNDLETOOL to bundletool-all.jar from https://github.com/google/bundletool/releases.\n' >&2
+            exit 1
+        fi
+        cache="$HOME/.gradle/caches/modules-2/files-2.1"
+        jars+=("$cache"/com.google.{protobuf,guava,dagger,auto.value,errorprone}/**/*.jar "$cache"/javax.inject/**/*.jar
+            "$cache"/com.android.tools.build/aapt2-proto/**/*.jar "$cache"/org.bitbucket.b_c/**/*.jar "$cache"/org.slf4j/**/*.jar)
+        bundletool=(java -cp "$(IFS=:; printf '%s' "${jars[*]}")" com.android.tools.build.bundletool.BundleToolMain)
+    fi
 fi
 
 mkdir -p dist
@@ -46,9 +77,15 @@ printf '<resources><bool name="analytics_collection_enabled">%s</bool></resource
 
 "$tools/aapt2" compile --dir android/res -o "$work/resources.zip"
 "$tools/aapt2" compile --dir "$work/release-res" -o "$work/analytics.zip"
-"$tools/aapt2" link -I "$platform" --manifest "$manifest" --java "$work/generated" \
+if [[ "$channel" == play ]]; then
+    sed '/<!-- site:begin/,/<!-- site:end -->/d' "$manifest" > "$work/AndroidManifest.xml"
+else
+    cp -- "$manifest" "$work/AndroidManifest.xml"
+fi
+link=("$tools/aapt2" link -I "$platform" --manifest "$work/AndroidManifest.xml" --version-code "$code" --replace-version)
+"${link[@]}" --java "$work/generated" \
     -o "$work/base.apk" "$work/resources.zip" "$work/analytics.zip"
-java_sources=(android/src/**/*.java "$work"/generated/**/*.java)
+java_sources=(android/src/**/*.java "android/channel/$channel"/**/*.java "$work"/generated/**/*.java)
 javac --release 17 -cp "$platform" -d "$work/classes" "${java_sources[@]}"
 # Compile again against the oldest supported Android, so an API it lacks fails the build
 # instead of crashing on those phones.
@@ -91,5 +128,22 @@ exec {signing_lock}>&-
     --out "$work/rill.apk" "$work/aligned.apk"
 "$tools/apksigner" verify --verbose --print-certs "$work/rill.apk"
 chmod 644 "$work/rill.apk"
-mv -f -- "$work/rill.apk" "$PWD/dist/rill-$version.apk"
-printf 'APK built at %s/dist/rill-%s.apk\n' "$PWD" "$version"
+if [[ "$channel" == site ]]; then
+    mv -f -- "$work/rill.apk" "$PWD/dist/rill-$version.apk"
+    printf 'APK built at %s/dist/rill-%s.apk\n' "$PWD" "$version"
+    exit 0
+fi
+
+# The same app as a bundle, the only format the Play Store takes. The APK beside it is for testing.
+"${link[@]}" --proto-format -o "$work/proto.apk" "$work/resources.zip" "$work/analytics.zip"
+mkdir -p "$work/base/manifest" "$work/base/dex"
+(cd "$work/base" && unzip -q ../proto.apk && mv AndroidManifest.xml manifest/ && cp ../dex/classes*.dex dex/ && zip -qr ../base.zip .)
+"${bundletool[@]}" build-bundle --modules="$work/base.zip" --output="$work/rill.aab"
+"${bundletool[@]}" validate --bundle="$work/rill.aab" > /dev/null
+jarsigner -keystore "$credentials/release.p12" -storetype PKCS12 -storepass:file "$credentials/pass" \
+    "$work/rill.aab" rill > /dev/null
+jarsigner -verify "$work/rill.aab" > /dev/null
+mv -f -- "$work/rill.apk" "$PWD/dist/rill-play-$version.apk"
+chmod 644 "$work/rill.aab"
+mv -f -- "$work/rill.aab" "$PWD/dist/rill-play-$version.aab"
+printf 'Play Store bundle built at %s/dist/rill-play-%s.aab (version code %s)\n' "$PWD" "$version" "$code"

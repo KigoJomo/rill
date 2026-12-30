@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# Builds the bundle to upload to Google Play, and an APK of the same app for testing.
+RILL_CHANNEL=play exec "$(dirname -- "${BASH_SOURCE[0]}")/build-apk"

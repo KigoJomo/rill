@@ -35,10 +35,21 @@ final class Glass extends FrameLayout {
             uniform float strength;
             uniform float dim;
             uniform float frost;
+            uniform float haze;
 
             // A few nearby samples averaged: a light frost done inside the lens, so there's no
             // separate blur layer whose position a phone's GPU could shift.
             half3 soft(float2 at) {
+                // Frosted enough that words behind can't be read through words in front: samples
+                // spread evenly over a disc.
+                if (haze > 0.0) {
+                    float3 far = float3(0.0);
+                    for (int i = 0; i < 20; i++) {
+                        float turn = float(i) * 2.39996;
+                        far += float3(content.eval(at + haze * sqrt((float(i) + 0.5) / 20.0) * float2(cos(turn), sin(turn))).rgb);
+                    }
+                    return half3(far / 20.0);
+                }
                 half3 sum = content.eval(at).rgb * 0.4;
                 sum += content.eval(at + float2(frost, 0.0)).rgb * 0.15;
                 sum += content.eval(at - float2(frost, 0.0)).rgb * 0.15;
@@ -73,7 +84,9 @@ final class Glass extends FrameLayout {
                 half3 base = soft(at);
                 half red = content.eval(at + n * spread).r;
                 half blue = content.eval(at - n * spread).b;
-                half4 colour = half4(mix(base.r, red, 0.6), base.g, mix(base.b, blue, 0.6), 1.0);
+                // The split would show the words behind sharply again through a haze.
+                half split = haze > 0.0 ? 0.0 : 0.6;
+                half4 colour = half4(mix(base.r, red, split), base.g, mix(base.b, blue, split), 1.0);
                 // A touch more colour, as light through thick glass looks richer.
                 half luma = dot(colour.rgb, half3(0.2126, 0.7152, 0.0722));
                 colour.rgb = mix(half3(luma), colour.rgb, 1.3);
@@ -93,8 +106,8 @@ final class Glass extends FrameLayout {
     private final float blur;
     private final float bezel;
     private final float strength;
-    private float dim = 1f;
-    private final int margin;
+    private float dim = 1f, haze;
+    private int margin;
     private final GlassDrawable surface;
     private final Path shape = new Path();
     private final int[] here = new int[2];
@@ -126,6 +139,13 @@ final class Glass extends FrameLayout {
         return this;
     }
 
+    /** Blurs what's behind over this many px, for glass that has words on it. */
+    Glass haze(float value) {
+        haze = value;
+        margin += (int) Math.ceil(value);
+        return this;
+    }
+
     private float corner() {
         return radius < 0 ? getHeight() / 2f : radius;
     }
@@ -144,6 +164,7 @@ final class Glass extends FrameLayout {
         lens.setFloatUniform("strength", strength);
         lens.setFloatUniform("dim", dim);
         lens.setFloatUniform("frost", Math.max(0.5f, blur));
+        lens.setFloatUniform("haze", haze);
         // One effect, no chain: chained effects let some GPUs offset the lens input by a few pixels.
         RenderEffect effect = RenderEffect.createRuntimeShaderEffect(lens, "content");
         node = new RenderNode("glass");

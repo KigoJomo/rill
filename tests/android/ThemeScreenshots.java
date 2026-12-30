@@ -155,7 +155,7 @@ public final class ThemeScreenshots extends Instrumentation {
     }
 
     /** Settings pages captured in both themes, by their Setting name. */
-    private static final String[] PAGES = {"payments", "privacy", "banking", "supported", "categories", "data", "updates", "about"};
+    private static final String[] PAGES = {"payments", "privacy", "supported", "categories", "data", "updates", "about"};
 
     private void clickDescription(String description) {
         for(int attempt=0;attempt<20;attempt++) {

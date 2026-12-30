@@ -1,6 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="ke.kigo.rill"
-    android:versionCode="38" android:versionName="0.14.1">
-    <uses-sdk android:minSdkVersion="33" android:targetSdkVersion="35" />
+    android:versionCode="39" android:versionName="0.15.0">
+    <uses-sdk android:minSdkVersion="33" android:targetSdkVersion="36" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.HIDE_OVERLAY_WINDOWS" />
@@ -8,19 +8,23 @@
          that were missed. Only M-PESA and bank alerts are parsed; message text is never stored. -->
     <uses-permission android:name="android.permission.RECEIVE_SMS" />
     <uses-permission android:name="android.permission.READ_SMS" />
-    <!-- For update checks, downloads and opt-in analytics. -->
+    <!-- For update checks and downloads, and daily activity. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Android 14+ refuses to schedule a job with a network constraint without this. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- site:begin. Lines marked site are left out of the Play Store build, which Google Play updates. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- site:end -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <queries>
         <intent><action android:name="android.provider.Telephony.SMS_DELIVER"/></intent>
+        <package android:name="com.android.vending"/>
         <package android:name="com.eticacap.clients"/>
         <package android:name="com.safaricom.mpesa.lifestyle"/>
         <intent><action android:name="android.intent.action.VIEW"/><data android:scheme="https"/></intent>
     </queries>
-    <application android:label="Rill" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher"
+    <!-- Back is handled in onBackPressed, which Android 16 only calls with the new gesture callbacks off. -->
+    <application android:enableOnBackInvokedCallback="false" android:label="Rill" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher"
         android:allowBackup="false" android:theme="@style/AppTheme" android:supportsRtl="true">
         <activity android:name=".ReceiptActivity" android:exported="false" android:noHistory="true"
             android:taskAffinity="ke.kigo.rill.receipt" android:excludeFromRecents="true" />
@@ -42,11 +46,6 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <intent-filter android:label="Add to Rill">
-                <action android:name="android.intent.action.SEND" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <data android:mimeType="text/plain" />
-            </intent-filter>
         </activity>
         <service android:name=".ReceiptNotifications" android:exported="false"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE" android:label="Rill M-PESA receipt capture">
@@ -66,7 +65,9 @@
             </intent-filter>
         </receiver>
         <receiver android:name=".ReviewActions" android:exported="false" />
+        <!-- site:begin -->
         <receiver android:name=".UpdateStatus" android:exported="false" />
+        <!-- site:end -->
         <receiver android:name=".RillWidget" android:exported="true" android:label="Rill">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/rill_widget" />
@@ -80,10 +81,6 @@
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_today" />
         </receiver>
-        <receiver android:name=".MetricWidget$Pace" android:exported="false" android:label="@string/widget_pace_name">
-            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
-            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_pace" />
-        </receiver>
         <receiver android:name=".MetricWidget$Savings" android:exported="false" android:label="@string/widget_savings_name">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_savings" />
@@ -95,8 +92,10 @@
         </service>
         <service android:name=".PlanJob" android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
+        <!-- site:begin -->
         <service android:name=".UpdateJob" android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
+        <!-- site:end -->
         <service android:name=".CaptureJob" android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
     </application>
