@@ -1,5 +1,6 @@
 // Browser installs share the Android updater's release resolver.
 const { latestVersion, asset, releases } = require("./_releases");
+const play = require("../play.json");
 const { SITE_HOSTS, addUnique, increment, validEventDay } = require("./_analytics-store");
 
 function shouldCountBrowserRedirect(req) {
@@ -39,6 +40,13 @@ module.exports = async (req, res) => {
       if (/^[a-f0-9]{32}$/.test(redirectId)) await addUnique("download-redirects", day, redirectId);
       else if (!redirectId) await increment("download-direct", day);
     } catch (_) {}
+  }
+  // Once Rill is on Google Play, everyone goes there except phones without it, which ask for the file.
+  if (play.live && new URL(req.url || "/download", "https://rill.kigo.ke").searchParams.get("file") !== "apk") {
+    res.setHeader("Cache-Control", "public, s-maxage=300");
+    res.setHeader("Location", "https://play.google.com/store/apps/details?id=ke.kigo.rill");
+    res.statusCode = 302;
+    return res.end();
   }
   try {
     const version = await latestVersion();

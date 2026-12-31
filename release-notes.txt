@@ -1,4 +1,6 @@
-A cleaner receipt you can show with confidence.
-- Receipts show a live clock and brighten the screen while open.
-- A tidier payment card with one row of categories.
-- Settings pages are grouped and trimmed to the essentials.
+A simpler Rill, with a new setup and savings page.
+- Set up your savings batch and monthly budget one step at a time.
+- Tag a payment without leaving the app you’re in, with every category in the pop-up.
+- Analytics shows money in and out by category.
+- Light mode is gone for now.
+- Rill is getting ready to move to Google Play.

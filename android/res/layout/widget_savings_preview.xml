@@ -8,7 +8,7 @@
             <TextView android:id="@+id/metric_label" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
                 android:fontFamily="@font/rill" android:includeFontPadding="false" android:maxLines="1" android:ellipsize="end"
                 android:autoSizeTextType="uniform" android:autoSizeMinTextSize="8sp" android:autoSizeMaxTextSize="12sp" android:autoSizeStepGranularity="1sp"
-                android:text="To invest - KSh" android:textColor="#E8FFFFFF" android:textSize="12sp" />
+                android:text="Your batch - KSh" android:textColor="#E8FFFFFF" android:textSize="12sp" />
             <ImageView android:id="@+id/metric_action" android:layout_width="14dp" android:layout_height="14dp"
                 android:layout_marginStart="4dp" android:src="@drawable/ic_chevron_right" android:visibility="visible" android:importantForAccessibility="no" />
         </LinearLayout>

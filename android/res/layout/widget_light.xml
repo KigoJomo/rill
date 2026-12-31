@@ -10,7 +10,7 @@
         android:autoSizeStepGranularity="1sp" android:text="KSh 12,645" android:textColor="#182033" android:textSize="28sp" />
     <TextView android:id="@+id/widget_saving" android:layout_width="match_parent" android:layout_height="wrap_content"
         android:fontFamily="@font/rill" android:includeFontPadding="false" android:maxLines="2" android:ellipsize="end"
-        android:text="KSh 164 ready to invest" android:textColor="#626B7B" android:textSize="11sp" />
+        android:text="KSh 164 in your batch" android:textColor="#626B7B" android:textSize="11sp" />
     <LinearLayout android:id="@+id/widget_actions" android:layout_width="match_parent" android:layout_height="28dp"
         android:layout_marginTop="8dp" android:orientation="horizontal">
         <TextView android:id="@+id/widget_tag" android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent"
@@ -19,6 +19,6 @@
             android:text="2 to tag" android:textColor="#FFA53B" android:textSize="11sp" />
         <TextView android:id="@+id/widget_invest" android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent"
             android:background="@drawable/widget_pill_light" android:gravity="center" android:fontFamily="@font/rill"
-            android:includeFontPadding="false" android:maxLines="1" android:text="Invest" android:textColor="#FFFFFF" android:textSize="12sp" android:textStyle="bold" />
+            android:includeFontPadding="false" android:maxLines="1" android:text="Move" android:textColor="#FFFFFF" android:textSize="12sp" android:textStyle="bold" />
     </LinearLayout>
 </LinearLayout>

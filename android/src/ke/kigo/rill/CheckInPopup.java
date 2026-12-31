@@ -34,10 +34,13 @@ import java.util.List;
 
 /**
  * The after-payment check-in as a floating card over whatever app is open, with one-tap
- * categories. Swipe it down or tap × to leave the payment for later in Rill.
+ * categories. Swipe it down or tap × to leave the payment for later in Rill. Left alone until it
+ * goes by itself, it becomes a notification, so a payment nobody noticed is still there to tag.
  */
 final class CheckInPopup {
     private static final long STAY_MS = 16_000;
+    /** Long enough to look through every category. */
+    private static final long BROWSE_MS = 45_000;
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static View showing;
     private static WindowManager showingManager;
@@ -111,8 +114,10 @@ final class CheckInPopup {
     private static void build(Context base, Entry entry, boolean prompt) {
         Context context = windowContext(base);
         Ledger ledger = Ledger.open(base);
-        // An earlier unanswered card remains in Tag now, with no second interruption.
+        // The next payment takes the place of one still waiting for an answer.
+        Entry waiting = asking;
         dismissNow();
+        if (waiting != null && !waiting.reference().equals(entry.reference())) ReviewAlerts.missed(base, waiting);
         PaymentReceipt receipt = ledger.receipt(entry.source(), entry.reference());
         float density = context.getResources().getDisplayMetrics().density;
         Palette p = Palette.of(context);
@@ -205,7 +210,7 @@ final class CheckInPopup {
             }
             if (transfer) segment(chips, chip(context, density, ledger.isPendingBankSend(entry) ? "My account" : "Transfer", 0, strong,
                     () -> choose(context, entry, ReviewActions.TRANSFER, card, status, chips)), density, true);
-            TextView more = chip(context, density, "", 0, strong, edit);
+            TextView more = chip(context, density, "", 0, strong, () -> showAll(base, context, entry, card, status, chips));
             android.graphics.drawable.Drawable dots = context.getDrawable(R.drawable.ic_more).mutate();
             dots.setTint(p.ink());
             dots.setBounds(0, 0, px(density, 20), px(density, 20));
@@ -217,12 +222,72 @@ final class CheckInPopup {
         }
 
         long stay = prompt ? STAY_MS : 7500;
-        card.setOnClickListener(v -> edit.run());
+        // While it's asking, a tap opens the rest of the categories here. Nothing leaves the app underneath.
+        card.setOnClickListener(v -> {
+            if (asking == entry) showAll(base, context, entry, card, status, chips);
+            else edit.run();
+        });
         close.setOnClickListener(view -> dismiss());
         swipeAway(card, density, 1);
         attach(context.getSystemService(WindowManager.class), frame, card, density, stay, 1);
         displayed = entry;
         asking = prompt ? entry : null;
+        if (prompt) {
+            waitFor(base, entry, stay);
+        }
+    }
+
+    /** Gives the card this long to be answered before it becomes a notification. */
+    private static void waitFor(Context base, Entry entry, long stay) {
+        if (timeout != null) MAIN.removeCallbacks(timeout);
+        timeout = () -> {
+            boolean unanswered = asking == entry;
+            dismiss();
+            if (unanswered) ReviewAlerts.missed(base, entry);
+        };
+        MAIN.postDelayed(timeout, stay);
+    }
+
+    /** Swaps the row of quick categories for every category, in the same card. */
+    private static void showAll(Context base, Context context, Entry entry, LinearLayout card, TextView status, LinearLayout chips) {
+        if (asking != entry || chips.getTag() != null) return;
+        chips.setTag("all");
+        waitFor(base, entry, BROWSE_MS);
+        float density = context.getResources().getDisplayMetrics().density;
+        Palette p = Palette.of(context);
+        Typeface strong = Fonts.of(context, 650);
+        Ledger ledger = Ledger.open(base);
+        List<String> names = new java.util.ArrayList<>(CustomCategories.all(context));
+        java.util.Map<String, Integer> usage = ledger.categoryUsage();
+        names.remove(Categories.OTHER);
+        names.sort((a, b) -> Integer.compare(usage.getOrDefault(b, 0), usage.getOrDefault(a, 0)));
+        names.add(Categories.OTHER);
+        FlowLayout flow = new FlowLayout(context, px(density, 6));
+        boolean bankSend = ledger.isPendingBankSend(entry);
+        if (bankSend || ReceiptParser.isAmbiguousTransfer(entry)) {
+            flow.addView(chip(context, density, bankSend ? "My account" : "Transfer", 0, strong,
+                    () -> choose(context, entry, ReviewActions.TRANSFER, card, status, chips)));
+        }
+        for (String category : names) {
+            TextView chip = chip(context, density, category, p.tint(category), strong,
+                    () -> choose(context, entry, category, card, status, chips));
+            chip.setPadding(px(density, 13), 0, px(density, 13), 0);
+            flow.addView(chip);
+        }
+        android.widget.ScrollView list = new android.widget.ScrollView(context);
+        list.setVerticalScrollBarEnabled(false);
+        list.addView(flow);
+        list.setOnScrollChangeListener((view, x, y, oldX, oldY) -> { if (asking == entry) waitFor(base, entry, BROWSE_MS); });
+        // Never more than about half the screen, so the app underneath stays in view.
+        int width = chips.getWidth() - chips.getPaddingLeft() - chips.getPaddingRight();
+        flow.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+        int most = Math.round(context.getResources().getDisplayMetrics().heightPixels * 0.4f);
+        chips.removeAllViews();
+        chips.addView(list, new LinearLayout.LayoutParams(-1, Math.min(most, flow.getMeasuredHeight())));
+        list.setAlpha(0f);
+        list.animate().alpha(1f).setDuration(220).start();
+        card.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
     }
 
     private static void attach(WindowManager windows, FrameLayout frame, View card, float density, long stayMs, int side) {

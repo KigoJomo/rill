@@ -58,7 +58,7 @@ jobs:
         run: |
           sdk="$ANDROID_HOME"
           yes | "$sdk/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
-          "$sdk/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "platforms;android-33" "build-tools;35.0.0" > /dev/null
+          "$sdk/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "platforms;android-33" "build-tools;35.0.0" > /dev/null
 
       # Builds and signs with a throwaway key generated on the runner; release signing stays on your machine.
       - name: Build APK

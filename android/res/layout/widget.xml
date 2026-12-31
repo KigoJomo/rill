@@ -13,7 +13,7 @@
         <TextView android:id="@+id/widget_saving" android:layout_width="match_parent" android:layout_height="wrap_content"
             android:fontFamily="@font/rill" android:includeFontPadding="false" android:maxLines="1" android:ellipsize="end"
             android:autoSizeTextType="uniform" android:autoSizeMinTextSize="8sp" android:autoSizeMaxTextSize="11sp" android:autoSizeStepGranularity="1sp"
-            android:text="210 set aside - 27d" android:textColor="#E8FFFFFF" android:textSize="11sp" />
+            android:text="210 in your batch - 27d" android:textColor="#E8FFFFFF" android:textSize="11sp" />
         <TextView android:id="@+id/widget_action" android:layout_width="match_parent" android:layout_height="48dp" android:layout_marginTop="6dp"
             android:gravity="center" android:background="@drawable/widget_action_light" android:fontFamily="@font/rill" android:textStyle="bold"
             android:includeFontPadding="false" android:maxLines="1" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="9sp"

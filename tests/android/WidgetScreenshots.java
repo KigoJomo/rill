@@ -36,12 +36,12 @@ public final class WidgetScreenshots extends Instrumentation {
                 try(var out=new FileOutputStream(new File(c.getFilesDir(),mode+"-widgets"+suffix+".png"))) { bitmap.compress(Bitmap.CompressFormat.PNG,100,out); }
                 bitmap.recycle();
                 // Minimum wide height must also work for quick-entry and the overview.
-                for(int index:new int[]{1,8}) {
+                for(int index:new int[]{1,6}) {
                     var shortWidget=activity.previews.get(index);
                     runOnMainSync(()->activity.resize(shortWidget,156,56)); SystemClock.sleep(500);
                     runOnMainSync(()-> { if(!fits(shortWidget,shortWidget)) throw new AssertionError("Minimum-height widget"); });
                 }
-                var dashboard=activity.previews.get(9);
+                var dashboard=activity.previews.get(7);
                 runOnMainSync(()->activity.resize(dashboard,156,128)); SystemClock.sleep(500);
                 runOnMainSync(()-> { if(!fits(dashboard,dashboard)) throw new AssertionError("Minimum dashboard height"); });
                 // Resize one bound widget in place, through the same host API a launcher uses.
@@ -67,11 +67,10 @@ public final class WidgetScreenshots extends Instrumentation {
                         throw new AssertionError("Resized compact layout");
                 });
                 if(mode.equals("dark")) {
-                    checkAction(activity,4,R.id.metric_root,1,false);
-                    checkAction(activity,6,R.id.metric_root,3,false);
+                    checkAction(activity,4,R.id.metric_root,3,false);
                     checkAction(activity,2,R.id.metric_root,0,true);
                     checkAction(activity,0,R.id.quick_entry,0,true);
-                    checkAction(activity,9,R.id.widget_action,0,true);
+                    checkAction(activity,7,R.id.widget_action,0,true);
                 }
                 runOnMainSync(activity::finish); SystemClock.sleep(400);
                 WidgetPreviewActivity roomy=(WidgetPreviewActivity)startActivitySync(new Intent(c,WidgetPreviewActivity.class).putExtra("roomy",true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));

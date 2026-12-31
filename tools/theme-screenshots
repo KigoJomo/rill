@@ -9,10 +9,12 @@ work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 cp -a android build-apk "$work/"
 cp tests/android/ThemeScreenshots.java tests/android/WidgetScreenshots.java tests/android/WidgetPreviewActivity.java "$work/android/src/ke/kigo/rill/"
+# Light mode is switched off in the app but still in the code: switch it on here so it stays tested.
+sed -i 's/boolean CHOICE = false/boolean CHOICE = true/' "$work/android/src/ke/kigo/rill/Palette.java"
 python3 - "$work/android/AndroidManifest.xml" <<'PY'
 import pathlib,sys
 p=pathlib.Path(sys.argv[1]); s=p.read_text()
-s=s.replace('<application ', '<application android:debuggable="true" ',1)
+s=s.replace('<application android', '<application android:debuggable="true" android',1)
 s=s.replace('</application>', '<activity android:name=".WidgetPreviewActivity" android:exported="false" /></application>')
 s=s.replace('</manifest>', '<instrumentation android:name=".ThemeScreenshots" android:targetPackage="ke.kigo.rill" /><instrumentation android:name=".WidgetScreenshots" android:targetPackage="ke.kigo.rill" /></manifest>')
 p.write_text(s)
@@ -32,7 +34,7 @@ adb shell am instrument -w ke.kigo.rill/.ThemeScreenshots | tee "$work/result.tx
 adb logcat -d -b crash
 mkdir -p dist/theme-screenshots
 for mode in light dark; do
-    for screen in home analytics savings budget settings appearance month-picker payments privacy banking supported categories data updates about; do
+    for screen in home analytics savings budget settings appearance month-picker payments privacy supported categories data updates about; do
         adb exec-out run-as ke.kigo.rill cat "files/$mode-$screen.png" > "dist/theme-screenshots/$mode-$screen.png"
     done
 done

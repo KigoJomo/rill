@@ -14,7 +14,7 @@ import android.content.pm.PackageInfo;
 import android.content.pm.PackageInstaller;
 import android.content.pm.PackageManager;
 import android.content.pm.Signature;
-
+import android.net.Uri;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
@@ -33,24 +33,31 @@ import java.util.Locale;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Keeps Rill current from its GitHub releases. Checks the latest release, downloads the APK in the
+ * The website build's updater. Once Rill is on Google Play (rill.kigo.ke/play.json says so), it stops
+ * downloading and points to the Play Store instead, whose build has the same key and a higher version
+ * code, so it installs over this one. Phones without the Play Store keep updating from here.
+ *
+ * <p>Until then it keeps Rill current from its GitHub releases. Checks the latest release, downloads the APK in the
  * background, and only offers it once its SHA-256 matches the published checksum and it is signed
  * with the same key as the installed app. Installing always needs the user's confirmation.
  */
 final class Updater {
+    static final boolean BY_PLAY = false;
     static final String ACTION_UPDATE = "ke.kigo.rill.UPDATE";
     static final String UPDATES = "https://rill.kigo.ke/api/update";
+    private static final String PLAY = "https://rill.kigo.ke/play.json";
+    static final String STORE = "com.android.vending";
     private static final String PREFS = "updates";
     private static final String CHANNEL = "updates";
     private static final int JOB_ID = 41;
-    private static final int NOTIFICATION_ID = 3;
+    private static final int NOTIFICATION_ID = 5;
     private static final long MAX_APK = 25_000_000;
     private static final long MAX_TEXT = 1_000_000;
     private static final long CHECK_EVERY = TimeUnit.HOURS.toMillis(6);
 
     record Ready(String version, String notes, File apk) {}
 
-    enum Outcome { UP_TO_DATE, READY, OFFLINE, BUSY, FAILED }
+    enum Outcome { UP_TO_DATE, READY, MOVED, OFFLINE, BUSY, FAILED }
 
     /** The update server answered, but not with what we asked for. */
     private static final class Refused extends IOException {
@@ -101,8 +108,37 @@ final class Updater {
         return prefs(context).getLong("checked", 0);
     }
 
+    /** Rill is on Google Play and this phone has the Play Store, so updates come from there now. */
+    static boolean moved(Context context) {
+        return prefs(context).getBoolean("play", false) && hasStore(context);
+    }
+
+    private static boolean hasStore(Context context) {
+        try {
+            return context.getPackageManager().getApplicationInfo(STORE, 0).enabled;
+        } catch (PackageManager.NameNotFoundException none) {
+            return false;
+        }
+    }
+
+    /** Reads whether Rill is on Google Play yet. No answer keeps the last one. */
+    private static void checkPlay(Context context) {
+        try {
+            boolean live = new org.json.JSONObject(text(PLAY)).getBoolean("live");
+            prefs(context).edit().putBoolean("play", live).apply();
+        } catch (IOException | org.json.JSONException unknown) {
+            // Offline, or not published. The next check asks again.
+        }
+    }
+
+    /** Whether Android lets Rill install its own updates. */
+    static boolean allowed(Context context) {
+        return context.getPackageManager().canRequestPackageInstalls();
+    }
+
     /** A verified download waiting to be installed, or null. */
     static Ready ready(Context context) {
+        if (moved(context)) return null;
         SharedPreferences prefs = prefs(context);
         String version = prefs.getString("version", null);
         File apk = new File(dir(context), "rill-update.apk");
@@ -132,6 +168,12 @@ final class Updater {
     /** Network work: call off the main thread. */
     static synchronized Outcome check(Context context) {
         tidy(context);
+        checkPlay(context);
+        if (moved(context)) {
+            prefs(context).edit().putLong("checked", System.currentTimeMillis()).apply();
+            announceMove(context);
+            return Outcome.MOVED;
+        }
         try {
             String version = latestVersion();
             prefs(context).edit().putLong("checked", System.currentTimeMillis()).apply();
@@ -223,6 +265,29 @@ final class Updater {
         }
     }
 
+    /** One notification that updates now come from Google Play. A tap opens Rill's page there. */
+    private static void announceMove(Context context) {
+        NotificationManager notifications = context.getSystemService(NotificationManager.class);
+        if (prefs(context).getBoolean("playAnnounced", false)
+                || notifications == null || !notifications.areNotificationsEnabled()) return;
+        notifications.createNotificationChannel(new NotificationChannel(CHANNEL, "App updates", NotificationManager.IMPORTANCE_DEFAULT));
+        Intent open = new Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=" + context.getPackageName()))
+                .setPackage(STORE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            notifications.notify(NOTIFICATION_ID, new Notification.Builder(context, CHANNEL)
+                    .setSmallIcon(R.drawable.ic_stat_rill)
+                    .setColor(0xff2f7cf6)
+                    .setContentTitle("Rill is now on Google Play")
+                    .setContentText("Tap here, then tap Update")
+                    .setContentIntent(PendingIntent.getActivity(context, 2, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT))
+                    .setAutoCancel(true)
+                    .build());
+            prefs(context).edit().putBoolean("playAnnounced", true).apply();
+        } catch (SecurityException noPermission) {
+            // Home shows it instead.
+        }
+    }
+
     private static void announce(Context context, String version) {
         NotificationManager notifications = context.getSystemService(NotificationManager.class);
         if (notifications == null || !notifications.areNotificationsEnabled()) return;
@@ -233,7 +298,7 @@ final class Updater {
                 .setSmallIcon(R.drawable.ic_stat_rill)
                 .setColor(0xff2f7cf6)
                 .setContentTitle("Rill " + version + " is ready")
-                .setContentText("Downloaded and checked. Tap to install.")
+                .setContentText("Tap to install")
                 .setContentIntent(PendingIntent.getActivity(context, 0, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT))
                 .setAutoCancel(true)
                 .build();

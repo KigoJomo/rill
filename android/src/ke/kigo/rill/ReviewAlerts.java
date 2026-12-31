@@ -18,6 +18,7 @@ final class ReviewAlerts {
     static final String EXTRA_REFERENCE = "review_reference";
     private static final String CHANNEL_ID = "receipt_review";
     private static final String SAVED_CHANNEL_ID = "receipt_saved";
+    private static final String MISSED_CHANNEL_ID = "receipt_missed";
     private static final int NOTIFICATION_ID = 1;
 
     private ReviewAlerts() {}
@@ -83,7 +84,7 @@ final class ReviewAlerts {
         }
         NotificationChannel channel = new NotificationChannel(
                 SAVED_CHANNEL_ID, "Saved payments", NotificationManager.IMPORTANCE_DEFAULT);
-        channel.setDescription("A quick note when a payment is categorized without asking you");
+        channel.setDescription("When a payment is categorized for you");
         channel.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
         notifications.createNotificationChannel(channel);
         Notification.Builder done = new Notification.Builder(context, SAVED_CHANNEL_ID)
@@ -120,7 +121,25 @@ final class ReviewAlerts {
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
 
-    static void notify(Context context, Entry entry) {
+    static void notify(Context context, Entry entry) { ask(context, entry, CHANNEL_ID); }
+
+    /**
+     * The popup asked and went unanswered. The same question waits in the notification shade,
+     * without a sound: they've been interrupted for this payment once already.
+     */
+    static void missed(Context context, Entry entry) {
+        Entry current = Ledger.open(context).find(entry.source(), entry.reference());
+        NotificationManager notifications = context.getSystemService(NotificationManager.class);
+        if (current == null || notifications == null) return;
+        NotificationChannel channel = new NotificationChannel(
+                MISSED_CHANNEL_ID, "Payments to tag", NotificationManager.IMPORTANCE_LOW);
+        channel.setDescription("Payments whose popup closed before you answered");
+        channel.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
+        notifications.createNotificationChannel(channel);
+        ask(context, current, MISSED_CHANNEL_ID);
+    }
+
+    private static void ask(Context context, Entry entry, String channel) {
         if (!needsPrompt(entry)) return;
         NotificationManager notifications = manager(context);
         if (notifications == null) return;
@@ -131,7 +150,7 @@ final class ReviewAlerts {
         String title = Money.format(entry.cents()) + " · " + Names.pretty(entry.merchant());
         String question = "What was it for?";
 
-        Notification.Builder builder = new Notification.Builder(context, CHANNEL_ID)
+        Notification.Builder builder = new Notification.Builder(context, channel)
                 .setSmallIcon(R.drawable.ic_stat_rill)
                 .setColor(0xff2f7cf6)
                 .setContentTitle(title)
@@ -140,7 +159,7 @@ final class ReviewAlerts {
                 .setContentIntent(open)
                 .setCategory(Notification.CATEGORY_REMINDER)
                 .setVisibility(Notification.VISIBILITY_PRIVATE)
-                .setPublicVersion(new Notification.Builder(context, CHANNEL_ID)
+                .setPublicVersion(new Notification.Builder(context, channel)
                         .setSmallIcon(R.drawable.ic_stat_rill)
                         .setContentTitle("New payment to review")
                         .build())

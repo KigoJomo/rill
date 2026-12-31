@@ -417,7 +417,7 @@ final class Budget {
     }
 
     /** One line of the plan against the money. */
-    record Track(String line, long planned, long spent, State state, long left, long perDay, float pace) {
+    record Track(String line, long planned, long spent, State state, long left, float pace) {
         float used() { return planned <= 0 ? (spent > 0 ? 1f : 0f) : spent / (float) planned; }
     }
 
@@ -427,20 +427,18 @@ final class Budget {
     static Track track(String line, long planned, long spent, Period period, LocalDate today) {
         int total = period.days();
         int elapsed = period.elapsed(today);
-        int daysLeft = period.left(today);
         float pace = total == 0 ? 1f : elapsed / (float) total;
         long left = planned - spent;
-        long perDay = daysLeft > 0 && left > 0 ? left / daysLeft : 0;
         State state;
         if (spent > planned) state = State.OVER;
         else if (fixed(line)) state = spent == 0 ? State.DUE : spent * 10 >= planned * 9 ? State.PAID : State.ON_TRACK;
         else if (elapsed < total && spent > planned * pace * 1.15 + SLACK) state = State.AHEAD;
         else state = State.ON_TRACK;
-        return new Track(line, planned, spent, state, left, perDay, pace);
+        return new Track(line, planned, spent, state, left, pace);
     }
 
     /** The whole period at a glance: everything planned for spending against everything spent. */
-    record Overview(long planned, long spent, long left, long safePerDay, float pace, State state, int daysLeft) {}
+    record Overview(long planned, long spent, long left, float pace, State state, int daysLeft) {}
 
     static Overview overview(Plan plan, Actuals actuals, Period period, LocalDate today) {
         actuals = plan.fold(actuals);
@@ -450,23 +448,20 @@ final class Budget {
         int elapsed = period.elapsed(today);
         int daysLeft = period.left(today);
         // Rent paid on the 1st isn't overspending: once-a-period lines count as they're paid.
-        long expected = 0, stillDue = 0;
+        long expected = 0;
         for (Map.Entry<String, Long> line : plan.lines().entrySet()) {
             long lineSpent = actuals.spent(line.getKey());
             if (fixed(line.getKey())) {
                 expected += Math.min(lineSpent, line.getValue());
-                stillDue += Math.max(0, line.getValue() - lineSpent);
             } else {
                 expected += Math.round(line.getValue() * (double) elapsed / Math.max(1, total));
             }
         }
         long left = planned - spent;
-        long free = left - stillDue;
-        long safe = daysLeft > 0 && free > 0 ? free / daysLeft : 0;
         State state = spent > planned ? State.OVER
                 : elapsed < total && spent > expected * 1.1 + SLACK ? State.AHEAD : State.ON_TRACK;
         float pace = planned <= 0 ? 0f : Math.min(1f, expected / (float) planned);
-        return new Overview(planned, spent, left, safe, pace, state, daysLeft);
+        return new Overview(planned, spent, left, pace, state, daysLeft);
     }
 
     /** Lines in the order that needs attention: over first, then ahead of pace, then the biggest. */

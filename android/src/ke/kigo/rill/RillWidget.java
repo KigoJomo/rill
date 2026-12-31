@@ -63,7 +63,7 @@ public final class RillWidget extends AppWidgetProvider {
         }
         SavingPlan plan = SavingPlan.load(context);
         long pending = plan.active() ? plan.pending(entries, ledger.funding()) : 0;
-        String detail = plan.active() ? Money.plain(pending - pending % 100) + " set aside" : "Set a saving rule";
+        String detail = plan.active() ? Money.plain(pending - pending % 100) + " in your batch" : "Set up your batch";
         if (days > 0) detail += " · " + days + "d";
         PendingIntent open = open(context, destination, 0);
         String header = label + " · KSh";
@@ -92,7 +92,7 @@ public final class RillWidget extends AppWidgetProvider {
             full.setOnClickPendingIntent(R.id.widget_action, open(context, ACTION_TAG, 1));
         } else if (plan.active() && pending >= plan.batch() * 100L && pending >= SavingPlan.ETICA_MINIMUM * 100L) {
             long investing = Math.min(MainActivity.PAYBILL_MAX_CENTS, pending - pending % 100);
-            full.setTextViewText(R.id.widget_action, "Invest " + Money.format(investing));
+            full.setTextViewText(R.id.widget_action, "Move " + Money.format(investing));
             full.setOnClickPendingIntent(R.id.widget_action, open(context, ACTION_INVEST, 2));
         } else {
             full.setTextViewText(R.id.widget_action, "+ Log cash");
